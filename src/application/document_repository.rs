@@ -59,6 +59,8 @@ pub enum RepositoryError {
         #[source]
         source: image::ImageError,
     },
+    #[error("imported media has no valid UTF-8 file name at {path}")]
+    InvalidMediaFilename { path: PathBuf },
     #[error("unsupported imported image format at {path}: {format}")]
     UnsupportedImageFormat { path: PathBuf, format: String },
 }

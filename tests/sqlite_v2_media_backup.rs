@@ -77,10 +77,11 @@ fn save_as_without_source_initializes_and_saves_the_current_document() {
 }
 
 #[test]
-fn save_as_over_the_current_file_saves_the_current_document_without_backup_copying() {
-    // Break caught: aliasing source and destination can try to backup into or replace an open source.
+fn save_as_over_a_canonical_path_alias_saves_current_memory_without_copying() {
+    // Break caught: a relative/canonical alias can try to backup into or replace an open source.
     let directory = tempdir().unwrap();
     let project = directory.path().join("project.sqlite");
+    let project_alias = directory.path().join(".").join("project.sqlite");
     let repository = SqliteDocumentRepository::new();
     repository
         .save(&project, &document_named("Before"))
@@ -88,7 +89,7 @@ fn save_as_over_the_current_file_saves_the_current_document_without_backup_copyi
     let current = document_named("After");
 
     repository
-        .save_as(Some(&project), &project, &current)
+        .save_as(Some(&project), &project_alias, &current)
         .unwrap();
 
     assert_eq!(repository.load(&project).unwrap(), current);

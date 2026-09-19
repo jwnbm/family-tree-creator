@@ -57,9 +57,12 @@ pub(crate) fn save_as(
         repository.initialize(&temporary_path)?;
         repository.save(&temporary_path, document)?;
         validate_temporary_database(&temporary_path, document)?;
-        replace_database(&temporary_path, destination, |from, to| {
-            std::fs::rename(from, to)
-        })
+        replace_database(
+            &temporary_path,
+            destination,
+            |from, to| std::fs::rename(from, to),
+            |path| std::fs::remove_file(path),
+        )
     })();
     drop(temporary);
     result
@@ -146,13 +149,15 @@ fn foreign_key_check(connection: &Connection, path: &Path) -> Result<(), Reposit
     Ok(())
 }
 
-fn replace_database<F>(
+fn replace_database<F, G>(
     temporary: &Path,
     destination: &Path,
     mut rename: F,
+    mut remove_file: G,
 ) -> Result<(), RepositoryError>
 where
     F: FnMut(&Path, &Path) -> io::Result<()>,
+    G: FnMut(&Path) -> io::Result<()>,
 {
     if !destination.exists() {
         return rename(temporary, destination).map_err(|source| RepositoryError::Io {
@@ -181,10 +186,10 @@ where
             source,
         });
     }
-    std::fs::remove_file(&backup).map_err(|source| RepositoryError::Io {
-        path: backup,
-        source,
-    })
+    // The destination is committed. Retaining a unique backup is recoverable, while returning
+    // an error here would incorrectly report the completed save-as as failed.
+    let _ = remove_file(&backup);
+    Ok(())
 }
 
 fn unique_backup_path(destination: &Path) -> Result<PathBuf, RepositoryError> {
@@ -252,13 +257,18 @@ mod tests {
         fs::write(&destination, original).unwrap();
         let mut calls = 0;
 
-        let error = replace_database(&temporary, &destination, |from, to| {
-            calls += 1;
-            if calls == 2 {
-                return Err(io::Error::other("injected destination replacement failure"));
-            }
-            fs::rename(from, to)
-        })
+        let error = replace_database(
+            &temporary,
+            &destination,
+            |from, to| {
+                calls += 1;
+                if calls == 2 {
+                    return Err(io::Error::other("injected destination replacement failure"));
+                }
+                fs::rename(from, to)
+            },
+            |path| fs::remove_file(path),
+        )
         .unwrap_err();
 
         assert!(matches!(
@@ -267,5 +277,38 @@ mod tests {
         ));
         assert_eq!(fs::read(&destination).unwrap(), original);
         assert_eq!(fs::read(&temporary).unwrap(), b"new database bytes");
+    }
+
+    #[test]
+    fn cleanup_failure_after_committed_replacement_keeps_recoverable_backup_and_returns_ok() {
+        // Break caught: an already committed replacement must not be reported as a failed save.
+        let directory = tempdir().unwrap();
+        let temporary = directory.path().join("temporary.sqlite");
+        let destination = directory.path().join("destination.sqlite");
+        let original = b"original destination bytes";
+        let replacement = b"new database bytes";
+        fs::write(&temporary, replacement).unwrap();
+        fs::write(&destination, original).unwrap();
+
+        replace_database(
+            &temporary,
+            &destination,
+            |from, to| fs::rename(from, to),
+            |_| Err(io::Error::other("injected backup cleanup failure")),
+        )
+        .unwrap();
+
+        assert_eq!(fs::read(&destination).unwrap(), replacement);
+        let backups = fs::read_dir(directory.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "backup")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read(&backups[0]).unwrap(), original);
     }
 }
