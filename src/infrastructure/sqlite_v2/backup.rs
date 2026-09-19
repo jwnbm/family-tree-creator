@@ -5,7 +5,7 @@ use std::{
 };
 
 use rusqlite::{Connection, backup::Backup};
-use tempfile::{Builder, TempPath};
+use tempfile::{Builder, NamedTempFile};
 
 use crate::{
     application::{DocumentRepository, RepositoryError},
@@ -49,7 +49,7 @@ pub(crate) fn save_as(
     }
 
     let temporary = temporary_database(destination)?;
-    let temporary_path = temporary.to_path_buf();
+    let temporary_path = temporary.path().to_path_buf();
     let result = (|| {
         if let Some(source) = source {
             backup_database(source, &temporary_path)?;
@@ -57,18 +57,12 @@ pub(crate) fn save_as(
         repository.initialize(&temporary_path)?;
         repository.save(&temporary_path, document)?;
         validate_temporary_database(&temporary_path, document)?;
-        replace_database(
-            &temporary_path,
-            destination,
-            |from, to| std::fs::rename(from, to),
-            |path| std::fs::remove_file(path),
-        )
+        replace_database(temporary, destination)
     })();
-    drop(temporary);
     result
 }
 
-fn temporary_database(destination: &Path) -> Result<TempPath, RepositoryError> {
+pub(crate) fn temporary_database(destination: &Path) -> Result<NamedTempFile, RepositoryError> {
     let directory = destination
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -77,7 +71,6 @@ fn temporary_database(destination: &Path) -> Result<TempPath, RepositoryError> {
         .prefix(".family-tree-save-as-")
         .suffix(".sqlite")
         .tempfile_in(directory)
-        .map(|file| file.into_temp_path())
         .map_err(|source| RepositoryError::Io {
             path: directory.to_path_buf(),
             source,
@@ -149,38 +142,18 @@ fn foreign_key_check(connection: &Connection, path: &Path) -> Result<(), Reposit
     Ok(())
 }
 
-pub(crate) fn replace_database<F, G>(
-    temporary: &Path,
+pub(crate) fn replace_database(
+    temporary: NamedTempFile,
     destination: &Path,
-    mut rename: F,
-    mut remove_file: G,
-) -> Result<(), RepositoryError>
-where
-    F: FnMut(&Path, &Path) -> io::Result<()>,
-    G: FnMut(&Path) -> io::Result<()>,
-{
-    if !destination.exists() {
-        return rename(temporary, destination).map_err(|source| RepositoryError::Io {
-            path: destination.to_path_buf(),
-            source,
-        });
-    }
+ ) -> Result<(), RepositoryError> {
+    replace_database_with(temporary, destination, |temporary, destination| temporary.persist(destination).map(|_| ()).map_err(|error| (error.file, error.error)), |from, to| std::fs::copy(from, to).map(|_| ()), |path| std::fs::remove_file(path))
+}
+
+fn replace_database_with<F, G, H>(temporary: NamedTempFile, destination: &Path, persist: F, mut copy: G, mut remove_file: H) -> Result<(), RepositoryError>
+where F: FnOnce(NamedTempFile, &Path) -> Result<(), (NamedTempFile, io::Error)>, G: FnMut(&Path, &Path) -> io::Result<()>, H: FnMut(&Path) -> io::Result<()> {
     let backup = unique_backup_path(destination)?;
-    rename(destination, &backup).map_err(|source| RepositoryError::Io {
-        path: destination.to_path_buf(),
-        source,
-    })?;
-    if let Err(source) = rename(temporary, destination) {
-        let restore = rename(&backup, destination);
-        if let Err(restore_error) = restore {
-            return Err(RepositoryError::Io {
-                path: backup,
-                source: io::Error::new(
-                    restore_error.kind(),
-                    format!("replacement failed: {source}; restoration failed: {restore_error}"),
-                ),
-            });
-        }
+    if destination.exists() { copy(destination, &backup).map_err(|source| RepositoryError::Io { path: backup.clone(), source })?; }
+    if let Err((_temporary, source)) = persist(temporary, destination) {
         return Err(RepositoryError::Io {
             path: destination.to_path_buf(),
             source,
@@ -188,7 +161,7 @@ where
     }
     // The destination is committed. Retaining a unique backup is recoverable, while returning
     // an error here would incorrectly report the completed save-as as failed.
-    let _ = remove_file(&backup);
+    if backup.exists() { let _ = remove_file(&backup); }
     Ok(())
 }
 
@@ -243,30 +216,25 @@ fn database_error(
 mod tests {
     use std::{fs, io};
 
-    use super::replace_database;
-    use tempfile::tempdir;
+    use super::replace_database_with;
+    use tempfile::{Builder, tempdir};
 
     #[test]
     fn failed_replacement_restores_the_existing_destination_byte_for_byte() {
         // Break caught: a failed second rename can otherwise discard the destination.
         let directory = tempdir().unwrap();
-        let temporary = directory.path().join("temporary.sqlite");
+        let temporary = Builder::new().tempfile_in(directory.path()).unwrap();
         let destination = directory.path().join("destination.sqlite");
         let original = b"original destination bytes";
-        fs::write(&temporary, b"new database bytes").unwrap();
+        fs::write(temporary.path(), b"new database bytes").unwrap();
         fs::write(&destination, original).unwrap();
         let mut calls = 0;
 
-        let error = replace_database(
-            &temporary,
+        let error = replace_database_with(
+            temporary,
             &destination,
-            |from, to| {
-                calls += 1;
-                if calls == 2 {
-                    return Err(io::Error::other("injected destination replacement failure"));
-                }
-                fs::rename(from, to)
-            },
+            |temporary, _| Err((temporary, io::Error::other("injected destination replacement failure"))),
+            |from, to| { calls += 1; fs::copy(from, to).map(|_| ()) },
             |path| fs::remove_file(path),
         )
         .unwrap_err();
@@ -276,24 +244,25 @@ mod tests {
             crate::application::RepositoryError::Io { .. }
         ));
         assert_eq!(fs::read(&destination).unwrap(), original);
-        assert_eq!(fs::read(&temporary).unwrap(), b"new database bytes");
+        assert!(calls >= 1);
     }
 
     #[test]
     fn cleanup_failure_after_committed_replacement_keeps_recoverable_backup_and_returns_ok() {
         // Break caught: an already committed replacement must not be reported as a failed save.
         let directory = tempdir().unwrap();
-        let temporary = directory.path().join("temporary.sqlite");
+        let temporary = Builder::new().tempfile_in(directory.path()).unwrap();
         let destination = directory.path().join("destination.sqlite");
         let original = b"original destination bytes";
         let replacement = b"new database bytes";
-        fs::write(&temporary, replacement).unwrap();
+        fs::write(temporary.path(), replacement).unwrap();
         fs::write(&destination, original).unwrap();
 
-        replace_database(
-            &temporary,
+        replace_database_with(
+            temporary,
             &destination,
-            |from, to| fs::rename(from, to),
+            |temporary, to| temporary.persist(to).map(|_| ()).map_err(|error| (error.file, error.error)),
+            |from, to| fs::copy(from, to).map(|_| ()),
             |_| Err(io::Error::other("injected backup cleanup failure")),
         )
         .unwrap();

@@ -5,7 +5,6 @@ use std::{
 };
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
-use tempfile::Builder;
 use uuid::Uuid;
 
 use crate::{
@@ -51,39 +50,18 @@ pub fn convert_legacy(
     import_photos(source, &legacy, &mut document, &mut warnings);
     sort_issues(&mut warnings);
 
-    let temporary = temporary_database(destination)?.into_temp_path();
-    let temporary_path = temporary.to_path_buf();
+    let temporary = backup::temporary_database(destination)?;
+    let temporary_path = temporary.path().to_path_buf();
     let result = (|| {
         let repository = SqliteDocumentRepository::new();
         repository.initialize(&temporary_path)?;
         repository.save(&temporary_path, &document)?;
         validate_converted_database(&temporary_path, &document)?;
-        backup::replace_database(
-            &temporary_path,
-            destination,
-            |from, to| std::fs::rename(from, to),
-            |path| std::fs::remove_file(path),
-        )
+        backup::replace_database(temporary, destination)
     })();
     // `NamedTempFile` has been closed before validation and replacement. Any failed conversion
     // leaves its sibling temporary file eligible for deletion, never exposed as the destination.
-    drop(temporary);
     result.map(|()| report(&document, warnings))
-}
-
-fn temporary_database(destination: &Path) -> Result<tempfile::NamedTempFile, RepositoryError> {
-    let directory = destination
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    Builder::new()
-        .prefix(".family-tree-convert-")
-        .suffix(".sqlite")
-        .tempfile_in(directory)
-        .map_err(|source| RepositoryError::Io {
-            path: directory.into(),
-            source,
-        })
 }
 
 fn validate_converted_database(
