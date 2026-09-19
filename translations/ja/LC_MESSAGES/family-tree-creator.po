@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Language: ja\\n"
-"Content-Type: text/plain; charset=UTF-8\\n"
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "Add person"
 msgstr "人物を追加"
@@ -90,8 +90,8 @@ msgstr "{0} の項目を選択して確認します。"
 msgid "Settings"
 msgstr "設定"
 
-msgid "Settings could not be saved"
-msgstr "設定を保存できませんでした"
+msgid "Settings update failed"
+msgstr "設定を更新できませんでした"
 
 msgid "Settings selected"
 msgstr "設定を選択しました"

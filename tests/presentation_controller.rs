@@ -52,16 +52,25 @@ fn navigation_index_changes_the_active_section() {
 }
 
 #[test]
-fn programmatic_navigation_keeps_the_root_selected_section_in_sync_without_showing_a_window() {
+fn navigation_and_bundled_translation_update_an_existing_window_without_showing_it() {
     let controller = test_controller();
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
 
-    assert!(controller.select_navigation_index(4));
-    assert_eq!(controller.active_section(), Section::Settings);
-    assert_eq!(window.get_selected_section(), 4);
-
     window.invoke_navigation_selected(2);
     assert_eq!(controller.active_section(), Section::Groups);
     assert_eq!(window.get_selected_section(), 2);
+
+    assert!(controller.select_navigation_index(4));
+    assert_eq!(controller.active_section(), Section::Settings);
+    assert_eq!(window.get_selected_section(), 4);
+    assert_eq!(window.get_navigation_visible_selected_section(), 4);
+
+    slint::select_bundled_translation("en").unwrap();
+    assert_eq!(window.get_translated_title(), "Family Tree Workbench");
+
+    slint::select_bundled_translation("ja").unwrap();
+    assert_eq!(window.get_translated_title(), "家系図ワークベンチ");
+
+    slint::select_bundled_translation("en").unwrap();
 }

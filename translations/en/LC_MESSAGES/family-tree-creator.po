@@ -1,7 +1,7 @@
 msgid ""
 msgstr ""
-"Language: en\\n"
-"Content-Type: text/plain; charset=UTF-8\\n"
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 
 msgid "Add person"
 msgstr "Add person"
@@ -90,8 +90,8 @@ msgstr "Select an item in {0} to inspect it."
 msgid "Settings"
 msgstr "Settings"
 
-msgid "Settings could not be saved"
-msgstr "Settings could not be saved"
+msgid "Settings update failed"
+msgstr "Settings update failed"
 
 msgid "Settings selected"
 msgstr "Settings selected"

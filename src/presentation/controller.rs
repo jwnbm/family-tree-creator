@@ -25,7 +25,9 @@ pub struct ThemePalette {
     pub status_background: (u8, u8, u8),
     pub border: (u8, u8, u8),
     pub foreground: (u8, u8, u8),
+    pub chrome_foreground: (u8, u8, u8),
     pub accent: (u8, u8, u8),
+    pub accent_foreground: (u8, u8, u8),
 }
 
 const DEFAULT_PALETTE: ThemePalette = ThemePalette {
@@ -36,7 +38,9 @@ const DEFAULT_PALETTE: ThemePalette = ThemePalette {
     status_background: (238, 241, 244),
     border: (215, 220, 226),
     foreground: (16, 24, 32),
+    chrome_foreground: (255, 255, 255),
     accent: (0, 95, 204),
+    accent_foreground: (255, 255, 255),
 };
 
 const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
@@ -47,7 +51,9 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
     status_background: (0, 0, 0),
     border: (255, 255, 255),
     foreground: (255, 255, 255),
+    chrome_foreground: (255, 255, 255),
     accent: (255, 255, 0),
+    accent_foreground: (0, 0, 0),
 };
 
 /// GUI-ready application settings, normalized before they reach Slint.
@@ -289,7 +295,9 @@ fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     global.set_status_background(color(settings.palette.status_background));
     global.set_border_color(color(settings.palette.border));
     global.set_foreground(color(settings.palette.foreground));
+    global.set_chrome_foreground(color(settings.palette.chrome_foreground));
     global.set_accent(color(settings.palette.accent));
+    global.set_accent_foreground(color(settings.palette.accent_foreground));
 }
 
 fn color((red, green, blue): (u8, u8, u8)) -> slint::Color {

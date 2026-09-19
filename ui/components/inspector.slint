@@ -13,10 +13,12 @@ export component Inspector inherits Rectangle {
 
         Text {
             text: @tr("Inspector");
+            color: AppSettings.foreground;
             font-weight: 700;
         }
         Text {
             text: @tr("Select an item in {0} to inspect it.", root.section-name);
+            color: AppSettings.foreground;
             wrap: word-wrap;
         }
     }

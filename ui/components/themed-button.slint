@@ -1,0 +1,21 @@
+import { AppSettings } from "../globals/app-settings.slint";
+
+export component ThemedButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    callback clicked();
+
+    min-width: 64px;
+    height: 32px;
+    border-width: 1px;
+    border-color: AppSettings.border-color;
+    background: root.primary ? AppSettings.accent : AppSettings.canvas-background;
+
+    Text {
+        text: root.text;
+        color: root.primary ? AppSettings.accent-foreground : AppSettings.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}

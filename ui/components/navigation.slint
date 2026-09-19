@@ -1,5 +1,5 @@
-import { Button } from "std-widgets.slint";
 import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
 
 export component Navigation inherits Rectangle {
     in-out property <int> selected-index: 0;
@@ -15,14 +15,14 @@ export component Navigation inherits Rectangle {
 
         Text {
             text: @tr("Navigate");
+            color: AppSettings.foreground;
             font-weight: 700;
         }
 
-        for section[index] in [@tr("People"), @tr("Relationships"), @tr("Groups"), @tr("Events"), @tr("Settings"), @tr("Logs")]: Button {
+        for section[index] in [@tr("People"), @tr("Relationships"), @tr("Groups"), @tr("Events"), @tr("Settings"), @tr("Logs")]: ThemedButton {
             text: section;
             primary: root.selected-index == index;
             clicked => {
-                root.selected-index = index;
                 root.selected(index);
             }
         }

@@ -35,7 +35,9 @@ fn high_contrast_settings_use_the_deterministic_high_contrast_palette() {
 
     assert_eq!(mapped.palette.canvas_background, (0, 0, 0));
     assert_eq!(mapped.palette.foreground, (255, 255, 255));
+    assert_eq!(mapped.palette.chrome_foreground, (255, 255, 255));
     assert_eq!(mapped.palette.accent, (255, 255, 0));
+    assert_eq!(mapped.palette.accent_foreground, (0, 0, 0));
 }
 
 #[test]

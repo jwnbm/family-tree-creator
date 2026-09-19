@@ -1,13 +1,15 @@
-import { Button } from "std-widgets.slint";
 import { Navigation } from "components/navigation.slint";
 import { Inspector } from "components/inspector.slint";
 import { StatusBar } from "components/status-bar.slint";
+import { ThemedButton } from "components/themed-button.slint";
 import { AppSettings } from "globals/app-settings.slint";
 export { AppSettings } from "globals/app-settings.slint";
 
 export component MainWindow inherits Window {
     in-out property <int> selected-section: 0;
+    out property <int> navigation-visible-selected-section: root.selected-section;
     in-out property <string> settings-error: "";
+    out property <string> translated-title: @tr("Family Tree Workbench");
     private property <string> active-section-label: {
         if root.selected-section == 0 { @tr("People") }
         else if root.selected-section == 1 { @tr("Relationships") }
@@ -18,7 +20,7 @@ export component MainWindow inherits Window {
     }
     private property <string> status-message: {
         if root.settings-error != "" {
-            @tr("Settings could not be saved") + ": " + root.settings-error
+            @tr("Settings update failed") + ": " + root.settings-error
         } else if root.selected-section == 0 { @tr("People selected") }
         else if root.selected-section == 1 { @tr("Relationships selected") }
         else if root.selected-section == 2 { @tr("Groups selected") }
@@ -30,7 +32,7 @@ export component MainWindow inherits Window {
     callback language-selected(string);
     callback theme-selected(bool);
 
-    title: @tr("Family Tree Workbench");
+    title: root.translated-title;
     min-width: 960px;
     min-height: 640px;
     preferred-width: 1200px;
@@ -46,10 +48,10 @@ export component MainWindow inherits Window {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 18px;
-                Text { text: @tr("File"); color: white; vertical-alignment: center; }
-                Text { text: @tr("Edit"); color: white; vertical-alignment: center; }
-                Text { text: @tr("View"); color: white; vertical-alignment: center; }
-                Text { text: @tr("Help"); color: white; vertical-alignment: center; }
+                Text { text: @tr("File"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
+                Text { text: @tr("Edit"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
+                Text { text: @tr("View"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
+                Text { text: @tr("Help"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
             }
         }
 
@@ -61,10 +63,10 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 padding: 6px;
                 spacing: 6px;
-                Button { text: @tr("New"); }
-                Button { text: @tr("Open"); }
-                Button { text: @tr("Save"); }
-                Button { text: @tr("Add person"); }
+                ThemedButton { text: @tr("New"); }
+                ThemedButton { text: @tr("Open"); }
+                ThemedButton { text: @tr("Save"); }
+                ThemedButton { text: @tr("Add person"); }
             }
         }
 
@@ -76,7 +78,6 @@ export component MainWindow inherits Window {
                 width: 190px;
                 selected-index: root.selected-section;
                 selected(index) => {
-                    root.selected-section = index;
                     root.navigation-selected(index);
                 }
             }
@@ -98,14 +99,14 @@ export component MainWindow inherits Window {
                         Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 18px; }
                         HorizontalLayout {
                             spacing: 6px;
-                            Button { text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
-                            Button { text: @tr("English"); clicked => { root.language-selected("en"); } }
+                            ThemedButton { text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
+                            ThemedButton { text: @tr("English"); clicked => { root.language-selected("en"); } }
                         }
                         Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 18px; }
                         HorizontalLayout {
                             spacing: 6px;
-                            Button { text: @tr("Default"); clicked => { root.theme-selected(false); } }
-                            Button { text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
+                            ThemedButton { text: @tr("Default"); clicked => { root.theme-selected(false); } }
+                            ThemedButton { text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
                         }
                     }
                     if root.selected-section != 4 : VerticalLayout {
