@@ -1,6 +1,6 @@
 use family_tree_creator::domain::{
-    DomainCommand, DomainError, EventDraft, EventLineDirection, MediaDraft, ParentageKind,
-    PersonDraft, TreeDocument, UnionDraft, VisualGroupDraft,
+    ChangeSet, DomainCommand, DomainError, EventDraft, EventLineDirection, MediaDraft,
+    ParentageKind, PersonDraft, TreeDocument, UnionDraft, VisualGroupDraft,
 };
 
 fn add_person(document: &mut TreeDocument, name: &str) -> uuid::Uuid {
@@ -8,6 +8,12 @@ fn add_person(document: &mut TreeDocument, name: &str) -> uuid::Uuid {
         .apply(DomainCommand::AddPerson(PersonDraft::named(name)))
         .unwrap()
         .created[0]
+}
+
+fn assert_membership_change(change: &ChangeSet, owner: uuid::Uuid) {
+    assert_eq!(change.updated, vec![owner]);
+    assert!(change.created.is_empty());
+    assert!(change.deleted.is_empty());
 }
 
 #[test]
@@ -210,6 +216,7 @@ fn removing_media_clears_person_photo_reference_and_reports_update() {
 fn membership_commands_report_their_owning_entity_as_updated() {
     let mut document = TreeDocument::default();
     let person = add_person(&mut document, "Ada");
+    let unrelated_person = add_person(&mut document, "Bea");
     let union = document
         .apply(DomainCommand::AddUnion(UnionDraft::named("Partnership")))
         .unwrap()
@@ -225,65 +232,97 @@ fn membership_commands_report_their_owning_entity_as_updated() {
         .unwrap()
         .created[0];
 
-    assert_eq!(
-        document
-            .apply(DomainCommand::AddUnionParticipant { union, person })
-            .unwrap()
-            .updated,
-        vec![union]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::RemoveUnionParticipant { union, person })
-            .unwrap()
-            .updated,
-        vec![union]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::AddVisualGroupMember { group, person })
-            .unwrap()
-            .updated,
-        vec![group]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::RemoveVisualGroupMember { group, person })
-            .unwrap()
-            .updated,
-        vec![group]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::AddEventParticipation {
-                event,
-                person,
-                direction: EventLineDirection::Line,
-                note: "first".to_owned(),
-            })
-            .unwrap()
-            .updated,
-        vec![event]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::UpdateEventParticipation {
-                event,
-                person,
-                direction: EventLineDirection::ArrowToPerson,
-                note: "updated".to_owned(),
-            })
-            .unwrap()
-            .updated,
-        vec![event]
-    );
-    assert_eq!(
-        document
-            .apply(DomainCommand::RemoveEventParticipation { event, person })
-            .unwrap()
-            .updated,
-        vec![event]
-    );
+    let change = document
+        .apply(DomainCommand::AddUnionParticipant { union, person })
+        .unwrap();
+    assert_membership_change(&change, union);
+    document
+        .apply(DomainCommand::AddUnionParticipant {
+            union,
+            person: unrelated_person,
+        })
+        .unwrap();
+    let change = document
+        .apply(DomainCommand::RemoveUnionParticipant { union, person })
+        .unwrap();
+    assert_membership_change(&change, union);
+    assert!(document
+        .union_participants
+        .iter()
+        .all(|participant| participant.person != person));
+    assert!(document
+        .union_participants
+        .iter()
+        .any(|participant| participant.person == unrelated_person));
+
+    let change = document
+        .apply(DomainCommand::AddVisualGroupMember { group, person })
+        .unwrap();
+    assert_membership_change(&change, group);
+    document
+        .apply(DomainCommand::AddVisualGroupMember {
+            group,
+            person: unrelated_person,
+        })
+        .unwrap();
+    let change = document
+        .apply(DomainCommand::RemoveVisualGroupMember { group, person })
+        .unwrap();
+    assert_membership_change(&change, group);
+    assert!(document
+        .visual_group_members
+        .iter()
+        .all(|member| member.person != person));
+    assert!(document
+        .visual_group_members
+        .iter()
+        .any(|member| member.person == unrelated_person));
+
+    let change = document
+        .apply(DomainCommand::AddEventParticipation {
+            event,
+            person,
+            direction: EventLineDirection::Line,
+            note: "first".to_owned(),
+        })
+        .unwrap();
+    assert_membership_change(&change, event);
+    document
+        .apply(DomainCommand::AddEventParticipation {
+            event,
+            person: unrelated_person,
+            direction: EventLineDirection::Line,
+            note: "unrelated".to_owned(),
+        })
+        .unwrap();
+    let change = document
+        .apply(DomainCommand::UpdateEventParticipation {
+            event,
+            person,
+            direction: EventLineDirection::ArrowToPerson,
+            note: "updated".to_owned(),
+        })
+        .unwrap();
+    assert_membership_change(&change, event);
+    let updated = document
+        .event_participations
+        .iter()
+        .find(|participation| participation.person == person)
+        .unwrap();
+    assert_eq!(updated.direction, EventLineDirection::ArrowToPerson);
+    assert_eq!(updated.note, "updated");
+    let change = document
+        .apply(DomainCommand::RemoveEventParticipation { event, person })
+        .unwrap();
+    assert_membership_change(&change, event);
+    assert!(document
+        .event_participations
+        .iter()
+        .all(|participation| participation.person != person));
+    assert!(document
+        .event_participations
+        .iter()
+        .any(|participation| participation.person == unrelated_person));
 }
 
 #[test]
