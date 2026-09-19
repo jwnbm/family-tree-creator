@@ -3,6 +3,105 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "The selected record is no longer available."
+msgstr "選択した項目は見つかりません。"
+
+msgid "This person is already included."
+msgstr "この人物はすでに含まれています。"
+
+msgid "Enter red, green and blue integers from 0 to 255."
+msgstr "赤・緑・青には0から255の整数を入力してください。"
+
+msgid "Preserve the original legacy date text."
+msgstr "元の日付テキストを保持してください。"
+
+msgid "Enter finite numbers for the position."
+msgstr "位置には有限の数値を入力してください。"
+
+msgid "Resolve the relationship changes in People before continuing."
+msgstr "続行する前に人物画面で関係の変更を確定してください。"
+
+msgid "Apply or discard changes before continuing."
+msgstr "続行する前に変更を適用または破棄してください。"
+
+msgid "The changes could not be completed. Review the fields."
+msgstr "変更を完了できませんでした。入力内容を確認してください。"
+
+msgid "Visual group"
+msgstr "表示グループ"
+
+msgid "Presentation grouping only; not a house or dynasty."
+msgstr "表示上のグループです。家系や王朝を表すものではありません。"
+
+msgid "Select a group or add a new group."
+msgstr "グループを選択するか追加してください。"
+
+msgid "Group UUID"
+msgstr "グループUUID"
+
+msgid "Use group color"
+msgstr "グループの色を使用"
+
+msgid "Red (0–255)"
+msgstr "赤（0–255）"
+
+msgid "Green (0–255)"
+msgstr "緑（0–255）"
+
+msgid "Blue (0–255)"
+msgstr "青（0–255）"
+
+msgid "Group members"
+msgstr "グループの人物"
+
+msgid "Add group member"
+msgstr "グループに人物を追加"
+
+msgid "Event details"
+msgstr "イベントの詳細"
+
+msgid "Select an event or add a new event."
+msgstr "イベントを選択するか追加してください。"
+
+msgid "Event UUID"
+msgstr "イベントUUID"
+
+msgid "Event date"
+msgstr "イベントの日付"
+
+msgid "Description"
+msgstr "説明"
+
+msgid "Event participants"
+msgstr "イベントの参加者"
+
+msgid "Line direction"
+msgstr "線の方向"
+
+msgid "Person to event"
+msgstr "人物からイベントへ"
+
+msgid "Event to person"
+msgstr "イベントから人物へ"
+
+msgid "Plain line"
+msgstr "矢印なしの線"
+
+msgid "Add event participant"
+msgstr "イベントに参加者を追加"
+
+msgid "Add visual group"
+msgstr "表示グループを追加"
+
+msgid "Unnamed group"
+msgstr "名称未設定のグループ"
+
+msgid "Add event"
+msgstr "イベントを追加"
+
+msgid "Unnamed event"
+msgstr "名称未設定のイベント"
+
 msgid "Unions left with fewer than two participants will be deleted."
 msgstr "参加者が2人未満になるユニオンは削除されます。"
 

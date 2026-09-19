@@ -1,0 +1,42 @@
+import { DateForm } from "../components/historical-date-editor.slint";
+import { PersonRowVm } from "../components/person-list.slint";
+export enum ContentErrorCode { none, missing, duplicate, invalid-color, invalid-date, legacy-date, invalid-position, invalid-choice, unsaved, relationship-pending, command }
+export struct GroupForm { name: string, has-color: bool, red: string, green: string, blue: string }
+export struct EventForm { name: string, occurred: DateForm, description: string, position-x: string, position-y: string, red: string, green: string, blue: string, legacy-raw: string, legacy-conflict: bool }
+export struct ParticipationRow { id: string, name: string, direction: int, note: string }
+export global ContentUi {
+    in-out property <[PersonRowVm]> groups;
+    in-out property <[PersonRowVm]> events;
+    in-out property <[PersonRowVm]> members;
+    in-out property <[ParticipationRow]> participations;
+    in-out property <[PersonRowVm]> group-targets;
+    in-out property <[PersonRowVm]> event-targets;
+    in-out property <GroupForm> group-form;
+    in-out property <EventForm> event-form;
+    in-out property <string> selected-group;
+    in-out property <string> selected-event;
+    in-out property <bool> group-visible;
+    in-out property <bool> event-visible;
+    in-out property <bool> group-dirty;
+    in-out property <bool> event-dirty;
+    in-out property <bool> confirmation;
+    in-out property <ContentErrorCode> error;
+    out property <string> error-message: {
+        if self.error == ContentErrorCode.none { "" }
+        else if self.error == ContentErrorCode.missing { @tr("The selected record is no longer available.") }
+        else if self.error == ContentErrorCode.duplicate { @tr("This person is already included.") }
+        else if self.error == ContentErrorCode.invalid-color { @tr("Enter red, green and blue integers from 0 to 255.") }
+        else if self.error == ContentErrorCode.invalid-date { @tr("Enter a valid date or ordered date range for the selected calendar.") }
+        else if self.error == ContentErrorCode.legacy-date { @tr("Preserve the original legacy date text.") }
+        else if self.error == ContentErrorCode.invalid-position { @tr("Enter finite numbers for the position.") }
+        else if self.error == ContentErrorCode.invalid-choice { @tr("Choose one of the available options.") }
+        else if self.error == ContentErrorCode.relationship-pending { @tr("Resolve the relationship changes in People before continuing.") }
+        else if self.error == ContentErrorCode.unsaved { @tr("Apply or discard changes before continuing.") }
+        else { @tr("The changes could not be completed. Review the fields.") }
+    }
+    callback group-new(); callback group-selected(string); callback group-edited(GroupForm); callback group-apply(); callback group-discard(); callback group-delete(string);
+    callback member-add(string); callback member-remove(string);
+    callback event-new(); callback event-selected(string); callback event-edited(EventForm); callback event-apply(); callback event-discard(); callback event-delete(string);
+    callback participation-add(string); callback participation-update(string, int, string); callback participation-remove(string);
+    callback selection-resolved(int);
+}

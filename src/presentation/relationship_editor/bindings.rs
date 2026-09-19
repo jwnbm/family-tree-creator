@@ -99,6 +99,98 @@ fn reconcile<T: Clone + PartialEq + 'static>(
     }
 }
 impl<R: DocumentRepository> AppController<R> {
+    pub(in crate::presentation) fn relationship_confirmation_pending(&self) -> bool {
+        self.relationship_state.borrow().pending.is_some()
+    }
+    pub(in crate::presentation) fn apply_relationship_navigation(&self) -> bool {
+        if self.relationship_confirmation_pending() {
+            return false;
+        }
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return true;
+        };
+        let ui = window.global::<RelationshipUi>();
+        if ui.get_parentage_editing() {
+            let dirty = self
+                .read_parentage(ui.get_parentage_form())
+                .map(|vm| {
+                    vm.id
+                        .and_then(|id| {
+                            self.session
+                                .borrow()
+                                .document()
+                                .parentages
+                                .get(&id)
+                                .map(ParentageEditorVm::from_parentage)
+                        })
+                        .as_ref()
+                        != Some(&vm)
+                })
+                .unwrap_or(true);
+            if dirty {
+                ui.invoke_parentage_save();
+                if self.relationship_confirmation_pending()
+                    || self.last_relationship_error().is_some()
+                {
+                    return false;
+                }
+            }
+        }
+        if ui.get_union_editing() {
+            let dirty = self
+                .read_union(ui.get_union_form())
+                .map(|vm| vm.id.and_then(|id| self.union_editor(id).ok()).as_ref() != Some(&vm))
+                .unwrap_or(true);
+            if dirty {
+                ui.invoke_union_save();
+                if self.relationship_confirmation_pending()
+                    || self.last_relationship_error().is_some()
+                {
+                    return false;
+                }
+            }
+        }
+        !self.relationship_navigation_dirty()
+    }
+    pub(in crate::presentation) fn relationship_navigation_dirty(&self) -> bool {
+        if self.relationship_state.borrow().pending.is_some() {
+            return true;
+        }
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return false;
+        };
+        let ui = window.global::<RelationshipUi>();
+        if ui.get_parentage_editing() {
+            let form = ui.get_parentage_form();
+            let Ok(vm) = self.read_parentage(form) else {
+                return true;
+            };
+            if vm
+                .id
+                .and_then(|id| {
+                    self.session
+                        .borrow()
+                        .document()
+                        .parentages
+                        .get(&id)
+                        .map(ParentageEditorVm::from_parentage)
+                })
+                .as_ref()
+                != Some(&vm)
+            {
+                return true;
+            }
+        }
+        if ui.get_union_editing() {
+            let Ok(vm) = self.read_union(ui.get_union_form()) else {
+                return true;
+            };
+            if vm.id.and_then(|id| self.union_editor(id).ok()).as_ref() != Some(&vm) {
+                return true;
+            }
+        }
+        false
+    }
     pub(in crate::presentation) fn sync_relationships(&self) {
         let selected = self.selected_person();
         let session = self.session.borrow();

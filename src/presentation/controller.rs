@@ -129,7 +129,7 @@ impl Section {
         }
     }
 
-    fn navigation_index(self) -> i32 {
+    pub(super) fn navigation_index(self) -> i32 {
         match self {
             Self::People => 0,
             Self::Relationships => 1,
@@ -147,6 +147,7 @@ pub struct AppController<R> {
     pub(super) people_state: Rc<RefCell<super::people_controller::PeopleState>>,
     pub(super) people_model: super::PersonListModel,
     pub(super) relationship_state: Rc<RefCell<super::relationship_editor::RelationshipState>>,
+    pub(super) content_state: Rc<RefCell<super::content_controller::ContentState>>,
     active_section: Rc<Cell<Section>>,
     settings: Rc<RefCell<AppSettings>>,
     pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
@@ -159,6 +160,7 @@ impl<R> Clone for AppController<R> {
             people_state: self.people_state.clone(),
             people_model: self.people_model.clone(),
             relationship_state: self.relationship_state.clone(),
+            content_state: self.content_state.clone(),
             active_section: self.active_section.clone(),
             settings: self.settings.clone(),
             window: self.window.clone(),
@@ -174,6 +176,7 @@ impl<R: DocumentRepository> AppController<R> {
             people_state: Default::default(),
             people_model,
             relationship_state: Default::default(),
+            content_state: Default::default(),
             active_section: Rc::new(Cell::new(Section::People)),
             settings: Rc::new(RefCell::new(AppSettings::default())),
             window: Rc::new(RefCell::new(None)),
@@ -192,9 +195,15 @@ impl<R: DocumentRepository> AppController<R> {
         self.active_section.get()
     }
 
-    /// Maps a navigation index to a section, returning false for an unknown index.
+    /// Returns false for an unknown index or a pending unsaved-draft decision.
     /// When a window is bound, this is also the single programmatic UI update path.
     pub fn select_navigation_index(&self, index: i32) -> bool {
+        if Section::from_navigation_index(index).is_none() {
+            return false;
+        }
+        self.request_navigation(index)
+    }
+    pub(super) fn set_navigation_index(&self, index: i32) -> bool {
         let Some(section) = Section::from_navigation_index(index) else {
             return false;
         };
@@ -226,17 +235,11 @@ impl<R: DocumentRepository> AppController<R> {
 
         self.bind_people(window);
         self.bind_relationships(window);
+        self.bind_content(window);
 
-        let active_section = Rc::clone(&self.active_section);
-        let weak_window = window.as_weak();
+        let controller = self.clone();
         window.on_navigation_selected(move |index| {
-            let Some(section) = Section::from_navigation_index(index) else {
-                return;
-            };
-            active_section.set(section);
-            if let Some(window) = weak_window.upgrade() {
-                window.set_selected_section(section.navigation_index());
-            }
+            controller.select_navigation_index(index);
         });
 
         let settings = Rc::clone(&self.settings);

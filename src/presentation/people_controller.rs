@@ -123,9 +123,7 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_new(move || {
-            c.select_navigation_index(0);
-            let _ = c.new_person();
-            c.sync_people_window(true);
+            c.request_new_person();
         });
         let c = self.clone();
         window.on_person_edited(move |form| {
@@ -189,7 +187,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.edit_person(|editor| editor.photo_id = id.to_string());
         self.sync_people_window(true);
     }
-    fn sync_people_window(&self, replace_form: bool) {
+    pub(super) fn sync_people_window(&self, replace_form: bool) {
         let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
             return;
         };
@@ -328,6 +326,7 @@ impl<R: DocumentRepository> AppController<R> {
         }
         self.people_model.upsert(&person);
         self.sync_relationships();
+        self.sync_content_models();
         Ok(id)
     }
     pub fn resolve_selection(&self, decision: SelectionDecision) -> Result<(), Rc<PeopleError>> {
@@ -435,6 +434,7 @@ impl<R: DocumentRepository> AppController<R> {
         }
         self.people_model.remove(id);
         self.reset_relationships();
+        self.sync_content_models();
         Ok(())
     }
 }

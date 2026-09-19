@@ -3,6 +3,105 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "The selected record is no longer available."
+msgstr "The selected record is no longer available."
+
+msgid "This person is already included."
+msgstr "This person is already included."
+
+msgid "Enter red, green and blue integers from 0 to 255."
+msgstr "Enter red, green and blue integers from 0 to 255."
+
+msgid "Preserve the original legacy date text."
+msgstr "Preserve the original legacy date text."
+
+msgid "Enter finite numbers for the position."
+msgstr "Enter finite numbers for the position."
+
+msgid "Resolve the relationship changes in People before continuing."
+msgstr "Resolve the relationship changes in People before continuing."
+
+msgid "Apply or discard changes before continuing."
+msgstr "Apply or discard changes before continuing."
+
+msgid "The changes could not be completed. Review the fields."
+msgstr "The changes could not be completed. Review the fields."
+
+msgid "Visual group"
+msgstr "Visual group"
+
+msgid "Presentation grouping only; not a house or dynasty."
+msgstr "Presentation grouping only; not a house or dynasty."
+
+msgid "Select a group or add a new group."
+msgstr "Select a group or add a new group."
+
+msgid "Group UUID"
+msgstr "Group UUID"
+
+msgid "Use group color"
+msgstr "Use group color"
+
+msgid "Red (0–255)"
+msgstr "Red (0–255)"
+
+msgid "Green (0–255)"
+msgstr "Green (0–255)"
+
+msgid "Blue (0–255)"
+msgstr "Blue (0–255)"
+
+msgid "Group members"
+msgstr "Group members"
+
+msgid "Add group member"
+msgstr "Add group member"
+
+msgid "Event details"
+msgstr "Event details"
+
+msgid "Select an event or add a new event."
+msgstr "Select an event or add a new event."
+
+msgid "Event UUID"
+msgstr "Event UUID"
+
+msgid "Event date"
+msgstr "Event date"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Event participants"
+msgstr "Event participants"
+
+msgid "Line direction"
+msgstr "Line direction"
+
+msgid "Person to event"
+msgstr "Person to event"
+
+msgid "Event to person"
+msgstr "Event to person"
+
+msgid "Plain line"
+msgstr "Plain line"
+
+msgid "Add event participant"
+msgstr "Add event participant"
+
+msgid "Add visual group"
+msgstr "Add visual group"
+
+msgid "Unnamed group"
+msgstr "Unnamed group"
+
+msgid "Add event"
+msgstr "Add event"
+
+msgid "Unnamed event"
+msgstr "Unnamed event"
+
 msgid "Unions left with fewer than two participants will be deleted."
 msgstr "Unions left with fewer than two participants will be deleted."
 

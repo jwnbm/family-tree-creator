@@ -1,8 +1,14 @@
+mod content_controller;
 mod controller;
+mod event_editor;
+mod group_editor;
 mod models;
 mod people_controller;
 mod person_editor;
 mod relationship_editor;
+pub use content_controller::ContentError;
+pub use event_editor::EventEditorVm;
+pub use group_editor::{GroupEditorVm, RgbEditorVm};
 pub use relationship_editor::{
     ParentageEditorVm, RelationshipError, RelationshipOutcome, RelationshipTarget, UnionEditorVm,
 };

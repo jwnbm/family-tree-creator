@@ -1,4 +1,9 @@
 import { Navigation } from "components/navigation.slint";
+import { ListView } from "std-widgets.slint";
+import { ContentUi } from "globals/content-ui.slint";
+import { GroupEditor } from "components/group-editor.slint";
+import { EventEditor } from "components/event-editor.slint";
+export { ContentUi, ContentErrorCode, GroupForm, EventForm, ParticipationRow } from "globals/content-ui.slint";
 import { Inspector } from "components/inspector.slint";
 import { StatusBar } from "components/status-bar.slint";
 import { ThemedButton } from "components/themed-button.slint";
@@ -97,10 +102,20 @@ export component MainWindow inherits Window {
                 ThemedButton { text: @tr("New"); }
                 ThemedButton { text: @tr("Open"); }
                 ThemedButton { text: @tr("Save"); }
-                ThemedButton { text: @tr("Add person"); enabled: !root.selection-confirmation && !root.delete-confirmation; clicked => { root.person-new(); } }
+                ThemedButton { text: @tr("Add person"); enabled: !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation; clicked => { root.person-new(); } }
             }
         }
 
+        if ContentUi.confirmation : VerticalLayout {
+            padding: 8px; spacing: 6px;
+            Text { text: @tr("Apply or discard changes before continuing."); color: AppSettings.foreground; }
+            HorizontalLayout {
+                ThemedButton { text: @tr("Apply"); clicked => { ContentUi.selection-resolved(0); } }
+                ThemedButton { text: @tr("Discard"); clicked => { ContentUi.selection-resolved(1); } }
+                ThemedButton { text: @tr("Cancel"); clicked => { ContentUi.selection-resolved(2); } }
+            }
+        }
+        if ContentUi.error-message != "" : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 0px;
@@ -119,8 +134,25 @@ export component MainWindow inherits Window {
                 PersonList {
                     people: root.people;
                     selected-id: root.selected-person-id;
-                    selected(id) => { if !root.selection-confirmation && !root.delete-confirmation { root.person-selected(id); } }
+                    selected(id) => { if !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation { root.person-selected(id); } }
                 }
+            }
+
+            if root.selected-section == 2 : VerticalLayout {
+                width: 180px;
+                ThemedButton { text: @tr("Add visual group"); enabled: !ContentUi.confirmation; clicked => { ContentUi.group-new(); } }
+                ListView { for group in ContentUi.groups : ThemedButton {
+                    text: group.name == "" ? @tr("Unnamed group") : group.name; primary: group.id == ContentUi.selected-group;
+                    enabled: !ContentUi.confirmation; clicked => { ContentUi.group-selected(group.id); }
+                } }
+            }
+            if root.selected-section == 3 : VerticalLayout {
+                width: 180px;
+                ThemedButton { text: @tr("Add event"); enabled: !ContentUi.confirmation; clicked => { ContentUi.event-new(); } }
+                ListView { for event in ContentUi.events : ThemedButton {
+                    text: event.name == "" ? @tr("Unnamed event") : event.name; primary: event.id == ContentUi.selected-event;
+                    enabled: !ContentUi.confirmation; clicked => { ContentUi.event-selected(event.id); }
+                } }
             }
 
             Rectangle {
@@ -162,7 +194,9 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.selected-section != 0 : Inspector {
+            if root.selected-section == 2 : GroupEditor { width: 360px; enabled: !ContentUi.confirmation; }
+            if root.selected-section == 3 : EventEditor { width: 360px; enabled: !ContentUi.confirmation; }
+            if root.selected-section != 0 && root.selected-section != 2 && root.selected-section != 3 : Inspector {
                 width: 270px;
                 section-name: root.active-section-label;
             }
