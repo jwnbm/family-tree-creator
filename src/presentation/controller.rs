@@ -32,6 +32,7 @@ pub struct ThemePalette {
     pub control_pressed_background: (u8, u8, u8),
     pub primary_hover_background: (u8, u8, u8),
     pub primary_pressed_background: (u8, u8, u8),
+    pub focus_ring: (u8, u8, u8),
 }
 
 const DEFAULT_PALETTE: ThemePalette = ThemePalette {
@@ -49,6 +50,7 @@ const DEFAULT_PALETTE: ThemePalette = ThemePalette {
     control_pressed_background: (219, 233, 247),
     primary_hover_background: (0, 75, 159),
     primary_pressed_background: (0, 58, 124),
+    focus_ring: (255, 136, 0),
 };
 
 const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
@@ -66,6 +68,7 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
     control_pressed_background: (51, 51, 51),
     primary_hover_background: (255, 255, 102),
     primary_pressed_background: (230, 230, 0),
+    focus_ring: (0, 255, 255),
 };
 
 /// GUI-ready application settings, normalized before they reach Slint.
@@ -314,6 +317,7 @@ fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     global.set_control_pressed_background(color(settings.palette.control_pressed_background));
     global.set_primary_hover_background(color(settings.palette.primary_hover_background));
     global.set_primary_pressed_background(color(settings.palette.primary_pressed_background));
+    global.set_focus_ring(color(settings.palette.focus_ring));
 }
 
 fn color((red, green, blue): (u8, u8, u8)) -> slint::Color {

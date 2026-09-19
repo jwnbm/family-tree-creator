@@ -40,6 +40,18 @@ fn high_contrast_settings_use_the_deterministic_high_contrast_palette() {
     assert_eq!(mapped.palette.accent_foreground, (0, 0, 0));
     assert_eq!(mapped.palette.control_hover_background, (26, 26, 26));
     assert_eq!(mapped.palette.primary_pressed_background, (230, 230, 0));
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.accent);
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.panel_background);
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.canvas_background);
+}
+
+#[test]
+fn normal_palette_focus_ring_contrasts_with_primary_and_panel_surfaces() {
+    let mapped = SlintSettings::from(&AppSettings::default());
+
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.accent);
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.panel_background);
+    assert_ne!(mapped.palette.focus_ring, mapped.palette.canvas_background);
 }
 
 #[test]

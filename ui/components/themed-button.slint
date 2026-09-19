@@ -10,8 +10,8 @@ export component ThemedButton inherits Rectangle {
 
     min-width: 64px;
     height: 32px;
-    border-width: root.has-focus && root.enabled ? 2px : 1px;
-    border-color: root.has-focus && root.enabled ? AppSettings.accent : AppSettings.border-color;
+    border-width: 1px;
+    border-color: AppSettings.border-color;
     background: root.primary ? AppSettings.accent : AppSettings.canvas-background;
     forward-focus: focus-scope;
 
@@ -56,5 +56,15 @@ export component ThemedButton inherits Rectangle {
             }
             return reject;
         }
+    }
+
+    if (root.has-focus && root.enabled) : Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        background: transparent;
+        border-width: 2px;
+        border-color: AppSettings.focus-ring;
     }
 }
