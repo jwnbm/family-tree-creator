@@ -1,0 +1,48 @@
+use std::path::{Path, PathBuf};
+
+use thiserror::Error;
+
+use crate::domain::TreeDocument;
+
+/// Persistence boundary for the current, domain-native project format.
+pub trait DocumentRepository {
+    fn load(&self, path: &Path) -> Result<TreeDocument, RepositoryError>;
+    fn save(&self, path: &Path, document: &TreeDocument) -> Result<(), RepositoryError>;
+    fn save_as(
+        &self,
+        source: Option<&Path>,
+        destination: &Path,
+        document: &TreeDocument,
+    ) -> Result<(), RepositoryError>;
+}
+
+/// An error at the persistence boundary, preserving the affected file and source context.
+#[derive(Debug, Error)]
+pub enum RepositoryError {
+    #[error("could not open SQLite project at {path}: {source}")]
+    Open {
+        path: PathBuf,
+        #[source]
+        source: rusqlite::Error,
+    },
+    #[error("could not migrate SQLite schema at {path}: {source}")]
+    Schema {
+        path: PathBuf,
+        #[source]
+        source: rusqlite_migration::Error,
+    },
+    #[error("corrupt {table} row {row_key}: {detail}")]
+    CorruptData {
+        table: &'static str,
+        row_key: String,
+        detail: String,
+    },
+    #[error("foreign-key integrity check failed at {path}: {detail}")]
+    IntegrityCheck { path: PathBuf, detail: String },
+    #[error("I/O failed at {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
