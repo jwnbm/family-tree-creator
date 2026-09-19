@@ -13,6 +13,7 @@ pub struct DocumentSession<R> {
     document: TreeDocument,
     path: Option<PathBuf>,
     dirty: bool,
+    revision: u64,
 }
 
 impl<R: DocumentRepository> DocumentSession<R> {
@@ -23,6 +24,7 @@ impl<R: DocumentRepository> DocumentSession<R> {
             document: TreeDocument::default(),
             path: None,
             dirty: false,
+            revision: 0,
         }
     }
 
@@ -35,6 +37,7 @@ impl<R: DocumentRepository> DocumentSession<R> {
             document,
             path: Some(path.to_path_buf()),
             dirty: false,
+            revision: 0,
         })
     }
 
@@ -48,7 +51,26 @@ impl<R: DocumentRepository> DocumentSession<R> {
         let change = candidate.apply(command)?;
         self.document = candidate;
         self.dirty = true;
+        self.revision += 1;
         Ok(change)
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Runs dependent domain commands on isolated state and publishes only a complete result.
+    /// The transaction exposes commands and read access, never mutable document access.
+    pub fn transact<T, E>(
+        &mut self,
+        run: impl FnOnce(&mut CommandTransaction) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut transaction = CommandTransaction::new(&self.document);
+        let result = run(&mut transaction)?;
+        self.document = transaction.document;
+        self.dirty = true;
+        self.revision += 1;
+        Ok(result)
     }
 
     /// Saves the current document to its existing path.
@@ -82,6 +104,23 @@ impl<R: DocumentRepository> DocumentSession<R> {
     /// Returns the current save path, if the session has one.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+}
+
+pub struct CommandTransaction {
+    document: TreeDocument,
+}
+impl CommandTransaction {
+    pub fn new(document: &TreeDocument) -> Self {
+        Self {
+            document: document.clone(),
+        }
+    }
+    pub fn document(&self) -> &TreeDocument {
+        &self.document
+    }
+    pub fn apply(&mut self, command: DomainCommand) -> Result<ChangeSet, DomainError> {
+        self.document.apply(command)
     }
 }
 

@@ -3,6 +3,141 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Unions left with fewer than two participants will be deleted."
+msgstr "Unions left with fewer than two participants will be deleted."
+
+msgid "Unnamed person"
+msgstr "Unnamed person"
+
+msgid "Biological"
+msgstr "Biological"
+
+msgid "Adoptive"
+msgstr "Adoptive"
+
+msgid "Foster"
+msgstr "Foster"
+
+msgid "Step"
+msgstr "Step"
+
+msgid "Guardian"
+msgstr "Guardian"
+
+msgid "Custom"
+msgstr "Custom"
+
+msgid "Enter a custom relationship label."
+msgstr "Enter a custom relationship label."
+
+msgid "Choose at least two different participants."
+msgstr "Choose at least two different participants."
+
+msgid "The document or selection changed. Review and apply again."
+msgstr "The document or selection changed. Review and apply again."
+
+msgid "The parent is not older than the child. Continue with these dates?"
+msgstr "The parent is not older than the child. Continue with these dates?"
+
+msgid "These union participants share ancestry. Continue?"
+msgstr "These union participants share ancestry. Continue?"
+
+msgid "Review this relationship before continuing."
+msgstr "Review this relationship before continuing."
+
+msgid "The relationship changes could not be completed. Review the fields."
+msgstr "The relationship changes could not be completed. Review the fields."
+
+msgid "Continue"
+msgstr "Continue"
+
+msgid "Parents"
+msgstr "Parents"
+
+msgid "Children"
+msgstr "Children"
+
+msgid "Add parent"
+msgstr "Add parent"
+
+msgid "Add child"
+msgstr "Add child"
+
+msgid "Parent"
+msgstr "Parent"
+
+msgid "Child"
+msgstr "Child"
+
+msgid "Related person"
+msgstr "Related person"
+
+msgid "Parentage kind"
+msgstr "Parentage kind"
+
+msgid "Custom label"
+msgstr "Custom label"
+
+msgid "Relationship note"
+msgstr "Relationship note"
+
+msgid "Valid from"
+msgstr "Valid from"
+
+msgid "Valid to"
+msgstr "Valid to"
+
+msgid "Apply parentage"
+msgstr "Apply parentage"
+
+msgid "Unions"
+msgstr "Unions"
+
+msgid "Delete union"
+msgstr "Delete union"
+
+msgid "Remove my participation"
+msgstr "Remove my participation"
+
+msgid "Removing a participant from a two-person union deletes that union."
+msgstr "Removing a participant from a two-person union deletes that union."
+
+msgid "Add union"
+msgstr "Add union"
+
+msgid "Union kind"
+msgstr "Union kind"
+
+msgid "Marriage"
+msgstr "Marriage"
+
+msgid "Partnership"
+msgstr "Partnership"
+
+msgid "Union start"
+msgstr "Union start"
+
+msgid "Union end"
+msgstr "Union end"
+
+msgid "End reason"
+msgstr "End reason"
+
+msgid "Union note"
+msgstr "Union note"
+
+msgid "Participants"
+msgstr "Participants"
+
+msgid "Remove"
+msgstr "Remove"
+
+msgid "Add participant"
+msgstr "Add participant"
+
+msgid "Apply union"
+msgstr "Apply union"
+
 msgid "Date"
 msgstr "Date"
 

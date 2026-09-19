@@ -3,6 +3,7 @@ import { HistoricalDateEditor, DateForm } from "historical-date-editor.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { ThemedButton } from "themed-button.slint";
 import { AppSettings } from "../globals/app-settings.slint";
+import { RelationshipEditor } from "relationship-editor.slint";
 export { DateForm } from "historical-date-editor.slint";
 export struct PersonForm {
     name: string, gender: int, birth: DateForm, death: DateForm,
@@ -50,5 +51,6 @@ export component PersonEditor inherits ScrollView {
             ThemedButton { text: @tr("Discard"); clicked => { root.discarded(); } }
             ThemedButton { text: @tr("Delete"); enabled: root.existing-person; clicked => { root.delete-requested(); } }
         }
+        if root.existing-person : RelationshipEditor { }
     }
 }

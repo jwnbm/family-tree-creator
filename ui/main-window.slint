@@ -8,6 +8,7 @@ import { PersonList, PersonRowVm } from "components/person-list.slint";
 import { PersonEditor, PersonForm } from "components/person-editor.slint";
 export { PersonForm, DateForm } from "components/person-editor.slint";
 export { AppSettings } from "globals/app-settings.slint";
+export { RelationshipUi, RelationshipErrorCode, RelationshipRow, ParentageForm, UnionForm } from "globals/relationship-ui.slint";
 import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
 
@@ -190,6 +191,7 @@ export component MainWindow inherits Window {
                         Text { text: @tr("Delete this person?"); color: AppSettings.foreground; }
                         Text { text: @tr("Parentages: ") + root.impact-parentages; color: AppSettings.foreground; }
                         Text { text: @tr("Union memberships: ") + root.impact-unions; color: AppSettings.foreground; }
+                        if root.impact-unions > 0 : Text { text: @tr("Unions left with fewer than two participants will be deleted."); color: AppSettings.foreground; wrap: word-wrap; }
                         Text { text: @tr("Group memberships: ") + root.impact-groups; color: AppSettings.foreground; }
                         Text { text: @tr("Event participations: ") + root.impact-events; color: AppSettings.foreground; }
                         Text { text: root.impact-photo ? @tr("Photo reference will be removed; media is retained.") : @tr("No photo reference."); color: AppSettings.foreground; wrap: word-wrap; }

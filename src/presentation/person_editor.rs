@@ -85,7 +85,7 @@ impl HistoricalDateVm {
             end_day: self.end_day.clone().into(),
         }
     }
-    fn read_form(&mut self, form: super::DateForm) -> Result<(), FieldError> {
+    pub(super) fn read_form(&mut self, form: super::DateForm) -> Result<(), FieldError> {
         self.kind = match form.kind {
             0 => DateKind::Unknown,
             1 => DateKind::Exact,

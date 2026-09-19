@@ -2,6 +2,10 @@ mod controller;
 mod models;
 mod people_controller;
 mod person_editor;
+mod relationship_editor;
+pub use relationship_editor::{
+    ParentageEditorVm, RelationshipError, RelationshipOutcome, RelationshipTarget, UnionEditorVm,
+};
 
 slint::include_modules!();
 

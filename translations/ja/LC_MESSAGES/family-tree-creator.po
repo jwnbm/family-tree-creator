@@ -3,6 +3,141 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Unions left with fewer than two participants will be deleted."
+msgstr "参加者が2人未満になるユニオンは削除されます。"
+
+msgid "Unnamed person"
+msgstr "名前未設定"
+
+msgid "Biological"
+msgstr "実親子"
+
+msgid "Adoptive"
+msgstr "養子"
+
+msgid "Foster"
+msgstr "里親"
+
+msgid "Step"
+msgstr "継親子"
+
+msgid "Guardian"
+msgstr "後見"
+
+msgid "Custom"
+msgstr "カスタム"
+
+msgid "Enter a custom relationship label."
+msgstr "関係のカスタム名を入力してください。"
+
+msgid "Choose at least two different participants."
+msgstr "異なる参加者を2人以上選択してください。"
+
+msgid "The document or selection changed. Review and apply again."
+msgstr "文書または選択が変更されました。内容を確認して再適用してください。"
+
+msgid "The parent is not older than the child. Continue with these dates?"
+msgstr "親の生年が子と同じか、それより後です。この日付で続行しますか？"
+
+msgid "These union participants share ancestry. Continue?"
+msgstr "このユニオンの参加者には共通の祖先または祖先関係があります。続行しますか？"
+
+msgid "Review this relationship before continuing."
+msgstr "続行する前に関係を確認してください。"
+
+msgid "The relationship changes could not be completed. Review the fields."
+msgstr "関係の変更を完了できませんでした。入力内容を確認してください。"
+
+msgid "Continue"
+msgstr "続行"
+
+msgid "Parents"
+msgstr "親"
+
+msgid "Children"
+msgstr "子"
+
+msgid "Add parent"
+msgstr "親を追加"
+
+msgid "Add child"
+msgstr "子を追加"
+
+msgid "Parent"
+msgstr "親"
+
+msgid "Child"
+msgstr "子"
+
+msgid "Related person"
+msgstr "関係する人物"
+
+msgid "Parentage kind"
+msgstr "親子関係の種類"
+
+msgid "Custom label"
+msgstr "カスタム名"
+
+msgid "Relationship note"
+msgstr "関係のメモ"
+
+msgid "Valid from"
+msgstr "有効開始日"
+
+msgid "Valid to"
+msgstr "有効終了日"
+
+msgid "Apply parentage"
+msgstr "親子関係を適用"
+
+msgid "Unions"
+msgstr "ユニオン"
+
+msgid "Delete union"
+msgstr "ユニオンを削除"
+
+msgid "Remove my participation"
+msgstr "自分の参加を削除"
+
+msgid "Removing a participant from a two-person union deletes that union."
+msgstr "2人のユニオンから参加者を削除すると、そのユニオンも削除されます。"
+
+msgid "Add union"
+msgstr "ユニオンを追加"
+
+msgid "Union kind"
+msgstr "ユニオンの種類"
+
+msgid "Marriage"
+msgstr "婚姻"
+
+msgid "Partnership"
+msgstr "パートナーシップ"
+
+msgid "Union start"
+msgstr "ユニオンの開始日"
+
+msgid "Union end"
+msgstr "ユニオンの終了日"
+
+msgid "End reason"
+msgstr "終了理由"
+
+msgid "Union note"
+msgstr "ユニオンのメモ"
+
+msgid "Participants"
+msgstr "参加者"
+
+msgid "Remove"
+msgstr "削除"
+
+msgid "Add participant"
+msgstr "参加者を追加"
+
+msgid "Apply union"
+msgstr "ユニオンを適用"
+
 msgid "Date"
 msgstr "日付"
 

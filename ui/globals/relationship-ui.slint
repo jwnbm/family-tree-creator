@@ -1,0 +1,62 @@
+import { DateForm } from "../components/historical-date-editor.slint";
+import { PersonRowVm } from "../components/person-list.slint";
+export enum RelationshipErrorCode { none, cycle, self-parentage, missing, duplicate, invalid-date, invalid-choice, custom-label, participants, invalid-document, stale, age-gap, consanguinity, warning }
+export struct RelationshipRow { id: string, name: string, person-id: string, kind: int, custom-label: string }
+export struct ParentageForm { id: string, parent-id: string, child-id: string, target-id: string, target-index: int, direction: int, kind: int, custom-label: string, note: string, valid-from: DateForm, valid-to: DateForm, union-id: string }
+export struct UnionForm { id: string, kind: int, custom-label: string, started: DateForm, ended: DateForm, ended-reason: string, note: string, members: [PersonRowVm] }
+export global RelationshipUi {
+    out property <string> unnamed-person: @tr("Unnamed person");
+    public pure function person-name(name: string) -> string { return name == "" ? self.unnamed-person : name; }
+    in-out property <[RelationshipRow]> parents;
+    in-out property <[RelationshipRow]> children;
+    in-out property <[RelationshipRow]> unions;
+    in-out property <[PersonRowVm]> targets;
+    in-out property <[string]> target-names;
+    in-out property <ParentageForm> parentage-form;
+    in-out property <UnionForm> union-form;
+    in-out property <bool> parentage-editing;
+    in-out property <bool> union-editing;
+    in-out property <bool> confirmation;
+    in-out property <[RelationshipErrorCode]> warnings;
+    in-out property <RelationshipErrorCode> error;
+    out property <string> error-message: self.message(self.error);
+    callback parentage-new(int);
+    callback parentage-selected(string);
+    callback parentage-save();
+    callback parentage-delete(string);
+    callback union-new();
+    callback union-selected(string);
+    callback union-save();
+    callback union-delete(string);
+    callback union-leave(string);
+    callback member-add(string);
+    callback member-remove(string);
+    callback confirm();
+    callback cancel();
+    callback draft-edited();
+    public pure function kind-label(kind: int, custom: string) -> string {
+        if kind == 0 { return @tr("Biological"); }
+        if kind == 1 { return @tr("Adoptive"); }
+        if kind == 2 { return @tr("Foster"); }
+        if kind == 3 { return @tr("Step"); }
+        if kind == 4 { return @tr("Guardian"); }
+        if kind == 5 { return @tr("Unknown"); }
+        return custom;
+    }
+    public pure function message(code: RelationshipErrorCode) -> string {
+        if code == RelationshipErrorCode.none { return ""; }
+        if code == RelationshipErrorCode.cycle { return @tr("This relationship would create an ancestry cycle."); }
+        if code == RelationshipErrorCode.self-parentage { return @tr("A person cannot be their own parent."); }
+        if code == RelationshipErrorCode.missing { return @tr("A related record is no longer available. Review the selection."); }
+        if code == RelationshipErrorCode.duplicate { return @tr("This relationship already exists."); }
+        if code == RelationshipErrorCode.invalid-date { return @tr("Enter a valid date or ordered date range for the selected calendar."); }
+        if code == RelationshipErrorCode.invalid-choice { return @tr("Choose one of the available options."); }
+        if code == RelationshipErrorCode.custom-label { return @tr("Enter a custom relationship label."); }
+        if code == RelationshipErrorCode.participants { return @tr("Choose at least two different participants."); }
+        if code == RelationshipErrorCode.stale { return @tr("The document or selection changed. Review and apply again."); }
+        if code == RelationshipErrorCode.age-gap { return @tr("The parent is not older than the child. Continue with these dates?"); }
+        if code == RelationshipErrorCode.consanguinity { return @tr("These union participants share ancestry. Continue?"); }
+        if code == RelationshipErrorCode.warning { return @tr("Review this relationship before continuing."); }
+        return @tr("The relationship changes could not be completed. Review the fields.");
+    }
+}

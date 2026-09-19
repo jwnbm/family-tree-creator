@@ -146,6 +146,7 @@ pub struct AppController<R> {
     pub(super) session: Rc<RefCell<DocumentSession<R>>>,
     pub(super) people_state: Rc<RefCell<super::people_controller::PeopleState>>,
     pub(super) people_model: super::PersonListModel,
+    pub(super) relationship_state: Rc<RefCell<super::relationship_editor::RelationshipState>>,
     active_section: Rc<Cell<Section>>,
     settings: Rc<RefCell<AppSettings>>,
     pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
@@ -157,6 +158,7 @@ impl<R> Clone for AppController<R> {
             session: self.session.clone(),
             people_state: self.people_state.clone(),
             people_model: self.people_model.clone(),
+            relationship_state: self.relationship_state.clone(),
             active_section: self.active_section.clone(),
             settings: self.settings.clone(),
             window: self.window.clone(),
@@ -171,6 +173,7 @@ impl<R: DocumentRepository> AppController<R> {
             session: Rc::new(RefCell::new(session)),
             people_state: Default::default(),
             people_model,
+            relationship_state: Default::default(),
             active_section: Rc::new(Cell::new(Section::People)),
             settings: Rc::new(RefCell::new(AppSettings::default())),
             window: Rc::new(RefCell::new(None)),
@@ -222,6 +225,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.apply_settings_to_window();
 
         self.bind_people(window);
+        self.bind_relationships(window);
 
         let active_section = Rc::clone(&self.active_section);
         let weak_window = window.as_weak();
@@ -237,6 +241,7 @@ impl<R: DocumentRepository> AppController<R> {
 
         let settings = Rc::clone(&self.settings);
         let weak_window = window.as_weak();
+        let relationship_controller = self.clone();
         window.on_language_selected(move |language_key| {
             let result = change_language(&settings, language_key.as_str());
             if let Some(window) = weak_window.upgrade() {
@@ -245,6 +250,7 @@ impl<R: DocumentRepository> AppController<R> {
                     Err(error) => window.set_settings_error(error.to_string().into()),
                 }
             }
+            relationship_controller.sync_relationships();
         });
 
         let settings = Rc::clone(&self.settings);
@@ -274,6 +280,7 @@ impl<R: DocumentRepository> AppController<R> {
             .map_err(SettingsChangeError::Translation)?;
         *self.settings.borrow_mut() = settings.normalized();
         self.apply_settings_to_window();
+        self.sync_relationships();
         Ok(())
     }
 

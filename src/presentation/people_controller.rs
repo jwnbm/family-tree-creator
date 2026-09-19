@@ -82,7 +82,7 @@ impl PeopleError {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DeleteImpact {
     pub parentages: usize,
-    /// Number of union memberships removed (unions themselves remain).
+    /// Number of memberships removed. Unions left with fewer than two people are deleted.
     pub unions: usize,
     pub groups: usize,
     pub events: usize,
@@ -281,6 +281,8 @@ impl<R: DocumentRepository> AppController<R> {
         state.pending_selection = None;
         state.pending_delete = None;
         state.error = None;
+        drop(state);
+        self.reset_relationships();
         Ok(())
     }
     pub fn edit_person_name(&self, name: &str) {
@@ -325,6 +327,7 @@ impl<R: DocumentRepository> AppController<R> {
             state.error = None;
         }
         self.people_model.upsert(&person);
+        self.sync_relationships();
         Ok(id)
     }
     pub fn resolve_selection(&self, decision: SelectionDecision) -> Result<(), Rc<PeopleError>> {
@@ -394,10 +397,29 @@ impl<R: DocumentRepository> AppController<R> {
         let Some(id) = self.people_state.borrow().pending_delete else {
             return self.record_error(PeopleError::DeleteNotConfirmed);
         };
-        let result = self
-            .session
-            .borrow_mut()
-            .apply(DomainCommand::RemovePerson(id));
+        let result = self.session.borrow_mut().transact(|tx| {
+            let affected = tx
+                .document()
+                .union_participants
+                .iter()
+                .filter(|p| p.person == id)
+                .map(|p| p.union)
+                .collect::<Vec<_>>();
+            tx.apply(DomainCommand::RemovePerson(id))?;
+            for union in affected {
+                if tx
+                    .document()
+                    .union_participants
+                    .iter()
+                    .filter(|p| p.union == union)
+                    .count()
+                    < 2
+                {
+                    tx.apply(DomainCommand::RemoveUnion(union))?;
+                }
+            }
+            Ok::<(), SessionError>(())
+        });
         if let Err(error) = result {
             return self.record_error(PeopleError::Command(error));
         }
@@ -412,6 +434,7 @@ impl<R: DocumentRepository> AppController<R> {
             state.error = None;
         }
         self.people_model.remove(id);
+        self.reset_relationships();
         Ok(())
     }
 }
