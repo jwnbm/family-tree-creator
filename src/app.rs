@@ -341,8 +341,7 @@ impl App {
         let screen_center = self.canvas.canvas_rect.center();
         self.canvas.pan = screen_center - origin - (world_center - origin) * self.canvas.zoom;
 
-        let t = |key: &str| Texts::get(key, lang);
-        self.file.status = t("fit_to_view_done");
+        self.file.status = Texts::get("fit_to_view_done", lang);
     }
 }
 

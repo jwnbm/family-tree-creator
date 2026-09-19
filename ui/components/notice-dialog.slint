@@ -1,0 +1,40 @@
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+
+export global NoticeMessages {
+    public pure function format(code: int, warnings: int) -> string {
+        if code == 1 { @tr("Project saved.") }
+        else if code == 2 { @tr("Project opened.") }
+        else if code == 3 { @tr("New untitled project created.") }
+        else if code == 4 { @tr("Could not open the project. Check the file and try again.") }
+        else if code == 5 { @tr("Could not save the project. Your changes are still available.") }
+        else if code == 6 { @tr("Could not show the file dialog. Please try again.") }
+        else if code == 7 { @tr("Review invalid editor fields and confirm relationship warnings before saving.") }
+        else if code == 8 { @tr("Legacy project converted. Warnings to review: {0}", warnings) }
+        else if code == 9 { @tr("Application diagnostic recorded.") }
+        else if code == 10 { @tr("Document changes applied.") }
+        else if code == 11 { @tr("Could not load or save settings. Check access and try again.") }
+        else { "" }
+    }
+}
+export component NoticeDialog inherits Rectangle {
+    in property <int> code;
+    in property <int> warnings;
+    in property <bool> confirmation;
+    callback resolved(int);
+    callback dismissed();
+    background: AppSettings.panel-background;
+    border-color: AppSettings.border-color;
+    border-width: 1px;
+    VerticalLayout {
+        padding: 8px; spacing: 6px;
+        if root.code != 0 : Text { text: NoticeMessages.format(root.code, root.warnings); color: AppSettings.foreground; wrap: word-wrap; }
+        if root.confirmation : Text { text: @tr("Save all changes before continuing?"); color: AppSettings.foreground; wrap: word-wrap; }
+        if root.confirmation : HorizontalLayout {
+            ThemedButton { text: @tr("Save"); clicked => { root.resolved(0); } }
+            ThemedButton { text: @tr("Discard"); clicked => { root.resolved(1); } }
+            ThemedButton { text: @tr("Cancel"); clicked => { root.resolved(2); } }
+        }
+        if !root.confirmation : ThemedButton { text: @tr("Dismiss"); clicked => { root.dismissed(); } }
+    }
+}

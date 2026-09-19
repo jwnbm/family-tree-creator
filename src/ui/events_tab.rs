@@ -256,11 +256,10 @@ impl App {
         ui.label(t("memo"));
         ui.text_edit_singleline(&mut self.event_editor.relation_memo);
 
-        if ui.button(t("add")).clicked() {
-            if let Some(person_id) = self.event_editor.person_pick {
+        if ui.button(t("add")).clicked()
+            && let Some(person_id) = self.event_editor.person_pick {
                 self.add_event_relation_from_editor(event_id, person_id, t);
             }
-        }
     }
 
     fn event_editor_color_rgb(&self) -> (u8, u8, u8) {

@@ -91,6 +91,35 @@ fn reconcile<T: Clone + PartialEq + 'static>(
     }
 }
 impl<R: DocumentRepository> AppController<R> {
+    pub(super) fn content_pending(&self) -> bool {
+        self.content_state.borrow().pending.is_some()
+    }
+    pub(super) fn publish_content_editors(
+        &self,
+        group: Option<Uuid>,
+        event: Option<Uuid>,
+        clear: bool,
+    ) {
+        let doc = self.relationship_document();
+        {
+            let mut state = self.content_state.borrow_mut();
+            state.pending = None;
+            state.error = None;
+            if clear {
+                state.group = None;
+                state.event = None;
+            } else {
+                if let Some(id) = group {
+                    state.group = doc.visual_groups.get(&id).map(GroupEditorVm::from_group);
+                }
+                if let Some(id) = event {
+                    state.event = doc.events.get(&id).map(EventEditorVm::from_event);
+                }
+            }
+        }
+        self.sync_content_models();
+        self.sync_content_status(true);
+    }
     pub fn group_editor(&self) -> Option<GroupEditorVm> {
         self.content_state.borrow().group.clone()
     }
@@ -559,12 +588,18 @@ impl<R: DocumentRepository> AppController<R> {
                 .into(),
         );
         if replace {
-            if let Some(e) = &s.group {
-                ui.set_group_form(e.form());
-            }
-            if let Some(e) = &s.event {
-                ui.set_event_form(e.form());
-            }
+            ui.set_group_form(
+                s.group
+                    .as_ref()
+                    .map(GroupEditorVm::form)
+                    .unwrap_or_default(),
+            );
+            ui.set_event_form(
+                s.event
+                    .as_ref()
+                    .map(EventEditorVm::form)
+                    .unwrap_or_default(),
+            );
         }
     }
     pub(super) fn bind_content(&self, window: &super::MainWindow)

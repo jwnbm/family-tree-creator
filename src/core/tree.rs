@@ -6,29 +6,23 @@ pub type PersonId = Uuid;
 pub type EventId = Uuid;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[derive(Default)]
 pub enum Gender {
     Male,
     Female,
+    #[default]
     Unknown,
 }
 
-impl Default for Gender {
-    fn default() -> Self {
-        Gender::Unknown
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum PersonDisplayMode {
+    #[default]
     NameOnly,
     NameAndPhoto,
 }
 
-impl Default for PersonDisplayMode {
-    fn default() -> Self {
-        PersonDisplayMode::NameOnly
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
@@ -101,18 +95,15 @@ pub struct Event {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[derive(Default)]
 pub enum EventRelationType {
+    #[default]
     Line,           // 直線
     #[serde(alias = "Arrow")]
     ArrowToPerson,  // イベント → 人物
     ArrowToEvent,   // 人物 → イベント
 }
 
-impl Default for EventRelationType {
-    fn default() -> Self {
-        EventRelationType::Line
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventRelation {
@@ -138,6 +129,7 @@ pub struct FamilyTree {
 }
 
 impl FamilyTree {
+    #[expect(clippy::too_many_arguments, reason = "Keep the established legacy person API compatible during the Slint migration")]
     pub fn add_person(&mut self, name: String, gender: Gender, birth: Option<String>, memo: String, deceased: bool, death: Option<String>, position: (f32, f32)) -> PersonId {
         let id = Uuid::new_v4();
         self.persons.insert(
@@ -274,11 +266,10 @@ impl FamilyTree {
     }
 
     pub fn add_member_to_family(&mut self, family_id: Uuid, person_id: PersonId) {
-        if let Some(family) = self.families.iter_mut().find(|f| f.id == family_id) {
-            if !family.members.contains(&person_id) {
+        if let Some(family) = self.families.iter_mut().find(|f| f.id == family_id)
+            && !family.members.contains(&person_id) {
                 family.members.push(person_id);
             }
-        }
     }
 
     // ===== イベント操作メソッド =====
@@ -385,7 +376,7 @@ mod tests {
         assert_eq!(person.gender, Gender::Male);
         assert_eq!(person.birth, Some("2000-01-01".to_string()));
         assert_eq!(person.memo, "Test memo");
-        assert_eq!(person.deceased, false);
+        assert!(!person.deceased);
         assert_eq!(person.death, None);
     }
 
@@ -402,7 +393,7 @@ mod tests {
         tree.remove_person(parent);
 
         assert_eq!(tree.persons.len(), 2);
-        assert!(tree.persons.get(&parent).is_none());
+        assert!(!tree.persons.contains_key(&parent));
         assert_eq!(tree.edges.len(), 0);
         assert_eq!(tree.spouses.len(), 0);
     }

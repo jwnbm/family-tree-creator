@@ -42,6 +42,7 @@ pub trait NodeInteractionHandler {
 
 /// パン・ズーム処理トレイト
 pub trait PanZoomHandler {
+    #[expect(clippy::too_many_arguments, reason = "Preserve the legacy canvas interaction interface during the Slint migration")]
     fn handle_pan_zoom(
         &mut self,
         ui: &mut egui::Ui,

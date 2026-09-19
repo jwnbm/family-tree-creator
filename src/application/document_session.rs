@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 
 use thiserror::Error;
 
@@ -9,7 +12,7 @@ use crate::{
 
 /// Application state for the document currently being edited.
 pub struct DocumentSession<R> {
-    repository: R,
+    repository: Rc<R>,
     document: TreeDocument,
     path: Option<PathBuf>,
     dirty: bool,
@@ -20,7 +23,7 @@ impl<R: DocumentRepository> DocumentSession<R> {
     /// Starts a new, untitled document backed by `repository`.
     pub fn new(repository: R) -> Self {
         Self {
-            repository,
+            repository: Rc::new(repository),
             document: TreeDocument::default(),
             path: None,
             dirty: false,
@@ -33,7 +36,7 @@ impl<R: DocumentRepository> DocumentSession<R> {
         let path = path.as_ref();
         let document = repository.load(path)?;
         Ok(Self {
-            repository,
+            repository: Rc::new(repository),
             document,
             path: Some(path.to_path_buf()),
             dirty: false,
@@ -52,11 +55,24 @@ impl<R: DocumentRepository> DocumentSession<R> {
         self.document = candidate;
         self.dirty = true;
         self.revision += 1;
+        tracing::info!(target: "document_session", "document changes applied");
         Ok(change)
     }
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub(crate) fn repository(&self) -> Rc<R> {
+        self.repository.clone()
+    }
+
+    /// Publish a fully loaded or persisted candidate after all fallible work succeeds.
+    pub(crate) fn publish(&mut self, document: TreeDocument, path: Option<PathBuf>) {
+        self.document = document;
+        self.path = path;
+        self.dirty = false;
+        self.revision += 1;
     }
 
     /// Runs dependent domain commands on isolated state and publishes only a complete result.
@@ -70,6 +86,7 @@ impl<R: DocumentRepository> DocumentSession<R> {
         self.document = transaction.document;
         self.dirty = true;
         self.revision += 1;
+        tracing::info!(target: "document_session", "document changes applied");
         Ok(result)
     }
 

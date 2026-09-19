@@ -161,14 +161,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("photo_path"));
             ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_photo_path).desired_width(100.0));
-            if ui.button(t("choose_photo")).clicked() {
-                if let Some(path) = rfd::FileDialog::new()
+            if ui.button(t("choose_photo")).clicked()
+                && let Some(path) = rfd::FileDialog::new()
                     .add_filter(t("file_filter_images"), &["png", "jpg", "jpeg", "bmp", "gif"])
                     .pick_file()
                 {
                     self.person_editor.new_photo_path = path.display().to_string();
                 }
-            }
             if !self.person_editor.new_photo_path.is_empty() && ui.button(t("clear_photo")).clicked() {
                 self.person_editor.new_photo_path.clear();
             }
@@ -469,12 +468,12 @@ impl App {
                 }
                 
                 // 編集ボタン
-                if ui.small_button("✏️").on_hover_text(&t("edit_kind")).clicked() {
+                if ui.small_button("✏️").on_hover_text(t("edit_kind")).clicked() {
                     self.start_parent_kind_edit(*parent_id, sel, &kind);
                 }
                 
                 // 削除ボタン
-                if ui.small_button("❌").on_hover_text(&t("remove_relation")).clicked() {
+                if ui.small_button("❌").on_hover_text(t("remove_relation")).clicked() {
                     self.remove_parent_relation(*parent_id, sel, t);
                 }
             });
@@ -482,12 +481,12 @@ impl App {
             // 種類編集UI
             if self.relation_editor.editing_parent_kind == Some((*parent_id, sel)) {
                 ui.horizontal(|ui| {
-                    ui.label(&t("kind"));
+                    ui.label(t("kind"));
                     ui.text_edit_singleline(&mut self.relation_editor.temp_kind);
-                    if ui.button(&t("save")).clicked() {
+                    if ui.button(t("save")).clicked() {
                         self.save_parent_relation_kind(*parent_id, sel, t);
                     }
-                    if ui.button(&t("cancel")).clicked() {
+                    if ui.button(t("cancel")).clicked() {
                         self.clear_parent_kind_edit();
                     }
                 });
@@ -502,7 +501,7 @@ impl App {
         }
 
         ui.horizontal(|ui| {
-            ui.label(&t("spouses"));
+            ui.label(t("spouses"));
         });
         
         for spouse_id in &spouse_ids {
@@ -531,12 +530,12 @@ impl App {
                 }
                 
                 // 編集ボタン
-                if ui.small_button("✏️").on_hover_text(&t("edit_memo")).clicked() {
+                if ui.small_button("✏️").on_hover_text(t("edit_memo")).clicked() {
                     self.start_spouse_memo_edit(sel, *spouse_id, &spouse_memo);
                 }
                 
                 // 削除ボタン
-                if ui.small_button("❌").on_hover_text(&t("remove_relation")).clicked() {
+                if ui.small_button("❌").on_hover_text(t("remove_relation")).clicked() {
                     self.remove_spouse_relation(sel, *spouse_id, t);
                 }
             });
@@ -544,12 +543,12 @@ impl App {
             // メモ編集UI
             if self.relation_editor.editing_spouse_memo == Some((sel, *spouse_id)) {
                 ui.horizontal(|ui| {
-                    ui.label(&t("memo"));
+                    ui.label(t("memo"));
                     ui.text_edit_singleline(&mut self.relation_editor.temp_spouse_memo);
-                    if ui.button(&t("save")).clicked() {
+                    if ui.button(t("save")).clicked() {
                         self.save_spouse_relation_memo(sel, *spouse_id, t);
                     }
-                    if ui.button(&t("cancel")).clicked() {
+                    if ui.button(t("cancel")).clicked() {
                         self.clear_spouse_memo_edit();
                     }
                 });
@@ -583,14 +582,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("kind"));
             ui.text_edit_singleline(&mut self.relation_editor.relation_kind);
-            if ui.button(t("add")).clicked() {
-                if let Some(parent) = self.relation_editor.parent_pick {
+            if ui.button(t("add")).clicked()
+                && let Some(parent) = self.relation_editor.parent_pick {
                     let relation_kind = self.relation_kind_or_default();
                     self.tree.add_parent_child(parent, sel, relation_kind);
                     self.relation_editor.parent_pick = None;
                     self.file.status = t("parent_added");
                 }
-            }
         });
 
         ui.add_space(4.0);
@@ -611,14 +609,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("kind"));
             ui.text_edit_singleline(&mut self.relation_editor.relation_kind);
-            if ui.button(t("add")).clicked() {
-                if let Some(child) = self.relation_editor.child_pick {
+            if ui.button(t("add")).clicked()
+                && let Some(child) = self.relation_editor.child_pick {
                     let relation_kind = self.relation_kind_or_default();
                     self.tree.add_parent_child(sel, child, relation_kind);
                     self.relation_editor.child_pick = None;
                     self.file.status = t("child_added");
                 }
-            }
         });
 
         ui.add_space(4.0);
@@ -639,14 +636,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("memo"));
             ui.text_edit_singleline(&mut self.relation_editor.spouse_memo);
-            if ui.button(t("add")).clicked() {
-                if let Some(spouse) = self.relation_editor.spouse_pick {
+            if ui.button(t("add")).clicked()
+                && let Some(spouse) = self.relation_editor.spouse_pick {
                     self.tree.add_spouse(sel, spouse, self.relation_editor.spouse_memo.clone());
                     self.relation_editor.spouse_pick = None;
                     self.relation_editor.spouse_memo.clear();
                     self.file.status = t("spouse_added");
                 }
-            }
         });
     }
 }

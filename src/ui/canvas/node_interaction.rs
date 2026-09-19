@@ -138,17 +138,15 @@ impl NodeInteractionHandler for App {
                                     person.position = (snapped_x, snapped_y);
                                 }
                             }
-                        } else {
-                            if let Some(person) = self.tree.persons.get_mut(&n.id) {
-                                let (x, y) = person.position;
-                                let relative_pos = egui::pos2(x - origin.x, y - origin.y);
-                                let snapped_rel = LayoutEngine::snap_to_grid(relative_pos, self.canvas.grid_size);
-                                
-                                let snapped_x = origin.x + snapped_rel.x;
-                                let snapped_y = origin.y + snapped_rel.y;
-                                
-                                person.position = (snapped_x, snapped_y);
-                            }
+                        } else if let Some(person) = self.tree.persons.get_mut(&n.id) {
+                            let (x, y) = person.position;
+                            let relative_pos = egui::pos2(x - origin.x, y - origin.y);
+                            let snapped_rel = LayoutEngine::snap_to_grid(relative_pos, self.canvas.grid_size);
+
+                            let snapped_x = origin.x + snapped_rel.x;
+                            let snapped_y = origin.y + snapped_rel.y;
+
+                            person.position = (snapped_x, snapped_y);
                         }
                     }
                     self.canvas.dragging_node = None;

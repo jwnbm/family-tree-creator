@@ -134,14 +134,13 @@ impl EventNodeRenderer for App {
                 let t = |key: &str| Texts::get(key, lang);
                 self.log.add(format!("{}: {}", t("log_event_moved"), event_name), LogLevel::Debug);
                 
-                if self.canvas.show_grid {
-                    if let Some(event) = self.tree.events.get_mut(&event_id) {
+                if self.canvas.show_grid
+                    && let Some(event) = self.tree.events.get_mut(&event_id) {
                         let (x, y) = event.position;
                         let relative_pos = egui::pos2(x - origin.x, y - origin.y);
                         let snapped_rel = LayoutEngine::snap_to_grid(relative_pos, self.canvas.grid_size);
                         event.position = (origin.x + snapped_rel.x, origin.y + snapped_rel.y);
                     }
-                }
                 self.canvas.dragging_event = None;
                 self.canvas.event_drag_start = None;
             }

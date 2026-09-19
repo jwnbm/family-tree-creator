@@ -16,7 +16,7 @@ use crate::{
     domain::TreeDocument,
 };
 
-pub use legacy::{ConversionReport, convert_legacy};
+pub use legacy::{ConversionReport, convert_legacy, is_legacy};
 pub use media::import_media;
 
 /// SQLite implementation of the document repository port.

@@ -91,6 +91,7 @@ pub(crate) fn read_date(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Arguments correspond directly to the ten validated SQLite date columns")]
 fn decode_present_date(
     offset: usize,
     qualifier: Option<String>,

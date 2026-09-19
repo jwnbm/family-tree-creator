@@ -141,26 +141,24 @@ impl EdgeRenderer for App {
 
                             draw_vertical_polyline(painter, mid, child_top, bend_ratio, stroke);
                         }
-                    } else {
-                        if let (Some(rf), Some(rm), Some(rc)) = (
-                            screen_rects.get(&father),
-                            screen_rects.get(&mother),
-                            screen_rects.get(&child_id)
-                        ) {
-                            let father_center = rf.center();
-                            let mother_center = rm.center();
-                            let stroke = egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
+                    } else if let (Some(rf), Some(rm), Some(rc)) = (
+                        screen_rects.get(&father),
+                        screen_rects.get(&mother),
+                        screen_rects.get(&child_id)
+                    ) {
+                        let father_center = rf.center();
+                        let mother_center = rm.center();
+                        let stroke = egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
 
-                            draw_horizontal_polyline(painter, father_center, mother_center, stroke);
-                            
-                            let mid = egui::pos2(
-                                (father_center.x + mother_center.x) / 2.0,
-                                (father_center.y + mother_center.y) / 2.0
-                            );
-                            let child_top = rc.center_top();
+                        draw_horizontal_polyline(painter, father_center, mother_center, stroke);
 
-                            draw_vertical_polyline(painter, mid, child_top, bend_ratio, stroke);
-                        }
+                        let mid = egui::pos2(
+                            (father_center.x + mother_center.x) / 2.0,
+                            (father_center.y + mother_center.y) / 2.0
+                        );
+                        let child_top = rc.center_top();
+
+                        draw_vertical_polyline(painter, mid, child_top, bend_ratio, stroke);
                     }
                     processed_children.insert(child_id);
                     continue;

@@ -1,5 +1,5 @@
-/// 日本語翻訳
-/// Japanese translations
+//! 日本語翻訳
+//! Japanese translations
 
 use super::add_warning;
 

@@ -1,6 +1,12 @@
 mod content_controller;
 mod controller;
 mod event_editor;
+mod file_actions;
+mod notices;
+pub use file_actions::{
+    ConverterPort, FileDecision, FileDialogPort, FileOutcome, RfdFileDialogs, SqliteConverter,
+};
+pub use notices::{NoticeCode, NoticeSeverity, OperationLog, SafeLogLayer, UserNotice};
 mod group_editor;
 mod models;
 mod people_controller;

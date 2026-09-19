@@ -26,12 +26,11 @@ impl PanZoomHandler for App {
                     self.canvas.last_pointer_pos = Some(pos);
                 }
                 
-                if self.canvas.dragging_pan && primary_down {
-                    if let Some(prev) = self.canvas.last_pointer_pos {
+                if self.canvas.dragging_pan && primary_down
+                    && let Some(prev) = self.canvas.last_pointer_pos {
                         self.canvas.pan += pos - prev;
                         self.canvas.last_pointer_pos = Some(pos);
                     }
-                }
                 
                 if !primary_down && self.canvas.dragging_pan {
                     self.canvas.dragging_pan = false;

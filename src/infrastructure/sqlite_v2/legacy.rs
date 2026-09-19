@@ -33,6 +33,34 @@ pub struct ConversionReport {
     pub warnings: Vec<ConversionIssue>,
 }
 
+/// Inspect the legacy marker through an immutable connection: probing never creates a file,
+/// recovers a journal, or mutates the legacy source.
+pub fn is_legacy(path: &Path) -> Result<bool, RepositoryError> {
+    let uri = immutable_read_uri(path)?;
+    let connection = Connection::open_with_flags(
+        &uri,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(|source| RepositoryError::Open {
+        path: path.into(),
+        source,
+    })?;
+    let exists: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'tree_metadata')", [], |r| r.get(0))
+        .map_err(|source| database(path, "inspect legacy schema", source))?;
+    if !exists {
+        return Ok(false);
+    }
+    let version: Option<i64> = connection
+        .query_row(
+            "SELECT schema_version FROM tree_metadata WHERE id = 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|source| database(path, "inspect legacy version", source))?;
+    Ok(version == Some(1))
+}
+
 /// Converts a v1 SQLite project into a separate v2 SQLite project without mutating `source`.
 pub fn convert_legacy(
     source: &Path,

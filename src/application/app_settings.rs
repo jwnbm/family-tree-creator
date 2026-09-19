@@ -92,7 +92,7 @@ pub enum AppSettingsError {
     Deserialize {
         path: PathBuf,
         #[source]
-        source: toml::de::Error,
+        source: Box<toml::de::Error>,
     },
 }
 
@@ -182,7 +182,7 @@ fn read_settings(path: &Path) -> Result<AppSettings, AppSettingsError> {
         .map(AppSettings::normalized)
         .map_err(|source| AppSettingsError::Deserialize {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         })
 }
 

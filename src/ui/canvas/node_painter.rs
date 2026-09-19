@@ -212,14 +212,12 @@ impl<'a> NodePainter<'a> {
     }
 
     fn draw_person_content(&mut self, input: &NodeRenderInput) {
-        if input.display_mode == Some(PersonDisplayMode::NameAndPhoto) {
-            if let Some(photo_path) = input.photo_path.as_deref() {
-                if !photo_path.is_empty() {
+        if input.display_mode == Some(PersonDisplayMode::NameAndPhoto)
+            && let Some(photo_path) = input.photo_path.as_deref()
+                && !photo_path.is_empty() {
                     self.draw_photo_and_name(input.rect, input.person_id, photo_path);
                     return;
                 }
-            }
-        }
 
         self.draw_person_name(input.rect.center(), input.person_id);
     }

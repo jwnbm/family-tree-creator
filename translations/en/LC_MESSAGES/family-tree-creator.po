@@ -3,6 +3,67 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Could not load or save settings. Check access and try again."
+msgstr "Could not load or save settings. Check access and try again."
+
+msgid "Save a converted copy of the legacy project"
+msgstr "Save a converted copy of the legacy project"
+
+msgid "Document changes applied."
+msgstr "Document changes applied."
+
+msgid "Project saved."
+msgstr "Project saved."
+
+msgid "Project opened."
+msgstr "Project opened."
+
+msgid "New untitled project created."
+msgstr "New untitled project created."
+
+msgid "Could not open the project. Check the file and try again."
+msgstr "Could not open the project. Check the file and try again."
+
+msgid "Could not save the project. Your changes are still available."
+msgstr "Could not save the project. Your changes are still available."
+
+msgid "Could not show the file dialog. Please try again."
+msgstr "Could not show the file dialog. Please try again."
+
+msgid "Review invalid editor fields and confirm relationship warnings before saving."
+msgstr "Review invalid editor fields and confirm relationship warnings before saving."
+
+msgid "Legacy project converted. Warnings to review: {0}"
+msgstr "Legacy project converted. Warnings to review: {0}"
+
+msgid "Application diagnostic recorded."
+msgstr "Application diagnostic recorded."
+
+msgid "Save all changes before continuing?"
+msgstr "Save all changes before continuing?"
+
+msgid "Operation log (latest 500, oldest first)"
+msgstr "Operation log (latest 500, oldest first)"
+
+msgid "Save as"
+msgstr "Save as"
+
+msgid "Close"
+msgstr "Close"
+
+msgid "Dismiss"
+msgstr "Dismiss"
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Warning"
+msgstr "Warning"
+
+msgid "Info"
+msgstr "Info"
+
+
 msgid "The selected record is no longer available."
 msgstr "The selected record is no longer available."
 

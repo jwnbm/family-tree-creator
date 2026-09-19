@@ -303,7 +303,7 @@ fn consanguinity_warning_is_identical_after_participant_reordering() {
     assert_eq!(reordered_warning.len(), 1);
     assert_eq!(ordered_warning, reordered_warning);
 
-    let mut participants = vec![first, second, third];
+    let mut participants = [first, second, third];
     participants.sort_unstable();
     assert_eq!(
         ordered_warning[0].entity_ids,

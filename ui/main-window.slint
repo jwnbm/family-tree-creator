@@ -1,4 +1,8 @@
 import { Navigation } from "components/navigation.slint";
+import { NoticeDialog, NoticeMessages } from "components/notice-dialog.slint";
+import { LogPanel, LogRow } from "components/log-panel.slint";
+export { LogRow } from "components/log-panel.slint";
+export { NoticeMessages } from "components/notice-dialog.slint";
 import { ListView } from "std-widgets.slint";
 import { ContentUi } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
@@ -18,6 +22,19 @@ import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
 
 export component MainWindow inherits Window {
+    in-out property <bool> file-confirmation;
+    in-out property <int> notice-code;
+    in-out property <int> notice-warnings;
+    in property <[LogRow]> operation-logs;
+    out property <string> notice-text: NoticeMessages.format(root.notice-code, root.notice-warnings);
+    out property <string> conversion-title: @tr("Save a converted copy of the legacy project");
+    callback file-new();
+    callback file-open();
+    callback file-save();
+    callback file-save-as();
+    callback file-close();
+    callback file-resolved(int);
+    callback notice-dismissed();
     in property <[PersonRowVm]> people;
     in-out property <string> selected-person-id;
     in-out property <PersonForm> person-form;
@@ -69,12 +86,23 @@ export component MainWindow inherits Window {
     callback theme-selected(bool);
 
     title: root.translated-title;
+    forward-focus: shortcuts;
     min-width: 960px;
     min-height: 640px;
     preferred-width: 1200px;
     preferred-height: 760px;
 
-    VerticalLayout {
+    shortcuts := FocusScope {
+      width: parent.width; height: parent.height;
+      key-pressed(event) => {
+        if event.modifiers.control && !root.file-confirmation {
+            if event.text == "n" { root.file-new(); return accept; }
+            if event.text == "o" { root.file-open(); return accept; }
+            if event.text == "s" { if event.modifiers.shift { root.file-save-as(); } else { root.file-save(); } return accept; }
+        }
+        return reject;
+      }
+      VerticalLayout {
         spacing: 0px;
 
         Rectangle {
@@ -99,13 +127,20 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 padding: 6px;
                 spacing: 6px;
-                ThemedButton { text: @tr("New"); }
-                ThemedButton { text: @tr("Open"); }
-                ThemedButton { text: @tr("Save"); }
+                ThemedButton { text: @tr("New"); enabled: !root.file-confirmation; clicked => { root.file-new(); } }
+                ThemedButton { text: @tr("Open"); enabled: !root.file-confirmation; clicked => { root.file-open(); } }
+                ThemedButton { text: @tr("Save"); enabled: !root.file-confirmation; clicked => { root.file-save(); } }
+                ThemedButton { text: @tr("Save as"); enabled: !root.file-confirmation; clicked => { root.file-save-as(); } }
+                ThemedButton { text: @tr("Close"); enabled: !root.file-confirmation; clicked => { root.file-close(); } }
                 ThemedButton { text: @tr("Add person"); enabled: !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation; clicked => { root.person-new(); } }
             }
         }
 
+        if root.file-confirmation || root.notice-code != 0 : NoticeDialog {
+            confirmation: root.file-confirmation; code: root.notice-code; warnings: root.notice-warnings;
+            resolved(choice) => { root.file-resolved(choice); }
+            dismissed => { root.notice-dismissed(); }
+        }
         if ContentUi.confirmation : VerticalLayout {
             padding: 8px; spacing: 6px;
             Text { text: @tr("Apply or discard changes before continuing."); color: AppSettings.foreground; }
@@ -182,7 +217,8 @@ export component MainWindow inherits Window {
                             ThemedButton { text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
                         }
                     }
-                    if root.selected-section != 4 : VerticalLayout {
+                    if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
+                    if root.selected-section != 4 && root.selected-section != 5 : VerticalLayout {
                         spacing: 10px;
                         Text { text: @tr("Workspace summary"); color: AppSettings.foreground; font-size: 18px; }
                         Text {
@@ -253,5 +289,6 @@ export component MainWindow inherits Window {
             height: 28px;
             message: root.status-message;
         }
+      }
     }
 }

@@ -18,7 +18,7 @@ rusqlite_migration = "=2.5.0"
 thiserror = "2"
 toml = "0.8"
 tempfile = "3"
-slint = { version = "1.18", default-features = false, features = ["backend-winit", "compat-1-18", "renderer-femtovg"] }
+slint = { version = "1.18", default-features = false, features = ["backend-winit", "compat-1-18", "renderer-femtovg", "raw-window-handle-06"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 

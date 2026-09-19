@@ -10,11 +10,13 @@ use std::path::PathBuf;
 
 /// ログレベル
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Default)]
 pub enum LogLevel {
     Critical,
     Error,
     Warning,
     Information,
+    #[default]
     Debug,
 }
 
@@ -40,11 +42,6 @@ impl LogLevel {
     }
 }
 
-impl Default for LogLevel {
-    fn default() -> Self {
-        Self::Debug
-    }
-}
 
 /// ログメッセージ
 #[derive(Clone)]
@@ -115,15 +112,14 @@ impl LogState {
     
     /// ログをファイルに書き込み
     fn write_to_file(&self, timestamp: &str, level: LogLevel, message: &str) {
-        if let Some(path) = &self.log_file_path {
-            if let Ok(mut file) = OpenOptions::new()
+        if let Some(path) = &self.log_file_path
+            && let Ok(mut file) = OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(path)
             {
                 let _ = writeln!(file, "[{}] [{}] {}", timestamp, level.as_str(), message);
             }
-        }
     }
 }
 

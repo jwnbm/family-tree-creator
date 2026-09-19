@@ -143,8 +143,8 @@ impl App {
                         .unwrap_or(&t("select")),
                 )
                 .show_ui(ui, |ui| {
-                    if let Some(family_id) = self.family_editor.selected_family {
-                        if let Some(family) = self.tree.families.iter().find(|family| family.id == family_id) {
+                    if let Some(family_id) = self.family_editor.selected_family
+                        && let Some(family) = self.tree.families.iter().find(|family| family.id == family_id) {
                             for (person_id, person) in &self.tree.persons {
                                 if !family.members.contains(person_id) {
                                     ui.selectable_value(
@@ -155,14 +155,12 @@ impl App {
                                 }
                             }
                         }
-                    }
                 });
 
-            if let Some(person_id) = self.family_editor.family_member_pick {
-                if ui.small_button(t("add")).clicked() {
+            if let Some(person_id) = self.family_editor.family_member_pick
+                && ui.small_button(t("add")).clicked() {
                     self.add_member_to_selected_family(person_id, t);
                 }
-            }
         });
     }
 

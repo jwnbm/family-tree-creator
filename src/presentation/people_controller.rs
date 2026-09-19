@@ -103,6 +103,26 @@ pub(super) struct PeopleState {
     error: Option<Rc<PeopleError>>,
 }
 impl<R: DocumentRepository> AppController<R> {
+    pub(super) fn people_pending(&self) -> bool {
+        let state = self.people_state.borrow();
+        state.pending_selection.is_some() || state.pending_delete.is_some()
+    }
+    pub(super) fn publish_people_editor(&self, id: Option<PersonId>, clear: bool) {
+        if clear {
+            *self.people_state.borrow_mut() = Default::default();
+        } else if let Some(id) = id {
+            let person = self.session.borrow().document().persons.get(&id).cloned();
+            if let Some(person) = person {
+                let mut state = self.people_state.borrow_mut();
+                state.selected = Some(id);
+                state.editor = Some(PersonEditorVm::from_person(&person));
+                state.error = None;
+                state.pending_selection = None;
+                state.pending_delete = None;
+            }
+        }
+        self.sync_people_window(true);
+    }
     pub(super) fn bind_people(&self, window: &super::MainWindow)
     where
         R: 'static,
@@ -158,14 +178,14 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_delete_requested(move || {
-            if let Ok(impact) = c.request_delete() {
-                if let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) {
-                    window.set_impact_parentages(impact.parentages.try_into().unwrap_or(i32::MAX));
-                    window.set_impact_unions(impact.unions.try_into().unwrap_or(i32::MAX));
-                    window.set_impact_groups(impact.groups.try_into().unwrap_or(i32::MAX));
-                    window.set_impact_events(impact.events.try_into().unwrap_or(i32::MAX));
-                    window.set_impact_photo(impact.photo);
-                }
+            if let Ok(impact) = c.request_delete()
+                && let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade)
+            {
+                window.set_impact_parentages(impact.parentages.try_into().unwrap_or(i32::MAX));
+                window.set_impact_unions(impact.unions.try_into().unwrap_or(i32::MAX));
+                window.set_impact_groups(impact.groups.try_into().unwrap_or(i32::MAX));
+                window.set_impact_events(impact.events.try_into().unwrap_or(i32::MAX));
+                window.set_impact_photo(impact.photo);
             }
             c.sync_people_window(false);
         });
@@ -218,9 +238,13 @@ impl<R: DocumentRepository> AppController<R> {
             window.set_people_issues(Rc::new(slint::VecModel::from(issues)).into());
         }
         if replace_form {
-            if let Some(editor) = &state.editor {
-                window.set_person_form(editor.form());
-            }
+            window.set_person_form(
+                state
+                    .editor
+                    .as_ref()
+                    .map(PersonEditorVm::form)
+                    .unwrap_or_default(),
+            );
         }
     }
     pub fn people(&self) -> PersonListModel {

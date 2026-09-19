@@ -82,7 +82,7 @@ fn all_parentage_kinds_custom_trim_and_stale_label() {
 fn picker_name_then_uuid_excludes_self_and_rename_refreshes() {
     let (c, ids) = fixture();
     let rows = c.relationship_targets();
-    let mut alpha = vec![ids[2], ids[3]];
+    let mut alpha = [ids[2], ids[3]];
     alpha.sort();
     assert_eq!(
         rows.iter().map(|r| r.id).collect::<Vec<_>>(),

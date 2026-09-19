@@ -99,6 +99,55 @@ fn reconcile<T: Clone + PartialEq + 'static>(
     }
 }
 impl<R: DocumentRepository> AppController<R> {
+    /// Stage relationship drafts on isolated state. Warnings must first be explicitly resolved
+    /// in the existing relationship UI, rather than silently accepted by File > Save.
+    pub(in crate::presentation) fn stage_relationships(
+        &self,
+        document: &TreeDocument,
+    ) -> Result<TreeDocument, String> {
+        if self.relationship_confirmation_pending() {
+            return Err("pending relationship warning".into());
+        }
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return Ok(document.clone());
+        };
+        let ui = window.global::<RelationshipUi>();
+        let mut tx = CommandTransaction::new(document);
+        let before = document.validate();
+        if ui.get_parentage_editing() {
+            let vm = self
+                .read_parentage(ui.get_parentage_form())
+                .map_err(|e| e.detail)?;
+            if vm
+                .id
+                .and_then(|id| {
+                    document
+                        .parentages
+                        .get(&id)
+                        .map(ParentageEditorVm::from_parentage)
+                })
+                .as_ref()
+                != Some(&vm)
+            {
+                execute(&mut tx, &Operation::Parentage(vm)).map_err(|e| e.detail)?;
+            }
+        }
+        if ui.get_union_editing() {
+            let vm = self.read_union(ui.get_union_form()).map_err(|e| e.detail)?;
+            if vm
+                .id
+                .and_then(|id| UnionEditorVm::from_document(document, id))
+                .as_ref()
+                != Some(&vm)
+            {
+                execute(&mut tx, &Operation::Union(vm)).map_err(|e| e.detail)?;
+            }
+        }
+        if tx.document().validate().iter().any(|i| !before.contains(i)) {
+            return Err("relationship validation requires explicit review".into());
+        }
+        Ok(tx.document().clone())
+    }
     pub(in crate::presentation) fn relationship_confirmation_pending(&self) -> bool {
         self.relationship_state.borrow().pending.is_some()
     }
@@ -492,10 +541,10 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_parentage_delete(move |key| {
-            if let Ok(id) = c.relation_result(id(&key)) {
-                if let Ok(outcome) = c.delete_parentage(id) {
-                    c.finish_relationship_ui(&Operation::RemoveParentage(id), outcome);
-                }
+            if let Ok(id) = c.relation_result(id(&key))
+                && let Ok(outcome) = c.delete_parentage(id)
+            {
+                c.finish_relationship_ui(&Operation::RemoveParentage(id), outcome);
             }
         });
         let c = self.clone();
@@ -529,25 +578,24 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_delete(move |key| {
-            if let Ok(id) = c.relation_result(id(&key)) {
-                if let Ok(outcome) = c.delete_union(id) {
-                    c.finish_relationship_ui(&Operation::RemoveUnion(id), outcome);
-                }
+            if let Ok(id) = c.relation_result(id(&key))
+                && let Ok(outcome) = c.delete_union(id)
+            {
+                c.finish_relationship_ui(&Operation::RemoveUnion(id), outcome);
             }
         });
         let c = self.clone();
         ui.on_union_leave(move |key| {
-            if let (Ok(id), Some(selected)) = (c.relation_result(id(&key)), c.selected_person()) {
-                if matches!(
+            if let (Ok(id), Some(selected)) = (c.relation_result(id(&key)), c.selected_person())
+                && matches!(
                     c.remove_union_participant(id, selected),
                     Ok(RelationshipOutcome::Applied(_))
-                ) {
-                    if let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) {
-                        let ui = window.global::<RelationshipUi>();
-                        if ui.get_union_form().id == id.to_string() {
-                            ui.set_union_editing(false);
-                        }
-                    }
+                )
+                && let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade)
+            {
+                let ui = window.global::<RelationshipUi>();
+                if ui.get_union_form().id == id.to_string() {
+                    ui.set_union_editing(false);
                 }
             }
         });
@@ -603,10 +651,10 @@ impl<R: DocumentRepository> AppController<R> {
                 .pending
                 .as_ref()
                 .map(|p| (p.token, p.operation.clone()));
-            if let Some((token, op)) = pending {
-                if let Ok(outcome) = c.confirm_relationship(token) {
-                    c.finish_relationship_ui(&op, outcome);
-                }
+            if let Some((token, op)) = pending
+                && let Ok(outcome) = c.confirm_relationship(token)
+            {
+                c.finish_relationship_ui(&op, outcome);
             }
         });
         let c = self.clone();

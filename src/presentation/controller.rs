@@ -143,6 +143,8 @@ impl Section {
 
 /// Read-only session state and workbench bindings for the Slint shell.
 pub struct AppController<R> {
+    pub(super) files: Rc<RefCell<super::file_actions::FileState>>,
+    pub(super) operation_log: super::OperationLog,
     pub(super) session: Rc<RefCell<DocumentSession<R>>>,
     pub(super) people_state: Rc<RefCell<super::people_controller::PeopleState>>,
     pub(super) people_model: super::PersonListModel,
@@ -156,6 +158,8 @@ pub struct AppController<R> {
 impl<R> Clone for AppController<R> {
     fn clone(&self) -> Self {
         Self {
+            files: self.files.clone(),
+            operation_log: self.operation_log.clone(),
             session: self.session.clone(),
             people_state: self.people_state.clone(),
             people_model: self.people_model.clone(),
@@ -172,6 +176,8 @@ impl<R: DocumentRepository> AppController<R> {
     pub fn new(session: DocumentSession<R>) -> Self {
         let people_model = super::PersonListModel::new(session.document());
         Self {
+            files: Default::default(),
+            operation_log: Default::default(),
             session: Rc::new(RefCell::new(session)),
             people_state: Default::default(),
             people_model,
@@ -236,6 +242,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.bind_people(window);
         self.bind_relationships(window);
         self.bind_content(window);
+        self.bind_files(window);
 
         let controller = self.clone();
         window.on_navigation_selected(move |index| {
@@ -250,7 +257,7 @@ impl<R: DocumentRepository> AppController<R> {
             if let Some(window) = weak_window.upgrade() {
                 match result {
                     Ok(()) => window.set_settings_error("".into()),
-                    Err(error) => window.set_settings_error(error.to_string().into()),
+                    Err(error) => relationship_controller.report_settings_error(&error),
                 }
             }
             relationship_controller.sync_relationships();
@@ -258,21 +265,25 @@ impl<R: DocumentRepository> AppController<R> {
 
         let settings = Rc::clone(&self.settings);
         let weak_window = window.as_weak();
+        let controller = self.clone();
         window.on_theme_selected(move |high_contrast| {
-            let mut configured = settings.borrow_mut();
-            configured.node_color_theme = if high_contrast {
-                ThemePreset::HighContrast
-            } else {
-                ThemePreset::Default
+            let configured = {
+                let mut configured = settings.borrow_mut();
+                configured.node_color_theme = if high_contrast {
+                    ThemePreset::HighContrast
+                } else {
+                    ThemePreset::Default
+                };
+                *configured
             };
-            let mapped = SlintSettings::from(&*configured);
+            let mapped = SlintSettings::from(&configured);
             if let Some(window) = weak_window.upgrade() {
                 apply_slint_settings(&window, mapped);
                 match configured.save_to_default_path() {
                     Ok(()) => window.set_settings_error("".into()),
-                    Err(error) => window.set_settings_error(
-                        SettingsChangeError::Persistence(error).to_string().into(),
-                    ),
+                    Err(error) => {
+                        controller.report_settings_error(&SettingsChangeError::Persistence(error))
+                    }
                 }
             }
         });

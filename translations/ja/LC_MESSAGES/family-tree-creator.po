@@ -3,6 +3,67 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Could not load or save settings. Check access and try again."
+msgstr "設定を読み込み・保存できませんでした。アクセス権を確認して再試行してください。"
+
+msgid "Save a converted copy of the legacy project"
+msgstr "旧形式プロジェクトの変換済みコピーを保存"
+
+msgid "Document changes applied."
+msgstr "変更内容を適用しました。"
+
+msgid "Project saved."
+msgstr "プロジェクトを保存しました。"
+
+msgid "Project opened."
+msgstr "プロジェクトを開きました。"
+
+msgid "New untitled project created."
+msgstr "新しい無題のプロジェクトを作成しました。"
+
+msgid "Could not open the project. Check the file and try again."
+msgstr "プロジェクトを開けませんでした。ファイルを確認して再試行してください。"
+
+msgid "Could not save the project. Your changes are still available."
+msgstr "プロジェクトを保存できませんでした。変更内容は保持されています。"
+
+msgid "Could not show the file dialog. Please try again."
+msgstr "ファイル選択画面を表示できませんでした。再試行してください。"
+
+msgid "Review invalid editor fields and confirm relationship warnings before saving."
+msgstr "保存前に入力内容を確認し、関係の警告を承認してください。"
+
+msgid "Legacy project converted. Warnings to review: {0}"
+msgstr "旧形式を変換しました。確認が必要な警告: {0}"
+
+msgid "Application diagnostic recorded."
+msgstr "アプリケーションの診断情報を記録しました。"
+
+msgid "Save all changes before continuing?"
+msgstr "続行する前にすべての変更を保存しますか？"
+
+msgid "Operation log (latest 500, oldest first)"
+msgstr "操作ログ（最新500件・古い順）"
+
+msgid "Save as"
+msgstr "名前を付けて保存"
+
+msgid "Close"
+msgstr "閉じる"
+
+msgid "Dismiss"
+msgstr "閉じる"
+
+msgid "Error"
+msgstr "エラー"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Info"
+msgstr "情報"
+
+
 msgid "The selected record is no longer available."
 msgstr "選択した項目は見つかりません。"
 

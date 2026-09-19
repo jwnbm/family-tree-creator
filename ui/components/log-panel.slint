@@ -1,0 +1,18 @@
+import { ListView } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { NoticeMessages } from "notice-dialog.slint";
+export struct LogRow { timestamp: string, level: int, code: int, warnings: int }
+export component LogPanel inherits Rectangle {
+    in property <[LogRow]> rows;
+    background: AppSettings.panel-background;
+    VerticalLayout {
+        padding: 8px;
+        Text { text: @tr("Operation log (latest 500, oldest first)"); color: AppSettings.foreground; }
+        ListView {
+            for row in root.rows : Text {
+                text: row.timestamp + "  " + (row.level == 2 ? @tr("Error") : row.level == 1 ? @tr("Warning") : @tr("Info")) + "  " + NoticeMessages.format(row.code, row.warnings);
+                color: AppSettings.foreground; wrap: word-wrap;
+            }
+        }
+    }
+}

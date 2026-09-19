@@ -104,8 +104,8 @@ impl FileMenuRenderer for App {
                 self.save();
             }
         }
-        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::O)) {
-            if let Some(path) = rfd::FileDialog::new()
+        if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::O))
+            && let Some(path) = rfd::FileDialog::new()
                 .add_filter(&filter_family_tree, &["json", "sqlite", "db"])
                 .add_filter(&filter_json, &["json"])
                 .add_filter(&filter_sqlite, &["sqlite", "db"])
@@ -114,6 +114,5 @@ impl FileMenuRenderer for App {
                 self.file.file_path = path.display().to_string();
                 self.load();
             }
-        }
     }
 }

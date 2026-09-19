@@ -22,7 +22,7 @@ pub struct LayoutEngine;
 impl LayoutEngine {
     fn estimate_text_node_width(person_name: &str) -> f32 {
         let char_count = person_name.chars().count();
-        (char_count as f32 * 14.0).max(100.0).min(250.0)
+        (char_count as f32 * 14.0).clamp(100.0, 250.0)
     }
 
     fn calculate_person_node_size(
@@ -174,21 +174,18 @@ impl LayoutEngine {
                 Some(end_year - birth_year)
             };
             
-            if let Some(b) = &p.birth {
-                if !b.is_empty() {
+            if let Some(b) = &p.birth
+                && !b.is_empty() {
                     tooltip.push_str(&format!("\n{}: {}", Texts::get("tooltip_birth", lang), b));
                     
                     if p.deceased {
                         if let Some(age) = calculate_age(b, p.death.as_deref()) {
                             tooltip.push_str(&format!(" ({} {}{}) ", Texts::get("tooltip_died_at", lang), age, Texts::get("tooltip_age", lang)));
                         }
-                    } else {
-                        if let Some(age) = calculate_age(b, None) {
-                            tooltip.push_str(&format!(" ({}{})", age, Texts::get("tooltip_age", lang)));
-                        }
+                    } else if let Some(age) = calculate_age(b, None) {
+                        tooltip.push_str(&format!(" ({}{})", age, Texts::get("tooltip_age", lang)));
                     }
                 }
-            }
             
             if p.deceased {
                 if let Some(d) = &p.death {
@@ -269,7 +266,7 @@ impl LayoutEngine {
         
         // 文字数から幅を推定（1文字あたり約13ピクセル）
         let char_count = text.chars().count();
-        let estimated_width = (char_count as f32 * 13.0 + padding_h).max(120.0).min(250.0);
+        let estimated_width = (char_count as f32 * 13.0 + padding_h).clamp(120.0, 250.0);
         
         (estimated_width, base_node_h)
     }
