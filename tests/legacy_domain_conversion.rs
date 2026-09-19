@@ -4,9 +4,9 @@ use family_tree_creator::{
         ParentChild, Person as LegacyPerson, PersonDisplayMode, Spouse,
     },
     domain::{
-        date::{DateValue, HistoricalDate},
-        EventLineDirection, LegacyConversion, Person, TreeDocument, Union, UnionKind,
-        UnionParticipant, VisualGroupMember,
+        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
+        ConversionError, EventLineDirection, LegacyConversion, Media, Person, TreeDocument, Union,
+        UnionKind, UnionParticipant, VisualGroupMember,
     },
 };
 use uuid::Uuid;
@@ -102,6 +102,10 @@ fn full_fixture() -> FamilyTree {
             },
         ],
     }
+}
+
+fn representable_document() -> TreeDocument {
+    LegacyConversion::from_tree(&full_fixture()).0
 }
 
 #[test]
@@ -273,4 +277,307 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
         person: first,
     });
     assert!(LegacyConversion::to_tree(&document).is_err());
+}
+
+#[test]
+fn import_reports_malformed_legacy_map_identities_in_stable_order() {
+    let first = Uuid::from_u128(1);
+    let event_id = Uuid::from_u128(3);
+    let mut legacy = FamilyTree::default();
+    legacy
+        .persons
+        .insert(Uuid::from_u128(20), person(1, "first", (0.0, 0.0)));
+    legacy
+        .persons
+        .insert(Uuid::from_u128(10), person(1, "second", (1.0, 1.0)));
+    legacy.events.insert(
+        Uuid::from_u128(30),
+        Event {
+            id: event_id,
+            name: "event".to_string(),
+            date: None,
+            description: String::new(),
+            position: (0.0, 0.0),
+            color: (1, 2, 3),
+        },
+    );
+
+    let (document, issues) = LegacyConversion::from_tree(&legacy);
+    assert_eq!(document.persons.len(), 1);
+    assert_eq!(document.persons[&first].name, "second");
+    assert_eq!(document.events.len(), 1);
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code == "legacy_map_key_id_mismatch"));
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code == "duplicate_legacy_embedded_id"));
+    assert!(issues.windows(2).all(|pair| {
+        (
+            pair[0].entity,
+            &pair[0].field,
+            &pair[0].code,
+            &pair[0].value,
+        ) <= (
+            pair[1].entity,
+            &pair[1].field,
+            &pair[1].code,
+            &pair[1].value,
+        )
+    }));
+
+    let mut reordered = FamilyTree::default();
+    reordered
+        .persons
+        .insert(Uuid::from_u128(10), person(1, "second", (1.0, 1.0)));
+    reordered
+        .persons
+        .insert(Uuid::from_u128(20), person(1, "first", (0.0, 0.0)));
+    reordered.events.insert(
+        Uuid::from_u128(30),
+        Event {
+            id: event_id,
+            name: "event".to_string(),
+            date: None,
+            description: String::new(),
+            position: (0.0, 0.0),
+            color: (1, 2, 3),
+        },
+    );
+    let (reordered_document, reordered_issues) = LegacyConversion::from_tree(&reordered);
+    assert_eq!(document.persons, reordered_document.persons);
+    assert_eq!(document.events, reordered_document.events);
+    assert_eq!(issues, reordered_issues);
+}
+
+#[test]
+fn export_rejects_every_malformed_keyed_identity_and_collision() {
+    let base = representable_document();
+    let first = Uuid::from_u128(1);
+    let mut malformed = Vec::new();
+
+    let mut persons = base.clone();
+    let person = persons.persons.remove(&first).unwrap();
+    persons.persons.insert(Uuid::from_u128(101), person);
+    malformed.push(persons);
+
+    let mut parentages = base.clone();
+    let (id, parentage) = parentages
+        .parentages
+        .iter()
+        .next()
+        .map(|(id, value)| (*id, value.clone()))
+        .unwrap();
+    parentages.parentages.remove(&id);
+    parentages
+        .parentages
+        .insert(Uuid::from_u128(102), parentage);
+    malformed.push(parentages);
+
+    let mut unions = base.clone();
+    let (id, union) = unions
+        .unions
+        .iter()
+        .next()
+        .map(|(id, value)| (*id, value.clone()))
+        .unwrap();
+    unions.unions.remove(&id);
+    unions.unions.insert(Uuid::from_u128(103), union);
+    malformed.push(unions);
+
+    let mut groups = base.clone();
+    let (id, group) = groups
+        .visual_groups
+        .iter()
+        .next()
+        .map(|(id, value)| (*id, value.clone()))
+        .unwrap();
+    groups.visual_groups.remove(&id);
+    groups.visual_groups.insert(Uuid::from_u128(104), group);
+    malformed.push(groups);
+
+    let mut events = base.clone();
+    let (id, event) = events
+        .events
+        .iter()
+        .next()
+        .map(|(id, value)| (*id, value.clone()))
+        .unwrap();
+    events.events.remove(&id);
+    events.events.insert(Uuid::from_u128(105), event);
+    malformed.push(events);
+
+    let mut media = base.clone();
+    media.media.insert(
+        Uuid::from_u128(106),
+        Media {
+            id: Uuid::from_u128(107),
+            filename: "photo.png".to_string(),
+            mime_type: "image/png".to_string(),
+            bytes: vec![],
+        },
+    );
+    malformed.push(media);
+
+    for document in malformed {
+        assert!(matches!(
+            LegacyConversion::to_tree(&document),
+            Err(ConversionError::KeyEmbeddedIdMismatch { .. })
+        ));
+    }
+
+    let mut collision = base;
+    let original = collision.persons[&first].clone();
+    collision.persons.insert(Uuid::from_u128(108), original);
+    assert!(matches!(
+        LegacyConversion::to_tree(&collision),
+        Err(ConversionError::EmbeddedIdCollision { .. })
+    ));
+}
+
+#[test]
+fn export_rejects_all_unrepresentable_domain_branches_and_malformed_dates() {
+    let first = Uuid::from_u128(1);
+    let second = Uuid::from_u128(2);
+    let child = Uuid::from_u128(3);
+    let exact = HistoricalDate::exact(DateValue::year_month_day(1200, 1, 2).unwrap());
+    let mut cases = Vec::new();
+
+    let mut qualified = representable_document();
+    qualified.persons.get_mut(&first).unwrap().birth = Some(
+        HistoricalDate::new(
+            DateQualifier::Before,
+            DateValue::year(1200),
+            None,
+            Calendar::Unspecified,
+        )
+        .unwrap(),
+    );
+    cases.push(("qualified date", qualified));
+
+    let mut ranged = representable_document();
+    ranged.persons.get_mut(&first).unwrap().birth = Some(
+        HistoricalDate::new(
+            DateQualifier::Range,
+            DateValue::year(1200),
+            Some(DateValue::year(1201)),
+            Calendar::Unspecified,
+        )
+        .unwrap(),
+    );
+    cases.push(("range date", ranged));
+
+    let mut calendar = representable_document();
+    calendar.persons.get_mut(&first).unwrap().birth = Some(
+        HistoricalDate::new(
+            DateQualifier::Exact,
+            DateValue::year_month_day(1200, 1, 2).unwrap(),
+            None,
+            Calendar::ProlepticGregorian,
+        )
+        .unwrap(),
+    );
+    cases.push(("non-legacy calendar", calendar));
+
+    let mut malformed_date = representable_document();
+    malformed_date.persons.get_mut(&first).unwrap().birth = Some(HistoricalDate {
+        qualifier: DateQualifier::Exact,
+        precision: DatePrecision::Day,
+        start: Some(DateValue {
+            year: 1200,
+            month: Some(13),
+            day: Some(40),
+        }),
+        end: None,
+        calendar: Calendar::Unspecified,
+    });
+    cases.push(("malformed public date value", malformed_date));
+
+    let mut photo = representable_document();
+    photo.persons.get_mut(&first).unwrap().photo_id = Some(Uuid::from_u128(20));
+    cases.push(("photo id", photo));
+
+    let mut media = representable_document();
+    media.media.insert(
+        Uuid::from_u128(21),
+        Media {
+            id: Uuid::from_u128(21),
+            filename: "photo.png".to_string(),
+            mime_type: "image/png".to_string(),
+            bytes: vec![],
+        },
+    );
+    cases.push(("media", media));
+
+    for field in ["valid_from", "valid_to", "note", "union"] {
+        let mut parentage = representable_document();
+        let item = parentage.parentages.values_mut().next().unwrap();
+        match field {
+            "valid_from" => item.valid_from = Some(exact),
+            "valid_to" => item.valid_to = Some(exact),
+            "note" => item.note = "note".to_string(),
+            "union" => item.union = parentage.unions.keys().next().copied(),
+            _ => unreachable!(),
+        }
+        cases.push((field, parentage));
+    }
+
+    for field in ["started", "ended", "ended_reason"] {
+        let mut union = representable_document();
+        let item = union.unions.values_mut().next().unwrap();
+        match field {
+            "started" => item.started = Some(exact),
+            "ended" => item.ended = Some(exact),
+            "ended_reason" => item.ended_reason = "reason".to_string(),
+            _ => unreachable!(),
+        }
+        cases.push((field, union));
+    }
+
+    let mut one_participant = representable_document();
+    let union_id = *one_participant.unions.keys().next().unwrap();
+    one_participant
+        .union_participants
+        .retain(|participant| !(participant.union == union_id && participant.person == second));
+    cases.push(("one participant", one_participant));
+
+    let mut three_participants = representable_document();
+    let union_id = *three_participants.unions.keys().next().unwrap();
+    three_participants
+        .union_participants
+        .insert(UnionParticipant {
+            union: union_id,
+            person: child,
+        });
+    cases.push(("three participants", three_participants));
+
+    let mut duplicate_pair = representable_document();
+    let original_id = *duplicate_pair.unions.keys().next().unwrap();
+    let mut duplicate = duplicate_pair.unions[&original_id].clone();
+    duplicate.id = Uuid::from_u128(22);
+    duplicate_pair
+        .unions
+        .insert(duplicate.id, duplicate.clone());
+    duplicate_pair.union_participants.insert(UnionParticipant {
+        union: duplicate.id,
+        person: first,
+    });
+    duplicate_pair.union_participants.insert(UnionParticipant {
+        union: duplicate.id,
+        person: second,
+    });
+    cases.push(("duplicate spouse pair", duplicate_pair));
+
+    let mut orphan_participant = representable_document();
+    orphan_participant
+        .union_participants
+        .insert(UnionParticipant {
+            union: Uuid::from_u128(23),
+            person: first,
+        });
+    cases.push(("orphan union participant", orphan_participant));
+
+    for (name, document) in cases {
+        assert!(LegacyConversion::to_tree(&document).is_err(), "{name}");
+    }
 }

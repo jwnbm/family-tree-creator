@@ -26,6 +26,21 @@ pub struct ConversionIssue {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConversionError {
+    KeyEmbeddedIdMismatch {
+        entity: &'static str,
+        key: Uuid,
+        embedded_id: Uuid,
+    },
+    EmbeddedIdCollision {
+        entity: &'static str,
+        embedded_id: Uuid,
+    },
+    InvalidDate {
+        entity: &'static str,
+        id: Uuid,
+        field: &'static str,
+        detail: String,
+    },
     Unsupported {
         entity: &'static str,
         id: Uuid,
@@ -37,6 +52,27 @@ pub enum ConversionError {
 impl std::fmt::Display for ConversionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::KeyEmbeddedIdMismatch {
+                entity,
+                key,
+                embedded_id,
+            } => write!(
+                formatter,
+                "{entity} map key {key} does not match embedded ID {embedded_id}"
+            ),
+            Self::EmbeddedIdCollision {
+                entity,
+                embedded_id,
+            } => write!(formatter, "duplicate embedded {entity} ID {embedded_id}"),
+            Self::InvalidDate {
+                entity,
+                id,
+                field,
+                detail,
+            } => write!(
+                formatter,
+                "invalid {entity} {id} date field {field}: {detail}"
+            ),
             Self::Unsupported {
                 entity,
                 id,
@@ -59,7 +95,20 @@ impl LegacyConversion {
         let mut document = TreeDocument::default();
         let mut issues = Vec::new();
 
-        for legacy_person in tree.persons.values() {
+        let mut legacy_persons: Vec<_> = tree.persons.iter().collect();
+        legacy_persons.sort_unstable_by_key(|(key, _)| **key);
+        let mut person_ids = BTreeSet::new();
+        for (key, legacy_person) in legacy_persons {
+            report_legacy_map_identity("persons", *key, legacy_person.id, &mut issues);
+            if !person_ids.insert(legacy_person.id) {
+                issues.push(issue(
+                    "duplicate_legacy_embedded_id",
+                    legacy_person.id,
+                    "persons.id",
+                    format!("map_key={key}"),
+                ));
+                continue;
+            }
             let birth = import_date(
                 legacy_person.birth.as_deref(),
                 legacy_person.id,
@@ -186,7 +235,20 @@ impl LegacyConversion {
             }
         }
 
-        for legacy_event in tree.events.values() {
+        let mut legacy_events: Vec<_> = tree.events.iter().collect();
+        legacy_events.sort_unstable_by_key(|(key, _)| **key);
+        let mut event_ids = BTreeSet::new();
+        for (key, legacy_event) in legacy_events {
+            report_legacy_map_identity("events", *key, legacy_event.id, &mut issues);
+            if !event_ids.insert(legacy_event.id) {
+                issues.push(issue(
+                    "duplicate_legacy_embedded_id",
+                    legacy_event.id,
+                    "events.id",
+                    format!("map_key={key}"),
+                ));
+                continue;
+            }
             let occurred = import_date(
                 legacy_event.date.as_deref(),
                 legacy_event.id,
@@ -225,10 +287,29 @@ impl LegacyConversion {
             }
         }
 
+        issues.sort_by(|left, right| {
+            (left.entity, &left.field, &left.code, &left.value).cmp(&(
+                right.entity,
+                &right.field,
+                &right.code,
+                &right.value,
+            ))
+        });
         (document, issues)
     }
 
     pub fn to_tree(document: &TreeDocument) -> Result<FamilyTree, ConversionError> {
+        validate_keyed_ids("person", document.persons.iter(), |person| person.id)?;
+        validate_keyed_ids("parentage", document.parentages.iter(), |parentage| {
+            parentage.id
+        })?;
+        validate_keyed_ids("union", document.unions.iter(), |union| union.id)?;
+        validate_keyed_ids("visual group", document.visual_groups.iter(), |group| {
+            group.id
+        })?;
+        validate_keyed_ids("event", document.events.iter(), |event| event.id)?;
+        validate_keyed_ids("media", document.media.iter(), |media| media.id)?;
+
         if let Some((id, _)) = document.media.iter().next() {
             return Err(unsupported(
                 "media",
@@ -478,6 +559,14 @@ fn export_date(
     let (Some(month), Some(day)) = (value.month, value.day) else {
         return Err(unsupported(entity, id, field, "partial dates"));
     };
+    if DateValue::year_month_day(value.year, month, day).is_err() {
+        return Err(ConversionError::InvalidDate {
+            entity,
+            id,
+            field,
+            detail: "invalid proleptic Gregorian date".to_string(),
+        });
+    }
     if date.precision != DatePrecision::Day {
         return Err(unsupported(
             entity,
@@ -639,6 +728,54 @@ fn issue(code: &str, entity: Uuid, field: &str, value: String) -> ConversionIssu
         field: field.to_string(),
         value,
     }
+}
+
+fn report_legacy_map_identity(
+    collection: &str,
+    key: Uuid,
+    embedded_id: Uuid,
+    issues: &mut Vec<ConversionIssue>,
+) {
+    if key != embedded_id {
+        issues.push(issue(
+            "legacy_map_key_id_mismatch",
+            embedded_id,
+            &format!("{collection}.id"),
+            format!("map_key={key}; embedded_id={embedded_id}"),
+        ));
+    }
+}
+
+fn validate_keyed_ids<'a, T: 'a, F>(
+    entity: &'static str,
+    entries: impl Iterator<Item = (&'a Uuid, &'a T)>,
+    embedded_id: F,
+) -> Result<(), ConversionError>
+where
+    F: Fn(&T) -> Uuid,
+{
+    let identities: Vec<_> = entries
+        .map(|(key, value)| (*key, embedded_id(value)))
+        .collect();
+    let mut seen = BTreeSet::new();
+    for (_, id) in &identities {
+        if !seen.insert(*id) {
+            return Err(ConversionError::EmbeddedIdCollision {
+                entity,
+                embedded_id: *id,
+            });
+        }
+    }
+    for (key, id) in identities {
+        if key != id {
+            return Err(ConversionError::KeyEmbeddedIdMismatch {
+                entity,
+                key,
+                embedded_id: id,
+            });
+        }
+    }
+    Ok(())
 }
 
 fn unsupported(
