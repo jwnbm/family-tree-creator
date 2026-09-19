@@ -3,9 +3,36 @@ import { Inspector } from "components/inspector.slint";
 import { StatusBar } from "components/status-bar.slint";
 import { ThemedButton } from "components/themed-button.slint";
 import { AppSettings } from "globals/app-settings.slint";
+export { PersonRowVm } from "components/person-list.slint";
+import { PersonList, PersonRowVm } from "components/person-list.slint";
+import { PersonEditor, PersonForm } from "components/person-editor.slint";
+export { PersonForm, DateForm } from "components/person-editor.slint";
 export { AppSettings } from "globals/app-settings.slint";
 
 export component MainWindow inherits Window {
+    in property <[PersonRowVm]> people;
+    in-out property <string> selected-person-id;
+    in-out property <PersonForm> person-form;
+    in-out property <bool> editor-visible;
+    in-out property <bool> editor-dirty;
+    in-out property <bool> selection-confirmation;
+    in-out property <bool> delete-confirmation;
+    in-out property <string> people-error;
+    in-out property <int> impact-parentages;
+    in-out property <int> impact-unions;
+    in-out property <int> impact-groups;
+    in-out property <int> impact-events;
+    in-out property <bool> impact-photo;
+    callback person-selected(string);
+    callback person-new();
+    callback person-edited(PersonForm);
+    callback person-applied();
+    callback person-discarded();
+    callback selection-resolved(int);
+    callback person-delete-requested();
+    callback person-delete-confirmed();
+    callback person-delete-cancelled();
+    callback photo-import-requested();
     in-out property <int> selected-section: 0;
     out property <int> navigation-visible-selected-section: root.selected-section;
     in-out property <string> settings-error: "";
@@ -66,7 +93,7 @@ export component MainWindow inherits Window {
                 ThemedButton { text: @tr("New"); }
                 ThemedButton { text: @tr("Open"); }
                 ThemedButton { text: @tr("Save"); }
-                ThemedButton { text: @tr("Add person"); }
+                ThemedButton { text: @tr("Add person"); enabled: !root.selection-confirmation && !root.delete-confirmation; clicked => { root.person-new(); } }
             }
         }
 
@@ -79,6 +106,16 @@ export component MainWindow inherits Window {
                 selected-index: root.selected-section;
                 selected(index) => {
                     root.navigation-selected(index);
+                }
+            }
+
+            if root.selected-section == 0 : VerticalLayout {
+                width: 180px;
+                Text { text: @tr("People (UUID order)"); color: AppSettings.foreground; }
+                PersonList {
+                    people: root.people;
+                    selected-id: root.selected-person-id;
+                    selected(id) => { if !root.selection-confirmation && !root.delete-confirmation { root.person-selected(id); } }
                 }
             }
 
@@ -121,9 +158,52 @@ export component MainWindow inherits Window {
                 }
             }
 
-            Inspector {
+            if root.selected-section != 0 : Inspector {
                 width: 270px;
                 section-name: root.active-section-label;
+            }
+            if root.selected-section == 0 : Rectangle {
+                width: 360px;
+                background: AppSettings.inspector-background;
+                VerticalLayout {
+                    if root.people-error != "" : Text {
+                        text: @tr("Could not apply person changes") + ": " + root.people-error;
+                        color: AppSettings.foreground; wrap: word-wrap;
+                    }
+                    if root.selection-confirmation : VerticalLayout {
+                        padding: 10px; spacing: 8px;
+                        Text { text: @tr("Apply or discard changes before switching people?"); color: AppSettings.foreground; wrap: word-wrap; }
+                        HorizontalLayout {
+                            ThemedButton { text: @tr("Apply"); clicked => { root.selection-resolved(0); } }
+                            ThemedButton { text: @tr("Discard"); clicked => { root.selection-resolved(1); } }
+                            ThemedButton { text: @tr("Cancel"); clicked => { root.selection-resolved(2); } }
+                        }
+                    }
+                    if root.delete-confirmation : VerticalLayout {
+                        padding: 10px; spacing: 8px;
+                        Text { text: @tr("Delete this person?"); color: AppSettings.foreground; }
+                        Text { text: @tr("Parentages: ") + root.impact-parentages; color: AppSettings.foreground; }
+                        Text { text: @tr("Union memberships: ") + root.impact-unions; color: AppSettings.foreground; }
+                        Text { text: @tr("Group memberships: ") + root.impact-groups; color: AppSettings.foreground; }
+                        Text { text: @tr("Event participations: ") + root.impact-events; color: AppSettings.foreground; }
+                        Text { text: root.impact-photo ? @tr("Photo reference will be removed; media is retained.") : @tr("No photo reference."); color: AppSettings.foreground; wrap: word-wrap; }
+                        HorizontalLayout {
+                            ThemedButton { text: @tr("Delete"); clicked => { root.person-delete-confirmed(); } }
+                            ThemedButton { text: @tr("Cancel"); clicked => { root.person-delete-cancelled(); } }
+                        }
+                    }
+                    if root.editor-visible && !root.selection-confirmation && !root.delete-confirmation : PersonEditor {
+                        data <=> root.person-form;
+                        dirty: root.editor-dirty;
+                        existing-person: root.selected-person-id != "";
+                        edited(data) => { root.person-edited(data); }
+                        applied => { root.person-applied(); }
+                        discarded => { root.person-discarded(); }
+                        delete-requested => { root.person-delete-requested(); }
+                        photo-import-requested => { root.photo-import-requested(); }
+                    }
+                    if !root.editor-visible : Text { text: @tr("Select a person or add a new person."); color: AppSettings.foreground; wrap: word-wrap; }
+                }
             }
         }
 

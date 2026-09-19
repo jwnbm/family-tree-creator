@@ -1,0 +1,11 @@
+import { LineEdit } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+export component LabeledInput inherits VerticalLayout {
+    in property <string> label;
+    in property <string> accessible-name: root.label;
+    in-out property <string> value;
+    callback edited();
+    spacing: 2px;
+    Text { text: root.label; color: AppSettings.foreground; }
+    LineEdit { text <=> root.value; accessible-label: root.accessible-name; edited => { root.edited(); } }
+}

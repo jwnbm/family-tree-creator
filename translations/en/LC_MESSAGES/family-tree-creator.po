@@ -3,6 +3,168 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Legacy date (read-only): "
+msgstr "Legacy date (read-only): "
+
+msgid "Date qualifier"
+msgstr "Date qualifier"
+
+msgid "Unknown"
+msgstr "Unknown"
+
+msgid "Exact"
+msgstr "Exact"
+
+msgid "About"
+msgstr "About"
+
+msgid "Before"
+msgstr "Before"
+
+msgid "After"
+msgstr "After"
+
+msgid "Range"
+msgstr "Range"
+
+msgid "Calendar"
+msgstr "Calendar"
+
+msgid "Unspecified"
+msgstr "Unspecified"
+
+msgid "Gregorian"
+msgstr "Gregorian"
+
+msgid "Julian"
+msgstr "Julian"
+
+msgid "Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision."
+msgstr "Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision."
+
+msgid "Year"
+msgstr "Year"
+
+msgid "Month"
+msgstr "Month"
+
+msgid "Day"
+msgstr "Day"
+
+msgid "End year"
+msgstr "End year"
+
+msgid "End month"
+msgstr "End month"
+
+msgid "End day"
+msgstr "End day"
+
+msgid "Person details"
+msgstr "Person details"
+
+msgid "Unsaved changes"
+msgstr "Unsaved changes"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Gender"
+msgstr "Gender"
+
+msgid "Male"
+msgstr "Male"
+
+msgid "Female"
+msgstr "Female"
+
+msgid "Non-binary"
+msgstr "Non-binary"
+
+msgid "Birth"
+msgstr "Birth"
+
+msgid "Deceased"
+msgstr "Deceased"
+
+msgid "Death"
+msgstr "Death"
+
+msgid "Memo"
+msgstr "Memo"
+
+msgid "Photo media UUID"
+msgstr "Photo media UUID"
+
+msgid "Import photo"
+msgstr "Import photo"
+
+msgid "Display mode"
+msgstr "Display mode"
+
+msgid "Name only"
+msgstr "Name only"
+
+msgid "Name and photo"
+msgstr "Name and photo"
+
+msgid "Photo scale (positive)"
+msgstr "Photo scale (positive)"
+
+msgid "Parent edge bend (0–100%)"
+msgstr "Parent edge bend (0–100%)"
+
+msgid "Position X"
+msgstr "Position X"
+
+msgid "Position Y"
+msgstr "Position Y"
+
+msgid "Apply"
+msgstr "Apply"
+
+msgid "Discard"
+msgstr "Discard"
+
+msgid "Delete"
+msgstr "Delete"
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "People (UUID order)"
+msgstr "People (UUID order)"
+
+msgid "Could not apply person changes"
+msgstr "Could not apply person changes"
+
+msgid "Apply or discard changes before switching people?"
+msgstr "Apply or discard changes before switching people?"
+
+msgid "Delete this person?"
+msgstr "Delete this person?"
+
+msgid "Parentages: "
+msgstr "Parentages: "
+
+msgid "Union memberships: "
+msgstr "Union memberships: "
+
+msgid "Group memberships: "
+msgstr "Group memberships: "
+
+msgid "Event participations: "
+msgstr "Event participations: "
+
+msgid "Photo reference will be removed; media is retained."
+msgstr "Photo reference will be removed; media is retained."
+
+msgid "No photo reference."
+msgstr "No photo reference."
+
+msgid "Select a person or add a new person."
+msgstr "Select a person or add a new person."
+
 msgid "Add person"
 msgstr "Add person"
 

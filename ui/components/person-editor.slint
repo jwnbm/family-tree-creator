@@ -1,0 +1,54 @@
+import { ScrollView, ComboBox, CheckBox, TextEdit } from "std-widgets.slint";
+import { HistoricalDateEditor, DateForm } from "historical-date-editor.slint";
+import { LabeledInput } from "labeled-input.slint";
+import { ThemedButton } from "themed-button.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+export { DateForm } from "historical-date-editor.slint";
+export struct PersonForm {
+    name: string, gender: int, birth: DateForm, death: DateForm,
+    deceased: bool, memo: string, photo-id: string, display-mode: int,
+    photo-scale: string, parent-edge-bend: string, position-x: string, position-y: string,
+    birth-raw: string, death-raw: string, birth-conflict: bool, death-conflict: bool,
+}
+export component PersonEditor inherits ScrollView {
+    in-out property <PersonForm> data;
+    in property <bool> existing-person;
+    in property <bool> dirty;
+    callback edited(PersonForm);
+    callback applied();
+    callback discarded();
+    callback delete-requested();
+    callback photo-import-requested();
+    VerticalLayout {
+        padding: 10px; spacing: 8px;
+        Text { text: @tr("Person details"); color: AppSettings.foreground; font-size: 20px; }
+        if root.dirty : Text { text: @tr("Unsaved changes"); color: AppSettings.foreground; }
+        LabeledInput { label: @tr("Name"); value <=> root.data.name; edited => { root.edited(root.data); } }
+        Text { text: @tr("Gender"); color: AppSettings.foreground; }
+        ComboBox {
+            model: [@tr("Unknown"), @tr("Male"), @tr("Female"), @tr("Non-binary")];
+            current-index <=> root.data.gender; accessible-label: @tr("Gender");
+            selected => { root.edited(root.data); }
+        }
+        HistoricalDateEditor { label: @tr("Birth"); data <=> root.data.birth; legacy-raw: root.data.birth-raw; legacy-conflict: root.data.birth-conflict; edited => { root.edited(root.data); } }
+        CheckBox { text: @tr("Deceased"); checked <=> root.data.deceased; toggled => { root.edited(root.data); } }
+        HistoricalDateEditor { label: @tr("Death"); data <=> root.data.death; legacy-raw: root.data.death-raw; legacy-conflict: root.data.death-conflict; edited => { root.edited(root.data); } }
+        Text { text: @tr("Memo"); color: AppSettings.foreground; }
+        TextEdit { text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
+        LabeledInput { label: @tr("Photo media UUID"); value <=> root.data.photo-id; edited => { root.edited(root.data); } }
+        ThemedButton { text: @tr("Import photo"); clicked => { root.photo-import-requested(); } }
+        Text { text: @tr("Display mode"); color: AppSettings.foreground; }
+        ComboBox { model: [@tr("Name only"), @tr("Name and photo")]; current-index <=> root.data.display-mode; accessible-label: @tr("Display mode"); selected => { root.edited(root.data); } }
+        LabeledInput { label: @tr("Photo scale (positive)"); value <=> root.data.photo-scale; edited => { root.edited(root.data); } }
+        LabeledInput { label: @tr("Parent edge bend (0–100%)"); value <=> root.data.parent-edge-bend; edited => { root.edited(root.data); } }
+        HorizontalLayout {
+            LabeledInput { label: @tr("Position X"); value <=> root.data.position-x; edited => { root.edited(root.data); } }
+            LabeledInput { label: @tr("Position Y"); value <=> root.data.position-y; edited => { root.edited(root.data); } }
+        }
+        HorizontalLayout {
+            ThemedButton { text: @tr("Apply"); primary: true; clicked => { root.applied(); } }
+            ThemedButton { text: @tr("Discard"); clicked => { root.discarded(); } }
+            ThemedButton { text: @tr("Delete"); enabled: root.existing-person; clicked => { root.delete-requested(); } }
+        }
+    }
+}

@@ -1,0 +1,52 @@
+import { ComboBox } from "std-widgets.slint";
+import { LabeledInput } from "labeled-input.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+export struct DateForm {
+    kind: int, calendar: int,
+    year: string, month: string, day: string,
+    end-year: string, end-month: string, end-day: string,
+}
+export component HistoricalDateEditor inherits VerticalLayout {
+    in property <string> label;
+    in property <string> legacy-raw;
+    in property <bool> legacy-conflict;
+    in-out property <DateForm> data;
+    callback edited();
+    spacing: 4px;
+    Text { text: root.label; color: AppSettings.foreground; font-weight: 700; }
+    if root.legacy-conflict : Text {
+        text: @tr("Legacy date (read-only): ") + root.legacy-raw;
+        color: AppSettings.foreground; wrap: word-wrap;
+    }
+    if !root.legacy-conflict : VerticalLayout {
+        spacing: 4px;
+        Text { text: @tr("Date qualifier"); color: AppSettings.foreground; }
+        ComboBox {
+            model: [@tr("Unknown"), @tr("Exact"), @tr("About"), @tr("Before"), @tr("After"), @tr("Range")];
+            current-index <=> root.data.kind;
+            accessible-label: root.label + ": " + @tr("Date qualifier");
+            selected => { root.edited(); }
+        }
+        if root.data.kind != 0 : VerticalLayout {
+            spacing: 4px;
+            Text { text: @tr("Calendar"); color: AppSettings.foreground; }
+            ComboBox {
+                model: [@tr("Unspecified"), @tr("Gregorian"), @tr("Julian")];
+                current-index <=> root.data.calendar;
+                accessible-label: root.label + ": " + @tr("Calendar");
+                selected => { root.edited(); }
+            }
+            Text { text: @tr("Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision."); color: AppSettings.foreground; wrap: word-wrap; }
+            HorizontalLayout {
+                LabeledInput { label: @tr("Year"); accessible-name: root.label + ": " + @tr("Year"); value <=> root.data.year; edited => { root.edited(); } }
+                LabeledInput { label: @tr("Month"); accessible-name: root.label + ": " + @tr("Month"); value <=> root.data.month; edited => { root.edited(); } }
+                LabeledInput { label: @tr("Day"); accessible-name: root.label + ": " + @tr("Day"); value <=> root.data.day; edited => { root.edited(); } }
+            }
+            if root.data.kind == 5 : HorizontalLayout {
+                LabeledInput { label: @tr("End year"); accessible-name: root.label + ": " + @tr("End year"); value <=> root.data.end-year; edited => { root.edited(); } }
+                LabeledInput { label: @tr("End month"); accessible-name: root.label + ": " + @tr("End month"); value <=> root.data.end-month; edited => { root.edited(); } }
+                LabeledInput { label: @tr("End day"); accessible-name: root.label + ": " + @tr("End day"); value <=> root.data.end-day; edited => { root.edited(); } }
+            }
+        }
+    }
+}

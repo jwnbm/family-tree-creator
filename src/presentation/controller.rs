@@ -143,16 +143,34 @@ impl Section {
 
 /// Read-only session state and workbench bindings for the Slint shell.
 pub struct AppController<R> {
-    session: DocumentSession<R>,
+    pub(super) session: Rc<RefCell<DocumentSession<R>>>,
+    pub(super) people_state: Rc<RefCell<super::people_controller::PeopleState>>,
+    pub(super) people_model: super::PersonListModel,
     active_section: Rc<Cell<Section>>,
     settings: Rc<RefCell<AppSettings>>,
-    window: Rc<RefCell<Option<Weak<MainWindow>>>>,
+    pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
+}
+
+impl<R> Clone for AppController<R> {
+    fn clone(&self) -> Self {
+        Self {
+            session: self.session.clone(),
+            people_state: self.people_state.clone(),
+            people_model: self.people_model.clone(),
+            active_section: self.active_section.clone(),
+            settings: self.settings.clone(),
+            window: self.window.clone(),
+        }
+    }
 }
 
 impl<R: DocumentRepository> AppController<R> {
     pub fn new(session: DocumentSession<R>) -> Self {
+        let people_model = super::PersonListModel::new(session.document());
         Self {
-            session,
+            session: Rc::new(RefCell::new(session)),
+            people_state: Default::default(),
+            people_model,
             active_section: Rc::new(Cell::new(Section::People)),
             settings: Rc::new(RefCell::new(AppSettings::default())),
             window: Rc::new(RefCell::new(None)),
@@ -160,11 +178,11 @@ impl<R: DocumentRepository> AppController<R> {
     }
 
     pub fn person_count(&self) -> usize {
-        self.session.document().persons.len()
+        self.session.borrow().document().persons.len()
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.session.is_dirty()
+        self.session.borrow().is_dirty()
     }
 
     pub fn active_section(&self) -> Section {
@@ -195,10 +213,15 @@ impl<R: DocumentRepository> AppController<R> {
     }
 
     /// Connects navigation and settings callbacks without retaining the window beyond its lifetime.
-    pub fn bind(&self, window: &MainWindow) {
+    pub fn bind(&self, window: &MainWindow)
+    where
+        R: 'static,
+    {
         *self.window.borrow_mut() = Some(window.as_weak());
         self.update_section_in_window(self.active_section.get());
         self.apply_settings_to_window();
+
+        self.bind_people(window);
 
         let active_section = Rc::clone(&self.active_section);
         let weak_window = window.as_weak();
@@ -333,7 +356,7 @@ mod tests {
 
     use crate::{application::AppSettings, core::i18n::Language};
 
-    use super::{change_language_with, AppSettingsError, SettingsChangeError};
+    use super::{AppSettingsError, SettingsChangeError, change_language_with};
 
     #[test]
     fn language_runtime_change_remains_applied_when_persistence_fails() {

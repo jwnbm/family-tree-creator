@@ -27,6 +27,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 [dev-dependencies]
 sha2 = "0.10"
+i-slint-core = "=1.18.0"
 
 [build-dependencies]
 slint-build = "1.18"

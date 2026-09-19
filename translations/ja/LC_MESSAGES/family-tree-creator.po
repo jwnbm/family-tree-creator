@@ -3,6 +3,168 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Legacy date (read-only): "
+msgstr "旧形式の日付（読み取り専用）: "
+
+msgid "Date qualifier"
+msgstr "日付の修飾"
+
+msgid "Unknown"
+msgstr "不明"
+
+msgid "Exact"
+msgstr "正確"
+
+msgid "About"
+msgstr "頃"
+
+msgid "Before"
+msgstr "以前"
+
+msgid "After"
+msgstr "以後"
+
+msgid "Range"
+msgstr "範囲"
+
+msgid "Calendar"
+msgstr "暦"
+
+msgid "Unspecified"
+msgstr "未指定"
+
+msgid "Gregorian"
+msgstr "グレゴリオ暦"
+
+msgid "Julian"
+msgstr "ユリウス暦"
+
+msgid "Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision."
+msgstr "符号付き年: 0 = 紀元前1年、-1 = 紀元前2年。月・日の空欄は精度を下げます。"
+
+msgid "Year"
+msgstr "年"
+
+msgid "Month"
+msgstr "月"
+
+msgid "Day"
+msgstr "日"
+
+msgid "End year"
+msgstr "終了年"
+
+msgid "End month"
+msgstr "終了月"
+
+msgid "End day"
+msgstr "終了日"
+
+msgid "Person details"
+msgstr "人物の詳細"
+
+msgid "Unsaved changes"
+msgstr "未保存の変更"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "Gender"
+msgstr "性別"
+
+msgid "Male"
+msgstr "男性"
+
+msgid "Female"
+msgstr "女性"
+
+msgid "Non-binary"
+msgstr "ノンバイナリー"
+
+msgid "Birth"
+msgstr "生年月日"
+
+msgid "Deceased"
+msgstr "故人"
+
+msgid "Death"
+msgstr "没年月日"
+
+msgid "Memo"
+msgstr "メモ"
+
+msgid "Photo media UUID"
+msgstr "写真メディアのUUID"
+
+msgid "Import photo"
+msgstr "写真を取り込む"
+
+msgid "Display mode"
+msgstr "表示モード"
+
+msgid "Name only"
+msgstr "名前のみ"
+
+msgid "Name and photo"
+msgstr "名前と写真"
+
+msgid "Photo scale (positive)"
+msgstr "写真の倍率（正の数）"
+
+msgid "Parent edge bend (0–100%)"
+msgstr "親子線の折れ位置（0～100%）"
+
+msgid "Position X"
+msgstr "X座標"
+
+msgid "Position Y"
+msgstr "Y座標"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "Discard"
+msgstr "破棄"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Cancel"
+msgstr "キャンセル"
+
+msgid "People (UUID order)"
+msgstr "人物（UUID順）"
+
+msgid "Could not apply person changes"
+msgstr "人物の変更を適用できませんでした"
+
+msgid "Apply or discard changes before switching people?"
+msgstr "人物を切り替える前に変更を適用または破棄しますか？"
+
+msgid "Delete this person?"
+msgstr "この人物を削除しますか？"
+
+msgid "Parentages: "
+msgstr "親子関係: "
+
+msgid "Union memberships: "
+msgstr "婚姻・パートナー関係への参加: "
+
+msgid "Group memberships: "
+msgstr "グループへの所属: "
+
+msgid "Event participations: "
+msgstr "イベントへの参加: "
+
+msgid "Photo reference will be removed; media is retained."
+msgstr "写真への参照は削除されます。メディア本体は保持されます。"
+
+msgid "No photo reference."
+msgstr "写真への参照はありません。"
+
+msgid "Select a person or add a new person."
+msgstr "人物を選択するか、新しく追加してください。"
+
 msgid "Add person"
 msgstr "人物を追加"
 
