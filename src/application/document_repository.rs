@@ -53,4 +53,12 @@ pub enum RepositoryError {
         #[source]
         source: std::io::Error,
     },
+    #[error("could not decode imported image at {path}: {source}")]
+    Image {
+        path: PathBuf,
+        #[source]
+        source: image::ImageError,
+    },
+    #[error("unsupported imported image format at {path}: {format}")]
+    UnsupportedImageFormat { path: PathBuf, format: String },
 }

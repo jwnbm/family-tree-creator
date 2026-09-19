@@ -1,5 +1,7 @@
+mod backup;
 mod date_columns;
 mod load;
+mod media;
 mod reconcile;
 mod save;
 mod schema;
@@ -12,6 +14,8 @@ use crate::{
     application::{DocumentRepository, RepositoryError},
     domain::TreeDocument,
 };
+
+pub use media::import_media;
 
 /// SQLite implementation of the document repository port.
 #[derive(Debug, Default)]
@@ -68,10 +72,10 @@ impl DocumentRepository for SqliteDocumentRepository {
 
     fn save_as(
         &self,
-        _source: Option<&Path>,
+        source: Option<&Path>,
         destination: &Path,
         document: &TreeDocument,
     ) -> Result<(), RepositoryError> {
-        self.save(destination, document)
+        backup::save_as(self, source, destination, document)
     }
 }

@@ -6,6 +6,10 @@ pub(super) fn migrations() -> Migrations<'static> {
     ])
 }
 
+pub(super) const fn expected_user_version() -> i64 {
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::SqliteDocumentRepository;

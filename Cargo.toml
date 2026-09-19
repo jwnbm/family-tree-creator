@@ -17,6 +17,6 @@ rusqlite = { version = "0.39", features = ["bundled", "backup"] }
 rusqlite_migration = "=2.5.0"
 thiserror = "2"
 toml = "0.8"
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
