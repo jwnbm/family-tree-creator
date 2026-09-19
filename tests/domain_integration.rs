@@ -59,6 +59,14 @@ fn julian_dates_are_accepted_and_rejected_at_command_and_document_boundaries() {
         }),
         ..valid_julian
     };
+    let julian_day_zero = HistoricalDate {
+        start: Some(DateValue {
+            year: 1700,
+            month: Some(2),
+            day: Some(0),
+        }),
+        ..valid_julian
+    };
 
     let mut document = TreeDocument::default();
     let mut draft = PersonDraft::named("Julian");
@@ -69,13 +77,15 @@ fn julian_dates_are_accepted_and_rejected_at_command_and_document_boundaries() {
         .created[0];
     assert!(document.validate().is_empty());
 
-    let mut invalid_draft = PersonDraft::named("Invalid Julian");
-    invalid_draft.birth = Some(invalid_julian);
-    assert!(matches!(
-        document.apply(DomainCommand::AddPerson(invalid_draft)),
-        Err(DomainError::InvalidDate { .. })
-    ));
-    document.persons.get_mut(&id).unwrap().birth = Some(invalid_julian);
+    for invalid_date in [invalid_julian, julian_day_zero] {
+        let mut invalid_draft = PersonDraft::named("Invalid Julian");
+        invalid_draft.birth = Some(invalid_date);
+        assert!(matches!(
+            document.apply(DomainCommand::AddPerson(invalid_draft)),
+            Err(DomainError::InvalidDate { .. })
+        ));
+    }
+    document.persons.get_mut(&id).unwrap().birth = Some(julian_day_zero);
     assert!(
         document
             .validate()

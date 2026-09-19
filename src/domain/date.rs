@@ -87,7 +87,8 @@ impl DateValue {
                     NaiveDate::from_ymd_opt(self.year, month, day)
                         .ok_or("invalid proleptic Gregorian date")?;
                 }
-                Calendar::Julian if day <= julian_days_in_month(self.year, month) => {}
+                Calendar::Julian if (1..=julian_days_in_month(self.year, month)).contains(&day) => {
+                }
                 Calendar::Julian => return Err("invalid Julian date"),
             }
         }

@@ -90,6 +90,28 @@ fn julian_days_are_validated_by_the_historical_date_calendar() {
 }
 
 #[test]
+fn julian_day_zero_is_rejected_without_affecting_valid_julian_days() {
+    assert!(DateValue::year_month_day(1700, 2, 0).is_err());
+    for day in [1, 29] {
+        assert!(
+            HistoricalDate::new(
+                DateQualifier::Exact,
+                DateValue {
+                    year: 1700,
+                    month: Some(2),
+                    day: Some(day),
+                },
+                None,
+                Calendar::Julian,
+            )
+            .is_ok()
+        );
+    }
+    let day_zero = r#"{"qualifier":"Exact","precision":"Day","start":{"year":1700,"month":2,"day":0},"end":null,"calendar":"Julian"}"#;
+    assert!(serde_json::from_str::<HistoricalDate>(day_zero).is_err());
+}
+
+#[test]
 fn historical_date_shapes_round_trip_without_losing_qualifiers_or_bce() {
     let mut dates = vec![
         HistoricalDate::exact(DateValue::year_month_day(0, 2, 29).unwrap()),
