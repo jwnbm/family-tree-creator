@@ -17,6 +17,7 @@ import { PersonList, PersonRowVm } from "components/person-list.slint";
 import { PersonEditor, PersonForm } from "components/person-editor.slint";
 export { PersonForm, DateForm } from "components/person-editor.slint";
 export { AppSettings } from "globals/app-settings.slint";
+import { RelationshipUi } from "globals/relationship-ui.slint";
 export { RelationshipUi, RelationshipErrorCode, RelationshipRow, ParentageForm, UnionForm } from "globals/relationship-ui.slint";
 import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
@@ -53,6 +54,7 @@ export component MainWindow inherits Window {
     in-out property <bool> editor-visible;
     in-out property <bool> editor-dirty;
     in-out property <bool> selection-confirmation;
+    out property <bool> relationship-warning-visible: root.selection-confirmation && RelationshipUi.confirmation;
     in-out property <bool> delete-confirmation;
     in property <[PersonIssue]> people-issues;
     out property <string> people-error: root.people-issues.length == 0 ? "" : PeopleMessages.format(root.people-issues[0]);
@@ -272,11 +274,24 @@ export component MainWindow inherits Window {
                     }
                     if root.selection-confirmation : VerticalLayout {
                         padding: 10px; spacing: 8px;
-                        Text { text: @tr("Apply or discard changes before switching people?"); color: AppSettings.foreground; wrap: word-wrap; }
-                        HorizontalLayout {
-                            ThemedButton { text: @tr("Apply"); clicked => { root.selection-resolved(0); } }
-                            ThemedButton { text: @tr("Discard"); clicked => { root.selection-resolved(1); } }
-                            ThemedButton { text: @tr("Cancel"); clicked => { root.selection-resolved(2); } }
+                        if !root.relationship-warning-visible : VerticalLayout {
+                            Text { text: @tr("Apply or discard changes before switching people?"); color: AppSettings.foreground; wrap: word-wrap; }
+                            HorizontalLayout {
+                                ThemedButton { text: @tr("Apply"); clicked => { root.selection-resolved(0); } }
+                                ThemedButton { text: @tr("Discard"); clicked => { root.selection-resolved(1); } }
+                                ThemedButton { text: @tr("Cancel"); clicked => { root.selection-resolved(2); } }
+                            }
+                        }
+                        if root.relationship-warning-visible : VerticalLayout {
+                            for warning in RelationshipUi.warnings : Text {
+                                text: RelationshipUi.message(warning);
+                                color: AppSettings.foreground;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                ThemedButton { text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
+                                ThemedButton { text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
+                            }
                         }
                     }
                     if root.delete-confirmation : VerticalLayout {

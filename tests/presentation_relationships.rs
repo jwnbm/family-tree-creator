@@ -223,6 +223,124 @@ fn relationship_warning_during_person_switch_keeps_all_drafts_and_destination_pe
     assert_eq!(ui.get_parentage_form(), draft);
 }
 
+fn warning_parentage_switch_preserves_person_and_union_drafts(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{DateKind, ParentageForm, RelationshipUi};
+    use slint::ComponentHandle;
+
+    let (c, ids) = fixture();
+    for id in &ids[..2] {
+        c.select_person(*id).unwrap();
+        c.edit_person(|editor| {
+            editor.birth.kind = DateKind::Exact;
+            editor.birth.year = "2000".into();
+        });
+        c.apply_person().unwrap();
+    }
+    c.select_person(ids[0]).unwrap();
+    let destination = applied(c.save_parentage(parent(ids[0], ids[2])).unwrap());
+    let union = applied(c.save_union(pair(ids[0], ids[3])).unwrap());
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+
+    c.edit_person_name("out-of-scope person draft");
+    ui.invoke_union_selected(union.to_string().into());
+    let mut union_draft = ui.get_union_form();
+    union_draft.note = "out-of-scope union draft".into();
+    ui.set_union_form(union_draft.clone());
+    ui.invoke_draft_edited();
+    ui.invoke_parentage_new(1);
+    let parentage_draft = ParentageForm {
+        direction: 1,
+        target_id: ids[1].to_string().into(),
+        note: "warning parentage draft".into(),
+        ..Default::default()
+    };
+    ui.set_parentage_form(parentage_draft.clone());
+    ui.invoke_draft_edited();
+
+    ui.invoke_parentage_selected(destination.to_string().into());
+    window.invoke_selection_resolved(0);
+    assert!(window.get_selection_confirmation());
+    assert!(ui.get_confirmation());
+    assert!(window.get_relationship_warning_visible());
+    ui.invoke_cancel();
+    assert!(window.get_selection_confirmation());
+    assert!(!ui.get_confirmation());
+    assert_eq!(c.selected_person(), Some(ids[0]));
+    assert_eq!(c.editor().unwrap().name, "out-of-scope person draft");
+    assert_eq!(ui.get_parentage_form(), parentage_draft);
+    assert_eq!(ui.get_union_form(), union_draft);
+    assert!(
+        c.relationship_document()
+            .parentages
+            .contains_key(&destination)
+    );
+    assert_eq!(c.relationship_document().parentages.len(), 1);
+
+    window.invoke_selection_resolved(0);
+    assert!(window.get_relationship_warning_visible());
+    ui.invoke_confirm();
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(ui.get_parentage_form().id, destination.to_string());
+    assert_eq!(c.editor().unwrap().name, "out-of-scope person draft");
+    assert_eq!(ui.get_union_form(), union_draft);
+    assert_eq!(c.relationship_document().persons[&ids[0]].name, "Selected");
+    assert_eq!(c.relationship_document().parentages.len(), 2);
+}
+
+fn warning_person_switch_resumes_selection_and_updates_renamed_row(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{DateKind, ParentageForm, RelationshipUi};
+    use slint::{ComponentHandle, Model};
+
+    let (c, ids) = fixture();
+    for id in &ids[..2] {
+        c.select_person(*id).unwrap();
+        c.edit_person(|editor| {
+            editor.birth.kind = DateKind::Exact;
+            editor.birth.year = "2000".into();
+        });
+        c.apply_person().unwrap();
+    }
+    c.select_person(ids[0]).unwrap();
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+    c.edit_person_name("renamed before warning");
+    ui.invoke_parentage_new(1);
+    ui.set_parentage_form(ParentageForm {
+        direction: 1,
+        target_id: ids[1].to_string().into(),
+        note: "warning before person switch".into(),
+        ..Default::default()
+    });
+    ui.invoke_draft_edited();
+
+    window.invoke_person_selected(ids[2].to_string().into());
+    window.invoke_selection_resolved(0);
+    assert!(window.get_relationship_warning_visible());
+    ui.invoke_confirm();
+
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(c.selected_person(), Some(ids[2]));
+    assert_eq!(
+        c.relationship_document().persons[&ids[0]].name,
+        "renamed before warning"
+    );
+    let row = c.people().row_for(ids[0]).unwrap();
+    assert_eq!(
+        c.people().model().row_data(row).unwrap().name,
+        "renamed before warning"
+    );
+    assert_eq!(c.relationship_document().parentages.len(), 1);
+}
+
 #[test]
 fn all_parentage_kinds_custom_trim_and_stale_label() {
     let (c, ids) = fixture();
@@ -754,6 +872,8 @@ fn ui_callbacks_roundtrip_localization_and_targeted_notifications() {
     dirty_union_switch_uses_apply_discard_cancel_without_losing_the_form(&window);
     person_switch_applies_person_and_relationship_drafts_atomically(&window);
     relationship_warning_during_person_switch_keeps_all_drafts_and_destination_pending(&window);
+    warning_parentage_switch_preserves_person_and_union_drafts(&window);
+    warning_person_switch_resumes_selection_and_updates_renamed_row(&window);
 }
 
 fn callback_union_removal_preserves_dirty_parentage(

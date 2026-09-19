@@ -470,11 +470,8 @@ impl<R: DocumentRepository> AppController<R> {
                         }
                     }
                 }
-                Operation::DraftBatch { .. } => {
-                    if let Some(selected) = self.selected_person() {
-                        self.publish_people_editor(Some(selected), false);
-                    }
-                    self.reset_relationships();
+                Operation::DraftBatch { person, .. } => {
+                    self.resume_pending_selection_after_batch(person.is_some());
                 }
             }
         }

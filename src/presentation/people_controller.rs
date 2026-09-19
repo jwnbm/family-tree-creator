@@ -571,6 +571,27 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_content_models();
         Ok(())
     }
+    pub(super) fn resume_pending_selection_after_batch(&self, person_applied: bool) {
+        if person_applied
+            && let Some(id) = self.selected_person()
+            && let Some(person) = self.session.borrow().document().persons.get(&id)
+        {
+            self.people_model.upsert(person);
+            self.sync_content_models();
+        }
+        let target = self.people_state.borrow().pending_selection;
+        let Some(target) = target else {
+            return;
+        };
+        let replace_person_form = matches!(
+            target,
+            SelectionTarget::Person(_) | SelectionTarget::NewPerson
+        );
+        if self.replace_target(target).is_err() {
+            let _ = self.store_people_error(PeopleError::MissingPerson);
+        }
+        self.sync_people_window(replace_person_form);
+    }
     fn store_people_error(&self, error: PeopleError) -> Rc<PeopleError> {
         let error = Rc::new(error);
         self.people_state.borrow_mut().error = Some(error.clone());
