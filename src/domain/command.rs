@@ -203,14 +203,16 @@ pub fn apply(
                 return Err(duplicate("union participant"));
             }
             document.union_participants.insert(participant);
-            Ok(ChangeSet::default())
+            Ok(updated(union))
         }
         DomainCommand::RemoveUnionParticipant { union, person } => {
+            require_union(document, union)?;
+            require_person(document, person)?;
             let participant = UnionParticipant { union, person };
             if !document.union_participants.remove(&participant) {
                 return Err(missing("union participant", union));
             }
-            Ok(ChangeSet::default())
+            Ok(updated(union))
         }
         DomainCommand::AddVisualGroup(draft) => {
             let id = uuid::Uuid::new_v4();
@@ -245,14 +247,16 @@ pub fn apply(
                 return Err(duplicate("visual group member"));
             }
             document.visual_group_members.insert(member);
-            Ok(ChangeSet::default())
+            Ok(updated(group))
         }
         DomainCommand::RemoveVisualGroupMember { group, person } => {
+            require_group(document, group)?;
+            require_person(document, person)?;
             let member = VisualGroupMember { group, person };
             if !document.visual_group_members.remove(&member) {
                 return Err(missing("visual group member", group));
             }
-            Ok(ChangeSet::default())
+            Ok(updated(group))
         }
         DomainCommand::AddEvent(draft) => {
             let id = uuid::Uuid::new_v4();
@@ -283,7 +287,7 @@ pub fn apply(
                 return Err(duplicate("event participation"));
             }
             document.event_participations.insert(participation);
-            Ok(ChangeSet::default())
+            Ok(updated(event))
         }
         DomainCommand::UpdateEventParticipation {
             event,
@@ -308,9 +312,11 @@ pub fn apply(
                 direction,
                 note,
             });
-            Ok(ChangeSet::default())
+            Ok(updated(event))
         }
         DomainCommand::RemoveEventParticipation { event, person } => {
+            require_event(document, event)?;
+            require_person(document, person)?;
             let participation = EventParticipation {
                 event,
                 person,
@@ -320,7 +326,7 @@ pub fn apply(
             if !document.event_participations.remove(&participation) {
                 return Err(missing("event participation", event));
             }
-            Ok(ChangeSet::default())
+            Ok(updated(event))
         }
         DomainCommand::AddMedia(draft) => {
             let id = uuid::Uuid::new_v4();

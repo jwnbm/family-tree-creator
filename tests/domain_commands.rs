@@ -1,6 +1,6 @@
 use family_tree_creator::domain::{
-    DomainCommand, EventDraft, EventLineDirection, MediaDraft, ParentageKind, PersonDraft,
-    TreeDocument, UnionDraft, VisualGroupDraft,
+    DomainCommand, DomainError, EventDraft, EventLineDirection, MediaDraft, ParentageKind,
+    PersonDraft, TreeDocument, UnionDraft, VisualGroupDraft,
 };
 
 fn add_person(document: &mut TreeDocument, name: &str) -> uuid::Uuid {
@@ -204,4 +204,287 @@ fn removing_media_clears_person_photo_reference_and_reports_update() {
     assert_eq!(change.deleted, vec![media]);
     assert_eq!(change.updated, vec![person]);
     assert_eq!(document.persons[&person].photo_id, None);
+}
+
+#[test]
+fn membership_commands_report_their_owning_entity_as_updated() {
+    let mut document = TreeDocument::default();
+    let person = add_person(&mut document, "Ada");
+    let union = document
+        .apply(DomainCommand::AddUnion(UnionDraft::named("Partnership")))
+        .unwrap()
+        .created[0];
+    let group = document
+        .apply(DomainCommand::AddVisualGroup(VisualGroupDraft::named(
+            "Branch",
+        )))
+        .unwrap()
+        .created[0];
+    let event = document
+        .apply(DomainCommand::AddEvent(EventDraft::named("Coronation")))
+        .unwrap()
+        .created[0];
+
+    assert_eq!(
+        document
+            .apply(DomainCommand::AddUnionParticipant { union, person })
+            .unwrap()
+            .updated,
+        vec![union]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveUnionParticipant { union, person })
+            .unwrap()
+            .updated,
+        vec![union]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::AddVisualGroupMember { group, person })
+            .unwrap()
+            .updated,
+        vec![group]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveVisualGroupMember { group, person })
+            .unwrap()
+            .updated,
+        vec![group]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::AddEventParticipation {
+                event,
+                person,
+                direction: EventLineDirection::Line,
+                note: "first".to_owned(),
+            })
+            .unwrap()
+            .updated,
+        vec![event]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::UpdateEventParticipation {
+                event,
+                person,
+                direction: EventLineDirection::ArrowToPerson,
+                note: "updated".to_owned(),
+            })
+            .unwrap()
+            .updated,
+        vec![event]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveEventParticipation { event, person })
+            .unwrap()
+            .updated,
+        vec![event]
+    );
+}
+
+#[test]
+fn membership_removal_validates_existing_endpoints_before_relation_lookup() {
+    let mut document = TreeDocument::default();
+    let person = add_person(&mut document, "Ada");
+    let union = document
+        .apply(DomainCommand::AddUnion(UnionDraft::named("Partnership")))
+        .unwrap()
+        .created[0];
+    let group = document
+        .apply(DomainCommand::AddVisualGroup(VisualGroupDraft::named(
+            "Branch",
+        )))
+        .unwrap()
+        .created[0];
+    let event = document
+        .apply(DomainCommand::AddEvent(EventDraft::named("Coronation")))
+        .unwrap()
+        .created[0];
+    let missing_person = uuid::Uuid::new_v4();
+
+    for error in [
+        document
+            .apply(DomainCommand::RemoveUnionParticipant {
+                union,
+                person: missing_person,
+            })
+            .unwrap_err(),
+        document
+            .apply(DomainCommand::RemoveVisualGroupMember {
+                group,
+                person: missing_person,
+            })
+            .unwrap_err(),
+        document
+            .apply(DomainCommand::RemoveEventParticipation {
+                event,
+                person: missing_person,
+            })
+            .unwrap_err(),
+    ] {
+        assert_eq!(
+            error,
+            DomainError::MissingEntity {
+                entity: "person",
+                id: missing_person,
+            }
+        );
+    }
+
+    assert!(document.persons.contains_key(&person));
+    assert!(document.union_participants.is_empty());
+    assert!(document.visual_group_members.is_empty());
+    assert!(document.event_participations.is_empty());
+}
+
+#[test]
+fn membership_removal_rejects_missing_owner_before_relation_lookup() {
+    let mut document = TreeDocument::default();
+    let person = add_person(&mut document, "Ada");
+    let missing_owner = uuid::Uuid::new_v4();
+
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveUnionParticipant {
+                union: missing_owner,
+                person,
+            })
+            .unwrap_err(),
+        DomainError::MissingEntity {
+            entity: "union",
+            id: missing_owner,
+        }
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveVisualGroupMember {
+                group: missing_owner,
+                person,
+            })
+            .unwrap_err(),
+        DomainError::MissingEntity {
+            entity: "visual group",
+            id: missing_owner,
+        }
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveEventParticipation {
+                event: missing_owner,
+                person,
+            })
+            .unwrap_err(),
+        DomainError::MissingEntity {
+            entity: "event",
+            id: missing_owner,
+        }
+    );
+}
+
+#[test]
+fn parentage_commands_reject_self_and_duplicates_before_mutation() {
+    let mut document = TreeDocument::default();
+    let parent = add_person(&mut document, "Parent");
+    let child = add_person(&mut document, "Child");
+
+    assert_eq!(
+        document
+            .apply(DomainCommand::AddParentage {
+                parent,
+                child: parent,
+                kind: ParentageKind::Biological,
+                note: String::new(),
+                union: None,
+            })
+            .unwrap_err(),
+        DomainError::SelfParentage { person: parent }
+    );
+    let created = document
+        .apply(DomainCommand::AddParentage {
+            parent,
+            child,
+            kind: ParentageKind::Biological,
+            note: String::new(),
+            union: None,
+        })
+        .unwrap();
+    assert_eq!(created.created.len(), 1);
+    assert_eq!(
+        document
+            .apply(DomainCommand::AddParentage {
+                parent,
+                child,
+                kind: ParentageKind::Biological,
+                note: String::new(),
+                union: None,
+            })
+            .unwrap_err(),
+        DomainError::DuplicateRelation {
+            relation: "parentage"
+        }
+    );
+    assert_eq!(document.parentages.len(), 1);
+}
+
+#[test]
+fn removing_owner_entities_cascades_their_memberships() {
+    let mut document = TreeDocument::default();
+    let person = add_person(&mut document, "Ada");
+    let union = document
+        .apply(DomainCommand::AddUnion(UnionDraft::named("Partnership")))
+        .unwrap()
+        .created[0];
+    let group = document
+        .apply(DomainCommand::AddVisualGroup(VisualGroupDraft::named(
+            "Branch",
+        )))
+        .unwrap()
+        .created[0];
+    let event = document
+        .apply(DomainCommand::AddEvent(EventDraft::named("Coronation")))
+        .unwrap()
+        .created[0];
+    document
+        .apply(DomainCommand::AddUnionParticipant { union, person })
+        .unwrap();
+    document
+        .apply(DomainCommand::AddVisualGroupMember { group, person })
+        .unwrap();
+    document
+        .apply(DomainCommand::AddEventParticipation {
+            event,
+            person,
+            direction: EventLineDirection::Line,
+            note: String::new(),
+        })
+        .unwrap();
+
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveUnion(union))
+            .unwrap()
+            .deleted,
+        vec![union]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveVisualGroup(group))
+            .unwrap()
+            .deleted,
+        vec![group]
+    );
+    assert_eq!(
+        document
+            .apply(DomainCommand::RemoveEvent(event))
+            .unwrap()
+            .deleted,
+        vec![event]
+    );
+    assert!(document.union_participants.is_empty());
+    assert!(document.visual_group_members.is_empty());
+    assert!(document.event_participations.is_empty());
 }
