@@ -1,0 +1,21 @@
+export component Inspector inherits Rectangle {
+    in property <string> section-name: "People";
+
+    background: #fafbfc;
+    border-color: #d7dce2;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        Text {
+            text: "Inspector";
+            font-weight: 700;
+        }
+        Text {
+            text: "Select an item in " + root.section-name + " to inspect it.";
+            wrap: word-wrap;
+        }
+    }
+}

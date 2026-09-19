@@ -1,0 +1,91 @@
+import { Button } from "std-widgets.slint";
+import { Navigation } from "components/navigation.slint";
+import { Inspector } from "components/inspector.slint";
+import { StatusBar } from "components/status-bar.slint";
+
+export component MainWindow inherits Window {
+    in-out property <string> active-section-label: "People";
+    in-out property <string> status-message: "Ready";
+    callback navigation-selected(int);
+
+    title: "Family Tree Workbench";
+    min-width: 960px;
+    min-height: 640px;
+    preferred-width: 1200px;
+    preferred-height: 760px;
+
+    VerticalLayout {
+        spacing: 0px;
+
+        Rectangle {
+            height: 30px;
+            background: #2c3e50;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 18px;
+                Text { text: "File"; color: white; vertical-alignment: center; }
+                Text { text: "Edit"; color: white; vertical-alignment: center; }
+                Text { text: "View"; color: white; vertical-alignment: center; }
+                Text { text: "Help"; color: white; vertical-alignment: center; }
+            }
+        }
+
+        Rectangle {
+            height: 44px;
+            background: #ffffff;
+            border-color: #d7dce2;
+            border-width: 1px;
+            HorizontalLayout {
+                padding: 6px;
+                spacing: 6px;
+                Button { text: "New"; }
+                Button { text: "Open"; }
+                Button { text: "Save"; }
+                Button { text: "Add person"; }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            Navigation {
+                width: 190px;
+                selected(index) => { root.navigation-selected(index); }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #ffffff;
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 10px;
+                    Text {
+                        text: root.active-section-label;
+                        font-size: 24px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: "Workspace summary";
+                        font-size: 18px;
+                    }
+                    Text {
+                        text: "This area will show the selected workbench content.";
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            Inspector {
+                width: 270px;
+                section-name: root.active-section-label;
+            }
+        }
+
+        StatusBar {
+            height: 28px;
+            message: root.status-message;
+        }
+    }
+}

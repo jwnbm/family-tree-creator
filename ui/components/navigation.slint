@@ -1,0 +1,29 @@
+import { Button } from "std-widgets.slint";
+
+export component Navigation inherits Rectangle {
+    in-out property <int> selected-index: 0;
+    callback selected(int);
+
+    background: #f4f6f8;
+    border-color: #d7dce2;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+
+        Text {
+            text: "Navigate";
+            font-weight: 700;
+        }
+
+        for section[index] in ["People", "Relationships", "Groups", "Events", "Settings", "Logs"]: Button {
+            text: section;
+            primary: root.selected-index == index;
+            clicked => {
+                root.selected-index = index;
+                root.selected(index);
+            }
+        }
+    }
+}

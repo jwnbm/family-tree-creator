@@ -1,0 +1,16 @@
+export component StatusBar inherits Rectangle {
+    in property <string> message: "Ready";
+
+    background: #eef1f4;
+    border-color: #d7dce2;
+    border-width: 1px;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 18px;
+
+        Text { text: root.message; vertical-alignment: center; }
+        Text { text: "Log: shell ready"; vertical-alignment: center; }
+    }
+}
