@@ -507,6 +507,124 @@ fn callbacks_targeted_notifications_localization_and_cross_section_guards() {
         "resume the Add person action after resolving the draft"
     );
     assert!(window.get_editor_visible());
+    failed_person_apply_during_navigation_exposes_issues_and_preserves_destination(&window);
+}
+
+fn failed_person_apply_during_navigation_exposes_issues_and_preserves_destination(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{ContentUi, PersonErrorCode, PersonField, PersonIssue};
+    use slint::{ComponentHandle, Model};
+    for destination in [2, 3] {
+        let (c, ids) = fixture();
+        c.bind(window);
+        window.invoke_person_selected(ids[0].to_string().into());
+        let original = c.relationship_document();
+        let mut draft = window.get_person_form();
+        let (issue, english, japanese) = if destination == 2 {
+            draft.position_x = "not a position".into();
+            (
+                PersonIssue {
+                    field: PersonField::PositionX,
+                    code: PersonErrorCode::FiniteNumber,
+                },
+                "Position X: Enter a finite number.",
+                "X座標: 有限の数を入力してください。",
+            )
+        } else {
+            draft.birth.kind = 1;
+            draft.birth.year = "2000".into();
+            draft.birth.month = "2".into();
+            draft.birth.day = "30".into();
+            (
+                PersonIssue {
+                    field: PersonField::Birth,
+                    code: PersonErrorCode::InvalidDate,
+                },
+                "Birth: Enter a valid date or ordered date range for the selected calendar.",
+                "生年月日: 選択した暦で有効な日付、または前後関係が正しい日付範囲を入力してください。",
+            )
+        };
+        window.set_person_form(draft.clone());
+        window.invoke_person_edited(draft.clone());
+        let editor = c.editor();
+        let ui = window.global::<ContentUi>();
+        window.invoke_navigation_selected(destination);
+        ui.invoke_selection_resolved(0);
+        assert_eq!(window.get_selected_section(), 0);
+        assert_eq!(c.active_section(), Section::People);
+        assert_eq!(c.selected_person(), Some(ids[0]));
+        assert_eq!(window.get_person_form(), draft);
+        assert_eq!(c.editor(), editor);
+        assert_eq!(c.relationship_document(), original);
+        assert!(
+            ui.get_confirmation(),
+            "failed Apply must retain the pending destination"
+        );
+        assert_eq!(window.get_people_issues().row_count(), 1);
+        assert_eq!(window.get_people_issues().row_data(0), Some(issue));
+        slint::select_bundled_translation("en").unwrap();
+        assert_eq!(window.get_people_error(), english);
+        assert_eq!(ui.get_error(), ContentErrorCode::Command);
+        assert_eq!(
+            ui.get_error_message(),
+            "The changes could not be completed. Review the fields."
+        );
+        assert!(
+            c.last_content_error()
+                .unwrap()
+                .detail
+                .contains("person validation failed")
+        );
+        slint::select_bundled_translation("ja").unwrap();
+        assert_eq!(window.get_people_error(), japanese);
+        assert_ne!(
+            ui.get_error_message(),
+            "The changes could not be completed. Review the fields."
+        );
+        slint::select_bundled_translation("en").unwrap();
+
+        // Cancel removes only the deferred action, preserving the failed draft and its issues.
+        ui.invoke_selection_resolved(2);
+        assert!(!ui.get_confirmation());
+        assert_eq!(window.get_selected_section(), 0);
+        assert_eq!(window.get_person_form(), draft);
+        assert_eq!(window.get_people_error(), english);
+        window.invoke_navigation_selected(destination);
+        ui.invoke_selection_resolved(0);
+        assert!(ui.get_confirmation());
+        let mut corrected = draft;
+        if destination == 2 {
+            corrected.position_x = "42.5".into();
+        } else {
+            corrected.birth.day = "29".into();
+        }
+        window.set_person_form(corrected.clone());
+        window.invoke_person_edited(corrected);
+        ui.invoke_selection_resolved(0);
+        assert_eq!(
+            window.get_selected_section(),
+            destination,
+            "correct-and-retry must resume the retained destination"
+        );
+        assert_eq!(c.selected_person(), Some(ids[0]));
+        assert!(!ui.get_confirmation());
+        assert_eq!(ui.get_error(), ContentErrorCode::None);
+        assert_eq!(window.get_people_issues().row_count(), 0);
+        if destination == 2 {
+            assert_eq!(c.relationship_document().persons[&ids[0]].position.x, 42.5);
+        } else {
+            assert_eq!(
+                c.relationship_document().persons[&ids[0]]
+                    .birth
+                    .unwrap()
+                    .start
+                    .unwrap()
+                    .day,
+                Some(29)
+            );
+        }
+    }
 }
 
 #[test]

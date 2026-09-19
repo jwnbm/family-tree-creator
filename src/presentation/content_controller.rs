@@ -274,9 +274,13 @@ impl<R: DocumentRepository> AppController<R> {
                         )));
                     }
                     if self.editor().is_some_and(|e| e.is_dirty()) {
-                        self.apply_person()
-                            .map_err(|e| ContentError::new(Code::Command, e.to_string()))?;
+                        let result = self
+                            .apply_person()
+                            .map_err(|e| ContentError::new(Code::Command, e.to_string()));
+                        // Validation belongs to the current draft even when Apply fails.
+                        // Publish its field issues before returning, retaining the pending target.
                         self.sync_people_window(true);
+                        self.result(result)?;
                     }
                     if !self.apply_relationship_navigation() {
                         return self.result(Err(ContentError::new(
@@ -684,11 +688,12 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_selection_resolved(move |choice| {
-            let _ = c.resolve_content_selection(match choice {
+            let result = c.resolve_content_selection(match choice {
                 0 => SelectionDecision::Apply,
                 1 => SelectionDecision::Discard,
                 _ => SelectionDecision::Cancel,
             });
+            let _ = c.result(result);
         });
     }
 }
