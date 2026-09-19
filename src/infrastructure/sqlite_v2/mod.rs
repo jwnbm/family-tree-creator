@@ -1,5 +1,6 @@
 mod backup;
 mod date_columns;
+mod legacy;
 mod load;
 mod media;
 mod reconcile;
@@ -15,6 +16,7 @@ use crate::{
     domain::TreeDocument,
 };
 
+pub use legacy::{convert_legacy, ConversionReport};
 pub use media::import_media;
 
 /// SQLite implementation of the document repository port.

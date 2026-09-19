@@ -53,6 +53,11 @@ pub enum RepositoryError {
         #[source]
         source: std::io::Error,
     },
+    #[error("legacy conversion source {source_path} and destination {destination} refer to the same file")]
+    SourceDestinationSame {
+        source_path: PathBuf,
+        destination: PathBuf,
+    },
     #[error("could not decode imported image at {path}: {source}")]
     Image {
         path: PathBuf,

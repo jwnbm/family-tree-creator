@@ -149,7 +149,7 @@ fn foreign_key_check(connection: &Connection, path: &Path) -> Result<(), Reposit
     Ok(())
 }
 
-fn replace_database<F, G>(
+pub(crate) fn replace_database<F, G>(
     temporary: &Path,
     destination: &Path,
     mut rename: F,
