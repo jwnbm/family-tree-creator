@@ -214,13 +214,15 @@ impl TreeDocument {
 
     fn validate_consanguinity(&self, graph: &AncestryGraph, issues: &mut Vec<ValidationIssue>) {
         for union in self.unions.keys() {
-            let people = self
+            let mut people = self
                 .union_participants
                 .iter()
                 .filter(|participant| participant.union == *union)
                 .map(|participant| participant.person)
                 .filter(|person| self.persons.contains_key(person))
                 .collect::<Vec<_>>();
+            people.sort_unstable();
+            people.dedup();
             if let Some((left, right)) = consanguineous_pair(graph, &people) {
                 issues.push(warning(
                     "consanguinity",

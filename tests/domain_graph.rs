@@ -269,10 +269,60 @@ fn validation_does_not_warn_for_ordered_births_or_unrelated_union() {
     );
 }
 
+#[test]
+fn consanguinity_warning_is_identical_after_participant_reordering() {
+    let mut base = TreeDocument::default();
+    let shared = add_person(&mut base, "Shared Ancestor");
+    let first = add_person(&mut base, "First Descendant");
+    let second = add_person(&mut base, "Second Descendant");
+    let third = add_person(&mut base, "Third Descendant");
+    for descendant in [first, second, third] {
+        add_parentage(&mut base, shared, descendant);
+    }
+    let union = base
+        .apply(DomainCommand::AddUnion(UnionDraft::named("Related Union")))
+        .unwrap()
+        .created[0];
+
+    let mut ordered = base.clone();
+    let mut reordered = base;
+    for person in [first, second, third] {
+        ordered
+            .apply(DomainCommand::AddUnionParticipant { union, person })
+            .unwrap();
+    }
+    for person in [third, second, first] {
+        reordered
+            .apply(DomainCommand::AddUnionParticipant { union, person })
+            .unwrap();
+    }
+
+    let ordered_warning = consanguinity_warnings(&ordered, union);
+    let reordered_warning = consanguinity_warnings(&reordered, union);
+    assert_eq!(ordered_warning.len(), 1);
+    assert_eq!(reordered_warning.len(), 1);
+    assert_eq!(ordered_warning, reordered_warning);
+
+    let mut participants = vec![first, second, third];
+    participants.sort_unstable();
+    assert_eq!(
+        ordered_warning[0].entity_ids,
+        vec![union, participants[0], participants[1]]
+    );
+}
+
 fn assert_has_issue(issues: &[ValidationIssue], code: &str, severity: IssueSeverity) {
     assert!(
         issues
             .iter()
             .any(|issue| issue.code == code && issue.severity == severity)
     );
+}
+
+fn consanguinity_warnings(document: &TreeDocument, union: uuid::Uuid) -> Vec<ValidationIssue> {
+    document
+        .validate()
+        .into_iter()
+        .filter(|issue| issue.code == "consanguinity" && issue.entity_ids.first() == Some(&union))
+        .collect()
 }
