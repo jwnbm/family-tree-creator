@@ -10,13 +10,6 @@ fn id(value: &str) -> Result<Uuid, RelationshipError> {
         .parse()
         .map_err(|_| RelationshipError::new(Code::Missing, "invalid relationship identifier"))
 }
-fn optional_id(value: &str) -> Result<Option<Uuid>, RelationshipError> {
-    if value.is_empty() {
-        Ok(None)
-    } else {
-        id(value).map(Some)
-    }
-}
 fn date(
     form: DateForm,
     original: Option<date::HistoricalDate>,
@@ -194,6 +187,19 @@ impl<R: DocumentRepository> AppController<R> {
                 .into(),
             );
             let mut form = ui.get_parentage_form();
+            let mut form_changed = false;
+            // Union association is document-owned, not an editable form field.
+            // Reconcile just that value so cascades never replace a user's draft.
+            if ui.get_parentage_editing()
+                && let Ok(id) = form.id.parse::<Uuid>()
+                && let Some(parentage) = doc.parentages.get(&id)
+            {
+                let union_id = parentage.union.map(|id| id.to_string()).unwrap_or_default();
+                if form.union_id != union_id {
+                    form.union_id = union_id.into();
+                    form_changed = true;
+                }
+            }
             let index = state
                 .targets
                 .iter()
@@ -202,6 +208,9 @@ impl<R: DocumentRepository> AppController<R> {
                 .unwrap_or(-1);
             if targets_changed && form.target_index != index {
                 form.target_index = index;
+                form_changed = true;
+            }
+            if form_changed {
                 ui.set_parentage_form(form);
             }
         }
@@ -233,17 +242,25 @@ impl<R: DocumentRepository> AppController<R> {
         if let RelationshipOutcome::Applied(id) = outcome {
             match op {
                 Operation::Parentage(_) => self.show_parentage(id),
-                Operation::Union(_) => {
+                Operation::Union(submitted) => {
+                    let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+                        return;
+                    };
+                    let ui = window.global::<RelationshipUi>();
+                    // A row action can target U1 while a dirty U2 form is open.
+                    // New-Union submissions match their still-unassigned form ID.
+                    let submitted_id = submitted.id.map(|id| id.to_string()).unwrap_or_default();
+                    if ui.get_union_form().id != submitted_id {
+                        return;
+                    }
                     if let Ok(vm) = self.union_editor(id) {
                         if self
                             .selected_person()
                             .is_some_and(|person| vm.participants.contains(&person))
                         {
                             self.show_union(&vm);
-                        } else if let Some(window) =
-                            self.window.borrow().as_ref().and_then(Weak::upgrade)
-                        {
-                            window.global::<RelationshipUi>().set_union_editing(false);
+                        } else {
+                            ui.set_union_editing(false);
                         }
                     }
                 }
@@ -297,7 +314,8 @@ impl<R: DocumentRepository> AppController<R> {
         vm.note = form.note.to_string();
         vm.valid_from = date(form.valid_from, vm.valid_from)?;
         vm.valid_to = date(form.valid_to, vm.valid_to)?;
-        vm.union = optional_id(&form.union_id)?;
+        // Keep the current document association loaded above. A delayed hidden
+        // form value must never reintroduce a Union removed by another command.
         Ok(vm)
     }
     fn read_union(&self, form: UnionForm) -> Result<UnionEditorVm, RelationshipError> {

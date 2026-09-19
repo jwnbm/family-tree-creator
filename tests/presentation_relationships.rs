@@ -571,4 +571,167 @@ fn ui_callbacks_roundtrip_localization_and_targeted_notifications() {
     ui.invoke_cancel();
     assert_eq!(before, other.relationship_document());
     assert_eq!(draft, ui.get_union_form());
+    callback_union_removal_preserves_dirty_parentage(&window);
+    callback_confirming_union_leave_preserves_other_union_draft(&window);
+}
+
+fn callback_union_removal_preserves_dirty_parentage(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{DateForm, RelationshipUi};
+    use slint::ComponentHandle;
+    for leave in [false, true] {
+        let (c, ids) = fixture();
+        let union = applied(c.save_union(pair(ids[0], ids[1])).unwrap());
+        let mut relation = parent(ids[0], ids[2]);
+        relation.union = Some(union);
+        let parentage = applied(c.save_parentage(relation).unwrap());
+        c.bind(window);
+        let ui = window.global::<RelationshipUi>();
+        ui.invoke_parentage_selected(parentage.to_string().into());
+        let mut draft = ui.get_parentage_form();
+        draft.note = "unsaved parentage note".into();
+        draft.kind = 6;
+        draft.custom_label = "custom draft".into();
+        draft.valid_from = DateForm {
+            kind: 2,
+            calendar: 2,
+            year: "-20".into(),
+            ..Default::default()
+        };
+        draft.valid_to = DateForm {
+            kind: 1,
+            calendar: 1,
+            year: "30".into(),
+            ..Default::default()
+        };
+        ui.set_parentage_form(draft.clone());
+        ui.invoke_draft_edited();
+        if leave {
+            ui.invoke_union_leave(union.to_string().into());
+        } else {
+            ui.invoke_union_delete(union.to_string().into());
+        }
+        assert!(!c.relationship_document().unions.contains_key(&union));
+        assert_eq!(c.relationship_document().parentages[&parentage].union, None);
+        let mut expected = draft.clone();
+        expected.union_id = "".into();
+        assert_eq!(
+            ui.get_parentage_form(),
+            expected,
+            "only the hidden association may change after Union removal; leave={leave}"
+        );
+        assert!(ui.get_parentage_editing());
+        // A delayed form payload must not restore its stale, non-editable association.
+        ui.set_parentage_form(draft);
+        ui.invoke_parentage_save();
+        assert_eq!(ui.get_error(), RelationshipErrorCode::None);
+        let saved = &c.relationship_document().parentages[&parentage];
+        assert_eq!(saved.union, None);
+        assert_eq!(saved.note, "unsaved parentage note");
+        assert_eq!(saved.kind, ParentageKind::Custom("custom draft".into()));
+        assert_eq!(saved.valid_from.unwrap().start.unwrap().year, -20);
+        assert_eq!(saved.valid_from.unwrap().calendar, Calendar::Julian);
+        assert_eq!(saved.valid_to.unwrap().start.unwrap().year, 30);
+        assert!(ui.get_parentage_editing());
+        assert_eq!(ui.get_parentage_form().union_id, "");
+    }
+}
+
+fn callback_confirming_union_leave_preserves_other_union_draft(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{DateForm, RelationshipUi};
+    use slint::ComponentHandle;
+    let (c, mut ids) = fixture();
+    ids.sort();
+    c.select_person(ids[0]).unwrap();
+    applied(c.save_parentage(parent(ids[0], ids[1])).unwrap());
+    applied(c.save_parentage(parent(ids[0], ids[2])).unwrap());
+    let RelationshipOutcome::Confirmation { token, .. } =
+        c.save_union(UnionEditorVm::new(ids[..3].to_vec())).unwrap()
+    else {
+        panic!()
+    };
+    let u1 = applied(c.confirm_relationship(token).unwrap());
+    let u2 = applied(c.save_union(pair(ids[0], ids[3])).unwrap());
+    let stored_u2 = c.relationship_document().unions[&u2].clone();
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.invoke_union_selected(u2.to_string().into());
+    ui.invoke_member_add(ids[1].to_string().into());
+    let mut draft = ui.get_union_form();
+    draft.kind = 2;
+    draft.custom_label = "unsaved kind".into();
+    draft.note = "unsaved U2 note".into();
+    draft.ended_reason = "unsaved reason".into();
+    draft.started = DateForm {
+        kind: 2,
+        calendar: 2,
+        year: "-30".into(),
+        ..Default::default()
+    };
+    ui.set_union_form(draft.clone());
+    ui.invoke_draft_edited();
+    let before = c.relationship_document();
+    ui.invoke_union_leave(u1.to_string().into());
+    assert!(ui.get_confirmation());
+    assert_eq!(before, c.relationship_document());
+    assert_eq!(draft, ui.get_union_form());
+    ui.invoke_cancel();
+    assert!(!ui.get_confirmation());
+    assert_eq!(before, c.relationship_document());
+    assert!(ui.get_union_editing());
+    assert_eq!(draft, ui.get_union_form());
+    ui.invoke_union_leave(u1.to_string().into());
+    assert!(ui.get_confirmation());
+    c.edit_person_name("revision change");
+    c.apply_person().unwrap();
+    let changed = c.relationship_document();
+    ui.invoke_confirm();
+    assert_eq!(ui.get_error(), RelationshipErrorCode::Stale);
+    assert_eq!(changed, c.relationship_document());
+    assert!(ui.get_union_editing());
+    assert_eq!(draft, ui.get_union_form());
+    ui.invoke_cancel();
+    ui.invoke_union_leave(u1.to_string().into());
+    assert!(ui.get_confirmation());
+    ui.invoke_confirm();
+    assert!(!ui.get_confirmation());
+    assert_eq!(ui.get_error(), RelationshipErrorCode::None);
+    let after = c.relationship_document();
+    assert!(after.unions.contains_key(&u1));
+    assert_eq!(
+        after
+            .union_participants
+            .iter()
+            .filter(|p| p.union == u1)
+            .map(|p| p.person)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ids[1..3].iter().copied().collect()
+    );
+    assert_eq!(after.unions[&u2], stored_u2);
+    assert_eq!(c.selected_person(), Some(ids[0]));
+    assert!(
+        ui.get_union_editing(),
+        "confirming U1 must not close U2's editor"
+    );
+    assert_eq!(
+        draft,
+        ui.get_union_form(),
+        "confirming U1 must preserve all unsaved U2 fields and staged participants"
+    );
+    // The same identity rule also applies when confirmation would otherwise reload U1.
+    assert!(matches!(
+        c.add_union_participant(u1, ids[0]).unwrap(),
+        RelationshipOutcome::Confirmation { .. }
+    ));
+    ui.invoke_confirm();
+    assert!(!ui.get_confirmation());
+    assert!(ui.get_union_editing());
+    assert_eq!(
+        draft,
+        ui.get_union_form(),
+        "rejoining U1 must not replace U2's draft"
+    );
 }
