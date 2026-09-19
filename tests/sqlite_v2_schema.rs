@@ -61,11 +61,20 @@ fn migration_creates_the_complete_strict_relational_contract() {
         assert_eq!(strict, 1, "{table} must be STRICT");
     }
 
-    for (table, required_columns) in [
-        ("project_metadata", &["singleton"][..]),
-        ("media", &["id", "filename", "mime_type", "data"][..]),
-        (
-            "persons",
+    assert_table_columns(
+        &connection,
+        "project_metadata",
+        &columns(&["singleton"], &[]),
+    );
+    assert_table_columns(
+        &connection,
+        "media",
+        &columns(&["id", "filename", "mime_type", "data"], &[]),
+    );
+    assert_table_columns(
+        &connection,
+        "persons",
+        &columns(
             &[
                 "id",
                 "name",
@@ -75,10 +84,14 @@ fn migration_creates_the_complete_strict_relational_contract() {
                 "position_x",
                 "position_y",
                 "photo_id",
-            ][..],
+            ],
+            &["birth", "death"],
         ),
-        (
-            "parentages",
+    );
+    assert_table_columns(
+        &connection,
+        "parentages",
+        &columns(
             &[
                 "id",
                 "parent_id",
@@ -87,88 +100,58 @@ fn migration_creates_the_complete_strict_relational_contract() {
                 "custom_kind",
                 "note",
                 "union_id",
-            ][..],
+            ],
+            &["valid_from", "valid_to"],
         ),
-        (
-            "unions",
-            &["id", "kind", "custom_kind", "ended_reason", "note"][..],
+    );
+    assert_table_columns(
+        &connection,
+        "unions",
+        &columns(
+            &["id", "kind", "custom_kind", "ended_reason", "note"],
+            &["started", "ended"],
         ),
-        ("union_participants", &["union_id", "person_id"][..]),
-        (
-            "visual_groups",
-            &["id", "name", "color_red", "color_green", "color_blue"][..],
+    );
+    assert_table_columns(
+        &connection,
+        "union_participants",
+        &columns(&["union_id", "person_id"], &[]),
+    );
+    assert_table_columns(
+        &connection,
+        "visual_groups",
+        &columns(
+            &["id", "name", "color_red", "color_green", "color_blue"],
+            &[],
         ),
-        (
-            "visual_group_members",
-            &["visual_group_id", "person_id"][..],
-        ),
-        (
-            "events",
+    );
+    assert_table_columns(
+        &connection,
+        "visual_group_members",
+        &columns(&["visual_group_id", "person_id"], &[]),
+    );
+    assert_table_columns(
+        &connection,
+        "events",
+        &columns(
             &[
+                "id",
+                "name",
                 "description",
                 "position_x",
                 "position_y",
                 "color_red",
                 "color_green",
                 "color_blue",
-            ][..],
+            ],
+            &["occurred"],
         ),
-        (
-            "event_participations",
-            &["event_id", "person_id", "direction", "note"][..],
-        ),
-    ] {
-        for column in required_columns {
-            let found: i64 = connection
-                .query_row(
-                    "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
-                    [table, column],
-                    |row| row.get(0),
-                )
-                .unwrap();
-            assert_eq!(found, 1, "{table}.{column} is required");
-        }
-    }
-
-    for prefix in [
-        "birth",
-        "death",
-        "started",
-        "ended",
-        "valid_from",
-        "valid_to",
-        "occurred",
-    ] {
-        for suffix in [
-            "present",
-            "qualifier",
-            "precision",
-            "start_year",
-            "start_month",
-            "start_day",
-            "end_year",
-            "end_month",
-            "end_day",
-            "calendar",
-        ] {
-            let column = format!("{prefix}_{suffix}");
-            let table = match prefix {
-                "birth" | "death" => "persons",
-                "started" | "ended" => "unions",
-                "valid_from" | "valid_to" => "parentages",
-                "occurred" => "events",
-                _ => unreachable!(),
-            };
-            let found: i64 = connection
-                .query_row(
-                    "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
-                    [table, &column],
-                    |row| row.get(0),
-                )
-                .unwrap();
-            assert_eq!(found, 1, "{table}.{column} is required");
-        }
-    }
+    );
+    assert_table_columns(
+        &connection,
+        "event_participations",
+        &columns(&["event_id", "person_id", "direction", "note"], &[]),
+    );
 
     assert_fk_action(&connection, "persons", "photo_id", "media", "SET NULL");
     assert_fk_action(&connection, "parentages", "parent_id", "persons", "CASCADE");
@@ -232,23 +215,19 @@ fn migration_creates_the_complete_strict_relational_contract() {
         "event_participations",
         &["event_id", "person_id"],
     );
-    for index in [
-        "ux_parentages_identity",
-        "idx_parentages_parent",
-        "idx_parentages_child",
-        "idx_union_participants_person",
+    assert_index_columns(&connection, "idx_parentages_parent", &["parent_id"]);
+    assert_index_columns(&connection, "idx_parentages_child", &["child_id"]);
+    assert_index_columns(&connection, "idx_union_participants_person", &["person_id"]);
+    assert_index_columns(
+        &connection,
         "idx_visual_group_members_person",
+        &["person_id"],
+    );
+    assert_index_columns(
+        &connection,
         "idx_event_participations_person",
-    ] {
-        let found: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?1",
-                [index],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(found, 1, "missing {index}");
-    }
+        &["person_id"],
+    );
     let parentage_identity_unique: i64 = connection
         .query_row(
             "SELECT \"unique\" FROM pragma_index_list('parentages') WHERE name = 'ux_parentages_identity'",
@@ -257,6 +236,17 @@ fn migration_creates_the_complete_strict_relational_contract() {
         )
         .unwrap();
     assert_eq!(parentage_identity_unique, 1);
+    let parentage_identity_sql: String = connection
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'ux_parentages_identity'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        parentage_identity_sql
+            .contains("ON parentages(parent_id, child_id, kind, COALESCE(custom_kind, ''))")
+    );
 }
 
 #[test]
@@ -286,6 +276,24 @@ fn every_date_prefix_enforces_canonical_lossless_states() {
             key_value,
             prefix,
             "present = 1, qualifier = 'exact', precision = 'month', start_year = 1900, start_month = 2, calendar = 'unspecified'",
+        );
+        reset_date(&connection, table, key_column, key_value, prefix);
+        assert_date_update_err(
+            &connection,
+            table,
+            key_column,
+            key_value,
+            prefix,
+            "present = 1, precision = 'year', start_year = 1900, calendar = 'unspecified'",
+        );
+        reset_date(&connection, table, key_column, key_value, prefix);
+        assert_date_update_err(
+            &connection,
+            table,
+            key_column,
+            key_value,
+            prefix,
+            "present = 1, qualifier = 'exact', start_year = 1900, calendar = 'unspecified'",
         );
         reset_date(&connection, table, key_column, key_value, prefix);
         assert_date_update_err(
@@ -391,6 +399,45 @@ fn assert_fk_action(connection: &Connection, table: &str, from: &str, target: &s
     );
 }
 
+fn columns(base: &[&str], date_prefixes: &[&str]) -> Vec<String> {
+    let mut expected = base
+        .iter()
+        .map(|column| (*column).to_owned())
+        .collect::<Vec<_>>();
+    for prefix in date_prefixes {
+        for suffix in [
+            "present",
+            "qualifier",
+            "precision",
+            "start_year",
+            "start_month",
+            "start_day",
+            "end_year",
+            "end_month",
+            "end_day",
+            "calendar",
+        ] {
+            expected.push(format!("{prefix}_{suffix}"));
+        }
+    }
+    expected.sort();
+    expected
+}
+
+fn assert_table_columns(connection: &Connection, table: &str, expected: &[String]) {
+    let mut actual = connection
+        .prepare(&format!(
+            "SELECT name FROM pragma_table_info('{table}') ORDER BY cid"
+        ))
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    actual.sort();
+    assert_eq!(actual, expected, "{table} columns must match exactly");
+}
+
 fn assert_composite_primary_key(connection: &Connection, table: &str, columns: &[&str]) {
     let actual = connection
         .prepare(&format!(
@@ -402,6 +449,19 @@ fn assert_composite_primary_key(connection: &Connection, table: &str, columns: &
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     assert_eq!(actual, columns);
+}
+
+fn assert_index_columns(connection: &Connection, index: &str, columns: &[&str]) {
+    let actual = connection
+        .prepare(&format!(
+            "SELECT name FROM pragma_index_info('{index}') ORDER BY seqno"
+        ))
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(actual, columns, "{index} columns must be ordered");
 }
 
 fn date_owners() -> [(&'static str, &'static str, &'static str, &'static str); 7] {
