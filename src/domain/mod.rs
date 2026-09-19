@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod graph;
 pub mod group;
 pub mod ids;
+pub mod legacy;
 pub mod person;
 pub mod relationship;
 pub mod validation;
@@ -17,6 +18,7 @@ pub use error::DomainError;
 pub use event::{Event, EventDraft, EventLineDirection, EventParticipation};
 pub use group::{RgbColor, VisualGroup, VisualGroupDraft, VisualGroupMember};
 pub use ids::*;
+pub use legacy::{ConversionError, ConversionIssue, LegacyConversion};
 pub use person::{Gender, Person, PersonDraft};
 pub use relationship::{
     Parentage, ParentageDraft, ParentageKind, Union, UnionDraft, UnionKind, UnionParticipant,
