@@ -3,15 +3,74 @@ use std::collections::{BTreeMap, BTreeSet};
 use family_tree_creator::{
     application::{DocumentRepository, RepositoryError},
     domain::{
-        geometry::Point, Event, EventLineDirection, EventParticipation, EventParticipationKey,
-        Gender, Parentage, ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind,
-        UnionParticipant, VisualGroup, VisualGroupMember,
+        Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender, Parentage,
+        ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind, UnionParticipant,
+        VisualGroup, VisualGroupMember, geometry::Point,
     },
     infrastructure::sqlite_v2::SqliteDocumentRepository,
 };
 use rusqlite::Connection;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
+
+#[test]
+fn parentage_identity_replacement_and_swap_are_atomic() {
+    let file = NamedTempFile::new().unwrap();
+    let repository = SqliteDocumentRepository::new();
+    let mut document = fixture();
+    let first = *document.parentages.keys().next().unwrap();
+    let mut second = document.parentages[&first].clone();
+    second.id = id(90);
+    second.kind = ParentageKind::Adoptive;
+    document.parentages.insert(second.id, second);
+    let mut unchanged = document.parentages[&first].clone();
+    unchanged.id = id(92);
+    unchanged.kind = ParentageKind::Custom("unchanged".into());
+    document.parentages.insert(unchanged.id, unchanged);
+    repository.save(file.path(), &document).unwrap();
+    let connection = Connection::open(file.path()).unwrap();
+    connection
+        .execute(
+            "UPDATE parentages SET rowid = 500 WHERE id = ?1",
+            [id(92).to_string()],
+        )
+        .unwrap();
+    let mut replacement = document.parentages.remove(&first).unwrap();
+    replacement.id = id(91);
+    document.parentages.insert(replacement.id, replacement);
+    repository.save(file.path(), &document).unwrap();
+    let first_kind = document.parentages[&id(91)].kind.clone();
+    let second_kind = document.parentages[&id(90)].kind.clone();
+    document.parentages.get_mut(&id(91)).unwrap().kind = second_kind;
+    document.parentages.get_mut(&id(90)).unwrap().kind = first_kind;
+    repository.save(file.path(), &document).unwrap();
+    assert_eq!(repository.load(file.path()).unwrap(), document);
+    assert_eq!(
+        connection
+            .query_row(
+                "SELECT rowid FROM parentages WHERE id = ?1",
+                [id(92).to_string()],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+        500
+    );
+    connection.execute_batch("CREATE TRIGGER fail_parentage_insert BEFORE INSERT ON parentages BEGIN SELECT RAISE(ABORT, 'after early deletion'); END;").unwrap();
+    let mut failing = document.clone();
+    failing.parentages.get_mut(&id(91)).unwrap().kind = ParentageKind::Foster;
+    assert!(repository.save(file.path(), &failing).is_err());
+    assert_eq!(repository.load(file.path()).unwrap(), document);
+    assert_eq!(
+        connection
+            .query_row(
+                "SELECT rowid FROM parentages WHERE id = ?1",
+                [id(92).to_string()],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+        500
+    );
+}
 
 #[test]
 fn deleting_a_person_reconciles_its_dependents_without_touching_other_rows() {
@@ -281,6 +340,7 @@ fn fixture() -> TreeDocument {
                 id: event,
                 name: "Keep event".into(),
                 occurred: None,
+                legacy_date_raw: None,
                 description: String::new(),
                 position: Point { x: 0.0, y: 0.0 },
                 color: RgbColor {

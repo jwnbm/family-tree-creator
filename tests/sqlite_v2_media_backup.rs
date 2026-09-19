@@ -29,7 +29,7 @@ fn imported_media_is_embedded_after_its_source_is_deleted() {
     assert_eq!(loaded.media.get(&media.id), Some(&media));
     assert_eq!(media.filename, "portrait.jpg");
     assert_eq!(media.mime_type, "image/png");
-    assert_eq!(media.bytes, png);
+    assert_eq!(media.bytes.as_ref(), png.as_slice());
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn document_named(name: &str) -> TreeDocument {
             id: uuid::Uuid::from_u128(1),
             filename: format!("{name}.png"),
             mime_type: "image/png".into(),
-            bytes: one_pixel_png(),
+            bytes: one_pixel_png().into(),
         },
     );
     document

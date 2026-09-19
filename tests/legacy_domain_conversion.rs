@@ -11,6 +11,49 @@ use family_tree_creator::{
 };
 use uuid::Uuid;
 
+#[test]
+fn invalid_legacy_event_date_round_trips_exactly() {
+    let mut tree = full_fixture();
+    let id = *tree.events.keys().next().unwrap();
+    tree.events.get_mut(&id).unwrap().date = Some("  circa spring / unknown 年  ".into());
+    let (document, _) = LegacyConversion::from_tree(&tree);
+    let restored = LegacyConversion::to_tree(&document).unwrap();
+    assert_eq!(restored.events[&id].date, tree.events[&id].date);
+}
+
+#[test]
+fn conflicting_event_dates_are_rejected_by_every_domain_gate() {
+    use family_tree_creator::domain::{DomainCommand, DomainError, EventDraft};
+    let (mut document, _) = LegacyConversion::from_tree(&full_fixture());
+    let id = *document.events.keys().next().unwrap();
+    document.events.get_mut(&id).unwrap().legacy_date_raw = Some("unparsed".into());
+    assert!(document.events[&id].occurred.is_some());
+    assert!(
+        document
+            .validate()
+            .iter()
+            .any(|issue| issue.code == "conflicting_legacy_date" && issue.entity_ids == vec![id])
+    );
+    assert!(LegacyConversion::to_tree(&document).is_err());
+    let mut draft = EventDraft::named("Conflict");
+    draft.occurred = document.events[&id].occurred;
+    draft.legacy_date_raw = Some("unparsed".into());
+    for command in [
+        DomainCommand::AddEvent(draft.clone()),
+        DomainCommand::UpdateEvent { id, draft },
+    ] {
+        let before = document.clone();
+        assert!(matches!(
+            document.apply(command),
+            Err(DomainError::InvalidDate {
+                field: "event.occurred",
+                ..
+            })
+        ));
+        assert_eq!(document, before);
+    }
+}
+
 fn person(id: u128, name: &str, position: (f32, f32)) -> LegacyPerson {
     LegacyPerson {
         id: Uuid::from_u128(id),
@@ -522,7 +565,7 @@ fn export_rejects_every_malformed_keyed_identity_and_collision() {
             id: Uuid::from_u128(107),
             filename: "photo.png".to_string(),
             mime_type: "image/png".to_string(),
-            bytes: vec![],
+            bytes: vec![].into(),
         },
     );
     malformed.push(media);
@@ -612,7 +655,7 @@ fn export_rejects_all_unrepresentable_domain_branches_and_malformed_dates() {
             id: Uuid::from_u128(21),
             filename: "photo.png".to_string(),
             mime_type: "image/png".to_string(),
-            bytes: vec![],
+            bytes: vec![].into(),
         },
     );
     cases.push(("media", media));

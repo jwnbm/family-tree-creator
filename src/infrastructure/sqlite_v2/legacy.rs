@@ -320,7 +320,7 @@ fn reject_duplicate_relations(
     Ok(())
 }
 
-fn immutable_read_uri(path: &Path) -> Result<String, RepositoryError> {
+pub(super) fn immutable_read_uri(path: &Path) -> Result<String, RepositoryError> {
     #[cfg(windows)]
     if path.to_str().is_none() {
         return Err(RepositoryError::InvalidPath {

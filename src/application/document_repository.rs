@@ -31,6 +31,15 @@ pub enum RepositoryError {
         #[source]
         source: rusqlite_migration::Error,
     },
+    #[error(
+        "could not migrate SQLite project at {path}; original backup retained at {backup_path}: {source}"
+    )]
+    Migration {
+        path: PathBuf,
+        backup_path: PathBuf,
+        #[source]
+        source: Box<rusqlite_migration::Error>,
+    },
     #[error("SQLite {operation} failed at {path}: {source}")]
     Database {
         path: PathBuf,

@@ -15,6 +15,7 @@ pub(super) fn sync(
     path: &Path,
     document: &TreeDocument,
 ) -> Result<(), RepositoryError> {
+    delete_changed_parentages(transaction, path, document)?;
     // Owners must exist before payload-bearing and link relations can reference them.
     sync_metadata(transaction, path)?;
     sync_media(transaction, path, document)?;
@@ -112,6 +113,56 @@ pub(super) fn sync(
     )?;
 
     foreign_key_check(transaction, path)
+}
+
+fn delete_changed_parentages(
+    transaction: &Transaction<'_>,
+    path: &Path,
+    document: &TreeDocument,
+) -> Result<(), RepositoryError> {
+    let desired = document
+        .parentages
+        .values()
+        .map(|parentage| {
+            let (kind, custom) = super::save::parentage_kind(&parentage.kind);
+            (
+                parentage.id.to_string(),
+                (
+                    parentage.parent.to_string(),
+                    parentage.child.to_string(),
+                    kind.to_owned(),
+                    custom.map(str::to_owned),
+                ),
+            )
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let mut query = transaction
+        .prepare("SELECT id, parent_id, child_id, kind, custom_kind FROM parentages")
+        .map_err(|source| database(path, "prepare parentage identities", source))?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                (
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ),
+            ))
+        })
+        .map_err(|source| database(path, "query parentage identities", source))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|source| database(path, "read parentage identities", source))?;
+    drop(query);
+    for (id, identity) in rows {
+        if desired.get(&id) != Some(&identity) {
+            transaction
+                .execute("DELETE FROM parentages WHERE id = ?1", [&id])
+                .map_err(|source| database(path, "delete changed parentage identity", source))?;
+        }
+    }
+    Ok(())
 }
 
 fn sync_metadata(transaction: &Transaction<'_>, path: &Path) -> Result<(), RepositoryError> {

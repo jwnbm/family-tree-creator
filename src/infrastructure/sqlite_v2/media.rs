@@ -26,7 +26,7 @@ pub fn import_media(path: &Path) -> Result<Media, RepositoryError> {
         id: uuid::Uuid::new_v4(),
         filename: filename.into(),
         mime_type: mime_type.into(),
-        bytes,
+        bytes: bytes.into(),
     })
 }
 

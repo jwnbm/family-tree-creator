@@ -6,9 +6,10 @@ use uuid::Uuid;
 use crate::{
     application::RepositoryError,
     domain::{
-        geometry::Point, Event, EventLineDirection, EventParticipation, EventParticipationKey,
-        Gender, IssueSeverity, LegacyDisplayMode, Media, Parentage, ParentageKind, Person,
-        RgbColor, TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup, VisualGroupMember,
+        Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender,
+        IssueSeverity, LegacyDisplayMode, Media, Parentage, ParentageKind, Person, RgbColor,
+        TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup, VisualGroupMember,
+        geometry::Point,
     },
 };
 
@@ -68,7 +69,7 @@ fn load_media(
             id,
             filename: field(row.get(1), path, "media", &key, "filename")?,
             mime_type: field(row.get(2), path, "media", &key, "mime type")?,
-            bytes: field(row.get(3), path, "media", &key, "data")?,
+            bytes: field(row.get::<_, Vec<u8>>(3), path, "media", &key, "data")?.into(),
         };
         if document.media.insert(id, media).is_some() {
             return Err(corrupt(path, "media", key, "duplicate media ID"));
@@ -268,7 +269,7 @@ fn load_events(
     path: &Path,
     document: &mut TreeDocument,
 ) -> Result<(), RepositoryError> {
-    let sql = "SELECT id, name, occurred_present, occurred_qualifier, occurred_precision, occurred_start_year, occurred_start_month, occurred_start_day, occurred_end_year, occurred_end_month, occurred_end_day, occurred_calendar, description, position_x, position_y, color_red, color_green, color_blue FROM events ORDER BY id";
+    let sql = "SELECT id, name, occurred_present, occurred_qualifier, occurred_precision, occurred_start_year, occurred_start_month, occurred_start_day, occurred_end_year, occurred_end_month, occurred_end_day, occurred_calendar, description, position_x, position_y, color_red, color_green, color_blue, legacy_date_raw FROM events ORDER BY id";
     let mut statement = connection
         .prepare(sql)
         .map_err(|source| database(path, "prepare events query", source))?;
@@ -285,6 +286,7 @@ fn load_events(
             id,
             name: field(row.get(1), path, "events", &key, "name")?,
             occurred: date(row, 2, path, "events", &key)?,
+            legacy_date_raw: field(row.get(18), path, "events", &key, "legacy raw date")?,
             description: field(row.get(12), path, "events", &key, "description")?,
             position: Point {
                 x: field(row.get(13), path, "events", &key, "position x")?,

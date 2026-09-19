@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use family_tree_creator::{
     application::{DocumentRepository, RepositoryError},
     domain::{
-        date::{Calendar, DateQualifier, DateValue, HistoricalDate},
-        geometry::Point,
         Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender, Media,
         Parentage, ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind,
         UnionParticipant, VisualGroup, VisualGroupMember,
+        date::{Calendar, DateQualifier, DateValue, HistoricalDate},
+        geometry::Point,
     },
     infrastructure::sqlite_v2::SqliteDocumentRepository,
 };
@@ -117,7 +117,7 @@ fn fixture() -> TreeDocument {
                 id: media_id,
                 filename: "portrait.bin".into(),
                 mime_type: "application/octet-stream".into(),
-                bytes: vec![0, 1, 127, 255],
+                bytes: vec![0, 1, 127, 255].into(),
             },
         )]),
         persons: BTreeMap::from([
@@ -283,6 +283,7 @@ fn fixture() -> TreeDocument {
                 id: event_id,
                 name: "Analytical Engine".into(),
                 occurred: Some(unknown_date()),
+                legacy_date_raw: None,
                 description: "event description".into(),
                 position: Point { x: 33.0, y: 44.5 },
                 color: RgbColor {

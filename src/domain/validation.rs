@@ -246,8 +246,20 @@ impl TreeDocument {
                 ],
                 issues,
             );
-            if person.birth.is_some() && person.legacy_birth_date_raw.is_some() { issues.push(error("conflicting_legacy_date", vec![*id], format!("person {id} has both typed and raw birth dates"))); }
-            if person.death.is_some() && person.legacy_death_date_raw.is_some() { issues.push(error("conflicting_legacy_date", vec![*id], format!("person {id} has both typed and raw death dates"))); }
+            if person.birth.is_some() && person.legacy_birth_date_raw.is_some() {
+                issues.push(error(
+                    "conflicting_legacy_date",
+                    vec![*id],
+                    format!("person {id} has both typed and raw birth dates"),
+                ));
+            }
+            if person.death.is_some() && person.legacy_death_date_raw.is_some() {
+                issues.push(error(
+                    "conflicting_legacy_date",
+                    vec![*id],
+                    format!("person {id} has both typed and raw death dates"),
+                ));
+            }
         }
         for (id, parentage) in &self.parentages {
             validate_key(*id, parentage.id, "parentage", issues);
@@ -274,6 +286,13 @@ impl TreeDocument {
         for (id, event) in &self.events {
             validate_key(*id, event.id, "event", issues);
             validate_dates(*id, &[("event.occurred", event.occurred)], issues);
+            if event.occurred.is_some() && event.legacy_date_raw.is_some() {
+                issues.push(error(
+                    "conflicting_legacy_date",
+                    vec![*id],
+                    format!("event {id} has both typed and raw dates"),
+                ));
+            }
         }
         for (id, group) in &self.visual_groups {
             validate_key(*id, group.id, "visual group", issues);

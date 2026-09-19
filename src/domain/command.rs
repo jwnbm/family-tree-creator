@@ -10,22 +10,26 @@ pub struct Media {
     pub id: MediaId,
     pub filename: String,
     pub mime_type: String,
-    pub bytes: Vec<u8>,
+    pub bytes: std::sync::Arc<[u8]>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct MediaDraft {
     pub filename: String,
     pub mime_type: String,
-    pub bytes: Vec<u8>,
+    pub bytes: std::sync::Arc<[u8]>,
 }
 
 impl MediaDraft {
-    pub fn new(filename: impl Into<String>, mime_type: impl Into<String>, bytes: Vec<u8>) -> Self {
+    pub fn new(
+        filename: impl Into<String>,
+        mime_type: impl Into<String>,
+        bytes: impl Into<std::sync::Arc<[u8]>>,
+    ) -> Self {
         Self {
             filename: filename.into(),
             mime_type: mime_type.into(),
-            bytes,
+            bytes: bytes.into(),
         }
     }
 }
@@ -274,12 +278,24 @@ pub fn apply(
         }
         DomainCommand::AddEvent(draft) => {
             validate_dates(&[("event.occurred", draft.occurred)])?;
+            if draft.occurred.is_some() && draft.legacy_date_raw.is_some() {
+                return Err(DomainError::InvalidDate {
+                    field: "event.occurred",
+                    detail: "typed and raw dates conflict",
+                });
+            }
             let id = uuid::Uuid::new_v4();
             document.events.insert(id, event(id, draft));
             Ok(created(id))
         }
         DomainCommand::UpdateEvent { id, draft } => {
             validate_dates(&[("event.occurred", draft.occurred)])?;
+            if draft.occurred.is_some() && draft.legacy_date_raw.is_some() {
+                return Err(DomainError::InvalidDate {
+                    field: "event.occurred",
+                    detail: "typed and raw dates conflict",
+                });
+            }
             require_event(document, id)?;
             document.events.insert(id, event(id, draft));
             Ok(updated(id))
@@ -528,6 +544,7 @@ fn event(id: EventId, draft: EventDraft) -> Event {
         id,
         name: draft.name,
         occurred: draft.occurred,
+        legacy_date_raw: draft.legacy_date_raw,
         description: draft.description,
         position: draft.position,
         color: draft.color,

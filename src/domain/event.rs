@@ -7,6 +7,8 @@ pub struct Event {
     pub id: EventId,
     pub name: String,
     pub occurred: Option<HistoricalDate>,
+    #[serde(default)]
+    pub legacy_date_raw: Option<String>,
     pub description: String,
     pub position: Point,
     pub color: RgbColor,
@@ -16,6 +18,8 @@ pub struct Event {
 pub struct EventDraft {
     pub name: String,
     pub occurred: Option<HistoricalDate>,
+    #[serde(default)]
+    pub legacy_date_raw: Option<String>,
     pub description: String,
     pub position: Point,
     pub color: RgbColor,
@@ -26,6 +30,7 @@ impl EventDraft {
         Self {
             name: name.into(),
             occurred: None,
+            legacy_date_raw: None,
             description: String::new(),
             position: Point::default(),
             color: RgbColor {

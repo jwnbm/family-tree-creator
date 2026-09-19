@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{params_from_iter, types::Value, Connection, Transaction};
+use rusqlite::{Connection, Transaction, params_from_iter, types::Value};
 
 use crate::{
     application::RepositoryError,
@@ -68,18 +68,17 @@ pub(crate) fn insert_media(
 ) -> Result<(), RepositoryError> {
     const SQL: &str = "INSERT INTO media (id, filename, mime_type, data) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET filename = excluded.filename, mime_type = excluded.mime_type, data = excluded.data";
     for media in document.media.values() {
-        execute(
-            transaction,
-            path,
-            "upsert media",
-            SQL,
-            vec![
-                text(media.id),
-                text(&media.filename),
-                text(&media.mime_type),
-                Value::Blob(media.bytes.clone()),
-            ],
-        )?;
+        transaction
+            .execute(
+                SQL,
+                rusqlite::params![
+                    media.id.to_string(),
+                    &media.filename,
+                    &media.mime_type,
+                    media.bytes.as_ref()
+                ],
+            )
+            .map_err(|source| database(path, "upsert media", source))?;
     }
     Ok(())
 }
@@ -162,7 +161,7 @@ pub(crate) fn insert_events(
     path: &Path,
     document: &TreeDocument,
 ) -> Result<(), RepositoryError> {
-    const SQL: &str = "INSERT INTO events (id, name, occurred_present, occurred_qualifier, occurred_precision, occurred_start_year, occurred_start_month, occurred_start_day, occurred_end_year, occurred_end_month, occurred_end_day, occurred_calendar, description, position_x, position_y, color_red, color_green, color_blue) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) ON CONFLICT(id) DO UPDATE SET name=excluded.name, occurred_present=excluded.occurred_present, occurred_qualifier=excluded.occurred_qualifier, occurred_precision=excluded.occurred_precision, occurred_start_year=excluded.occurred_start_year, occurred_start_month=excluded.occurred_start_month, occurred_start_day=excluded.occurred_start_day, occurred_end_year=excluded.occurred_end_year, occurred_end_month=excluded.occurred_end_month, occurred_end_day=excluded.occurred_end_day, occurred_calendar=excluded.occurred_calendar, description=excluded.description, position_x=excluded.position_x, position_y=excluded.position_y, color_red=excluded.color_red, color_green=excluded.color_green, color_blue=excluded.color_blue";
+    const SQL: &str = "INSERT INTO events (id, name, occurred_present, occurred_qualifier, occurred_precision, occurred_start_year, occurred_start_month, occurred_start_day, occurred_end_year, occurred_end_month, occurred_end_day, occurred_calendar, description, position_x, position_y, color_red, color_green, color_blue, legacy_date_raw) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19) ON CONFLICT(id) DO UPDATE SET name=excluded.name, occurred_present=excluded.occurred_present, occurred_qualifier=excluded.occurred_qualifier, occurred_precision=excluded.occurred_precision, occurred_start_year=excluded.occurred_start_year, occurred_start_month=excluded.occurred_start_month, occurred_start_day=excluded.occurred_start_day, occurred_end_year=excluded.occurred_end_year, occurred_end_month=excluded.occurred_end_month, occurred_end_day=excluded.occurred_end_day, occurred_calendar=excluded.occurred_calendar, description=excluded.description, position_x=excluded.position_x, position_y=excluded.position_y, color_red=excluded.color_red, color_green=excluded.color_green, color_blue=excluded.color_blue, legacy_date_raw=excluded.legacy_date_raw";
     for event in document.events.values() {
         let mut values = vec![text(event.id), text(&event.name)];
         values.extend(bind_date(event.occurred.as_ref()));
@@ -174,6 +173,7 @@ pub(crate) fn insert_events(
             integer(event.color.green),
             integer(event.color.blue),
         ]);
+        values.push(optional_text(event.legacy_date_raw.as_deref()));
         execute(transaction, path, "upsert event", SQL, values)?;
     }
     Ok(())
@@ -320,7 +320,7 @@ fn union_kind(value: &UnionKind) -> (&str, Option<&str>) {
         UnionKind::Custom(value) => ("custom", Some(value)),
     }
 }
-fn parentage_kind(value: &ParentageKind) -> (&str, Option<&str>) {
+pub(super) fn parentage_kind(value: &ParentageKind) -> (&str, Option<&str>) {
     match value {
         ParentageKind::Biological => ("biological", None),
         ParentageKind::Adoptive => ("adoptive", None),

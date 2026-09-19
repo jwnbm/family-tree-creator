@@ -110,13 +110,13 @@ impl LegacyConversion {
                 ));
                 continue;
             }
-            let (birth, legacy_birth_date_raw) = import_person_date(
+            let (birth, legacy_birth_date_raw) = import_compatible_date(
                 legacy_person.birth.as_deref(),
                 legacy_person.id,
                 "birth",
                 &mut issues,
             );
-            let (death, legacy_death_date_raw) = import_person_date(
+            let (death, legacy_death_date_raw) = import_compatible_date(
                 legacy_person.death.as_deref(),
                 legacy_person.id,
                 "death",
@@ -267,7 +267,7 @@ impl LegacyConversion {
                 ));
                 continue;
             }
-            let occurred = import_date(
+            let (occurred, legacy_date_raw) = import_compatible_date(
                 legacy_event.date.as_deref(),
                 legacy_event.id,
                 "date",
@@ -279,6 +279,7 @@ impl LegacyConversion {
                     id: legacy_event.id,
                     name: legacy_event.name.clone(),
                     occurred,
+                    legacy_date_raw,
                     description: legacy_event.description.clone(),
                     position: crate::domain::geometry::Point {
                         x: legacy_event.position.0,
@@ -530,7 +531,13 @@ impl LegacyConversion {
                 crate::core::tree::Event {
                     id: event.id,
                     name: event.name.clone(),
-                    date: export_date(event.occurred, "event", event.id, "occurred")?,
+                    date: export_compatible_date(
+                        event.occurred,
+                        event.legacy_date_raw.as_deref(),
+                        "event",
+                        event.id,
+                        "occurred",
+                    )?,
                     description: event.description.clone(),
                     position: (event.position.x, event.position.y),
                     color: (event.color.red, event.color.green, event.color.blue),
@@ -559,27 +566,7 @@ impl LegacyConversion {
     }
 }
 
-fn import_date(
-    value: Option<&str>,
-    entity: Uuid,
-    field: &str,
-    issues: &mut Vec<ConversionIssue>,
-) -> Option<HistoricalDate> {
-    let value = value?;
-    match parse_legacy_date(value) {
-        Ok(date) => Some(date),
-        Err(()) => {
-            issues.push(issue(
-                "invalid_legacy_date",
-                entity,
-                field,
-                value.to_string(),
-            ));
-            None
-        }
-    }
-}
-fn import_person_date(
+fn import_compatible_date(
     value: Option<&str>,
     entity: Uuid,
     field: &str,
@@ -607,9 +594,19 @@ fn export_person_date(
     id: Uuid,
     field: &'static str,
 ) -> Result<Option<String>, ConversionError> {
+    export_compatible_date(date, raw, "person", id, field)
+}
+
+fn export_compatible_date(
+    date: Option<HistoricalDate>,
+    raw: Option<&str>,
+    entity: &'static str,
+    id: Uuid,
+    field: &'static str,
+) -> Result<Option<String>, ConversionError> {
     if date.is_some() && raw.is_some() {
         return Err(unsupported(
-            "person",
+            entity,
             id,
             field,
             "typed and raw dates conflict",
@@ -617,7 +614,7 @@ fn export_person_date(
     }
     match raw {
         Some(raw) => Ok(Some(raw.to_owned())),
-        None => export_date(date, "person", id, field),
+        None => export_date(date, entity, id, field),
     }
 }
 

@@ -29,6 +29,50 @@ const GROUP: Uuid = Uuid::from_u128(0x10);
 const EVENT: Uuid = Uuid::from_u128(0x20);
 
 #[test]
+fn invalid_event_date_survives_conversion_reopen_and_reconciliation() {
+    let directory = tempdir().unwrap();
+    let source = create_legacy_project(directory.path());
+    let raw = "  circa spring / unknown 年  ";
+    let connection = rusqlite::Connection::open(&source).unwrap();
+    connection
+        .execute(
+            "UPDATE events SET date = ?1 WHERE id = ?2",
+            [raw, &EVENT.to_string()],
+        )
+        .unwrap();
+    drop(connection);
+    let destination = directory.path().join("converted.sqlite");
+    let report = convert_legacy(&source, &destination).unwrap();
+    assert!(
+        report
+            .warnings
+            .contains(&warning(EVENT, "invalid_legacy_date", "date", raw))
+    );
+    let repository = SqliteDocumentRepository::new();
+    let mut document = repository.load(&destination).unwrap();
+    assert_eq!(document.events[&EVENT].occurred, None);
+    assert_eq!(
+        document.events[&EVENT].legacy_date_raw.as_deref(),
+        Some(raw)
+    );
+    document.media.clear();
+    for person in document.persons.values_mut() {
+        person.photo_id = None;
+    }
+    assert_eq!(
+        LegacyConversion::to_tree(&document).unwrap().events[&EVENT]
+            .date
+            .as_deref(),
+        Some(raw)
+    );
+    for raw in [Some(""), Some(" another raw date "), None] {
+        document.events.get_mut(&EVENT).unwrap().legacy_date_raw = raw.map(str::to_owned);
+        repository.save(&destination, &document).unwrap();
+        assert_eq!(repository.load(&destination).unwrap(), document);
+    }
+}
+
+#[test]
 fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     // Break caught: using the v1 repository would initialize/write the source; skipping the
     // domain adapter would lose spouse normalization, dates, directions, and relationship data.
@@ -73,7 +117,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     assert_eq!(document.media.get(&media.id), Some(media));
     assert_eq!(media.filename, "readable.png");
     assert_eq!(media.mime_type, "image/png");
-    assert_eq!(media.bytes, one_pixel_png());
+    assert_eq!(media.bytes.as_ref(), one_pixel_png());
     for expected in [
         Person {
             id: ADA,
@@ -187,6 +231,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             id: EVENT,
             name: "Invention".into(),
             occurred: Some(exact_date(1843, 1, 1)),
+            legacy_date_raw: None,
             description: "event memo".into(),
             position: Point { x: 12.0, y: 13.0 },
             color: RgbColor {
@@ -274,7 +319,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        2
+        3
     );
     assert!(
         connection
@@ -537,7 +582,7 @@ fn shared_resolved_photo_is_imported_once_with_exact_content() {
     assert_eq!(document.persons[&BABBAGE].photo_id, Some(photo_id));
     assert_eq!(report.media, 1);
     assert_eq!(document.media.len(), 1);
-    assert_eq!(document.media[&photo_id].bytes, one_pixel_png());
+    assert_eq!(document.media[&photo_id].bytes.as_ref(), one_pixel_png());
     assert_eq!(document.media[&photo_id].mime_type, "image/png");
     assert_eq!(
         report.warnings,
