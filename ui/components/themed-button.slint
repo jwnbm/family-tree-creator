@@ -3,19 +3,58 @@ import { AppSettings } from "../globals/app-settings.slint";
 export component ThemedButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
+    in property <bool> enabled <=> touch.enabled;
+    out property <bool> has-focus: focus-scope.has-focus;
+    out property <bool> pressed: root.enabled && touch.pressed;
     callback clicked();
 
     min-width: 64px;
     height: 32px;
-    border-width: 1px;
-    border-color: AppSettings.border-color;
+    border-width: root.has-focus && root.enabled ? 2px : 1px;
+    border-color: root.has-focus && root.enabled ? AppSettings.accent : AppSettings.border-color;
     background: root.primary ? AppSettings.accent : AppSettings.canvas-background;
+    forward-focus: focus-scope;
+
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-action-default => { touch.clicked(); }
+
+    states [
+        disabled when !root.enabled : {
+            background: AppSettings.panel-background;
+        }
+        pressed when root.pressed : {
+            background: root.primary ? AppSettings.primary-pressed-background : AppSettings.control-pressed-background;
+        }
+        hover when touch.has-hover : {
+            background: root.primary ? AppSettings.primary-hover-background : AppSettings.control-hover-background;
+        }
+    ]
 
     Text {
         text: root.text;
         color: root.primary ? AppSettings.accent-foreground : AppSettings.foreground;
         horizontal-alignment: center;
         vertical-alignment: center;
+        accessible-role: none;
     }
-    TouchArea { clicked => { root.clicked(); } }
+
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    focus-scope := FocusScope {
+        x: 0;
+        width: 0;
+        enabled <=> root.enabled;
+
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                touch.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
 }

@@ -38,6 +38,8 @@ fn high_contrast_settings_use_the_deterministic_high_contrast_palette() {
     assert_eq!(mapped.palette.chrome_foreground, (255, 255, 255));
     assert_eq!(mapped.palette.accent, (255, 255, 0));
     assert_eq!(mapped.palette.accent_foreground, (0, 0, 0));
+    assert_eq!(mapped.palette.control_hover_background, (26, 26, 26));
+    assert_eq!(mapped.palette.primary_pressed_background, (230, 230, 0));
 }
 
 #[test]

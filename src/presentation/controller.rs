@@ -28,6 +28,10 @@ pub struct ThemePalette {
     pub chrome_foreground: (u8, u8, u8),
     pub accent: (u8, u8, u8),
     pub accent_foreground: (u8, u8, u8),
+    pub control_hover_background: (u8, u8, u8),
+    pub control_pressed_background: (u8, u8, u8),
+    pub primary_hover_background: (u8, u8, u8),
+    pub primary_pressed_background: (u8, u8, u8),
 }
 
 const DEFAULT_PALETTE: ThemePalette = ThemePalette {
@@ -41,6 +45,10 @@ const DEFAULT_PALETTE: ThemePalette = ThemePalette {
     chrome_foreground: (255, 255, 255),
     accent: (0, 95, 204),
     accent_foreground: (255, 255, 255),
+    control_hover_background: (237, 243, 250),
+    control_pressed_background: (219, 233, 247),
+    primary_hover_background: (0, 75, 159),
+    primary_pressed_background: (0, 58, 124),
 };
 
 const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
@@ -54,6 +62,10 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
     chrome_foreground: (255, 255, 255),
     accent: (255, 255, 0),
     accent_foreground: (0, 0, 0),
+    control_hover_background: (26, 26, 26),
+    control_pressed_background: (51, 51, 51),
+    primary_hover_background: (255, 255, 102),
+    primary_pressed_background: (230, 230, 0),
 };
 
 /// GUI-ready application settings, normalized before they reach Slint.
@@ -298,6 +310,10 @@ fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     global.set_chrome_foreground(color(settings.palette.chrome_foreground));
     global.set_accent(color(settings.palette.accent));
     global.set_accent_foreground(color(settings.palette.accent_foreground));
+    global.set_control_hover_background(color(settings.palette.control_hover_background));
+    global.set_control_pressed_background(color(settings.palette.control_pressed_background));
+    global.set_primary_hover_background(color(settings.palette.primary_hover_background));
+    global.set_primary_pressed_background(color(settings.palette.primary_pressed_background));
 }
 
 fn color((red, green, blue): (u8, u8, u8)) -> slint::Color {
