@@ -16,7 +16,7 @@ use crate::{
     domain::{ConversionIssue, IssueSeverity, LegacyConversion, TreeDocument},
 };
 
-use super::{backup, import_media, load, schema, SqliteDocumentRepository};
+use super::{SqliteDocumentRepository, backup, import_media, load, schema};
 
 /// The conversion outcome. Warnings are stable, loss-aware records suitable for display to users.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,11 +277,38 @@ fn load_legacy_read_only(path: &Path) -> Result<FamilyTree, RepositoryError> {
     })
 }
 
-fn reject_duplicate_relations(path: &Path, spouses: &[Spouse], relations: &[EventRelation]) -> Result<(), RepositoryError> {
+fn reject_duplicate_relations(
+    path: &Path,
+    spouses: &[Spouse],
+    relations: &[EventRelation],
+) -> Result<(), RepositoryError> {
     let mut spouse_pairs = BTreeSet::new();
-    for spouse in spouses { let pair = if spouse.person1 <= spouse.person2 { (spouse.person1, spouse.person2) } else { (spouse.person2, spouse.person1) }; if !spouse_pairs.insert(pair) { return Err(corrupt(path, "spouses", format!("{}:{}", pair.0, pair.1), "duplicate legacy spouse relation")); } }
+    for spouse in spouses {
+        let pair = if spouse.person1 <= spouse.person2 {
+            (spouse.person1, spouse.person2)
+        } else {
+            (spouse.person2, spouse.person1)
+        };
+        if !spouse_pairs.insert(pair) {
+            return Err(corrupt(
+                path,
+                "spouses",
+                format!("{}:{}", pair.0, pair.1),
+                "duplicate legacy spouse relation",
+            ));
+        }
+    }
     let mut event_people = BTreeSet::new();
-    for relation in relations { if !event_people.insert((relation.event, relation.person)) { return Err(corrupt(path, "event_relations", format!("{}:{}", relation.event, relation.person), "duplicate legacy event relation")); } }
+    for relation in relations {
+        if !event_people.insert((relation.event, relation.person)) {
+            return Err(corrupt(
+                path,
+                "event_relations",
+                format!("{}:{}", relation.event, relation.person),
+                "duplicate legacy event relation",
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -636,7 +663,45 @@ fn color(
 }
 fn same_path(left: &Path, right: &Path) -> bool {
     left == right
+        || matches!((file_identity(left), file_identity(right)), (Some(left), Some(right)) if left == right)
         || matches!((left.canonicalize(), right.canonicalize()), (Ok(left), Ok(right)) if left == right)
+}
+
+#[cfg(unix)]
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(windows)]
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+
+    // Rust 1.92's MetadataExt volume/file-index accessors are still unstable.
+    // Query the same stable Windows metadata through a live, read-only file handle.
+    let file = std::fs::File::open(path).ok()?;
+    let mut information = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+    // SAFETY: file owns a valid handle for the duration of the call; information points
+    // to writable, correctly aligned storage and is only read after API success.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), information.as_mut_ptr()) } == 0 {
+        return None;
+    }
+    // SAFETY: the successful call initialized the complete structure.
+    let information = unsafe { information.assume_init() };
+    Some((
+        u64::from(information.dwVolumeSerialNumber),
+        (u64::from(information.nFileIndexHigh) << 32) | u64::from(information.nFileIndexLow),
+    ))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn file_identity(_path: &Path) -> Option<(u64, u64)> {
+    None
 }
 fn database(path: &Path, operation: &'static str, source: rusqlite::Error) -> RepositoryError {
     RepositoryError::Database {

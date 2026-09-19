@@ -7,12 +7,34 @@ CREATE TABLE persons (
     deceased INTEGER NOT NULL, death TEXT, photo_path TEXT, display_mode INTEGER NOT NULL,
     photo_scale REAL NOT NULL, parent_edge_bend_percent REAL NOT NULL DEFAULT 50.0
 );
-CREATE TABLE parent_child_edges (parent_id TEXT NOT NULL, child_id TEXT NOT NULL, kind TEXT NOT NULL);
-CREATE TABLE spouses (person1_id TEXT NOT NULL, person2_id TEXT NOT NULL, memo TEXT NOT NULL);
+CREATE TABLE parent_child_edges (
+    parent_id TEXT NOT NULL, child_id TEXT NOT NULL, kind TEXT NOT NULL,
+    FOREIGN KEY(parent_id) REFERENCES persons(id) ON DELETE CASCADE,
+    FOREIGN KEY(child_id) REFERENCES persons(id) ON DELETE CASCADE
+);
+CREATE TABLE spouses (
+    person1_id TEXT NOT NULL, person2_id TEXT NOT NULL, memo TEXT NOT NULL,
+    FOREIGN KEY(person1_id) REFERENCES persons(id) ON DELETE CASCADE,
+    FOREIGN KEY(person2_id) REFERENCES persons(id) ON DELETE CASCADE
+);
 CREATE TABLE families (id TEXT PRIMARY KEY, name TEXT NOT NULL, color_r INTEGER, color_g INTEGER, color_b INTEGER);
-CREATE TABLE family_members (family_id TEXT NOT NULL, person_id TEXT NOT NULL, PRIMARY KEY(family_id, person_id));
+CREATE TABLE family_members (
+    family_id TEXT NOT NULL, person_id TEXT NOT NULL, PRIMARY KEY(family_id, person_id),
+    FOREIGN KEY(family_id) REFERENCES families(id) ON DELETE CASCADE,
+    FOREIGN KEY(person_id) REFERENCES persons(id) ON DELETE CASCADE
+);
 CREATE TABLE events (id TEXT PRIMARY KEY, name TEXT NOT NULL, date TEXT, description TEXT NOT NULL, position_x REAL NOT NULL, position_y REAL NOT NULL, color_r INTEGER NOT NULL, color_g INTEGER NOT NULL, color_b INTEGER NOT NULL);
-CREATE TABLE event_relations (event_id TEXT NOT NULL, person_id TEXT NOT NULL, relation_type INTEGER NOT NULL, memo TEXT NOT NULL);
+CREATE TABLE event_relations (
+    event_id TEXT NOT NULL, person_id TEXT NOT NULL, relation_type INTEGER NOT NULL, memo TEXT NOT NULL,
+    FOREIGN KEY(event_id) REFERENCES events(id) ON DELETE CASCADE,
+    FOREIGN KEY(person_id) REFERENCES persons(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_parent_child_parent ON parent_child_edges(parent_id);
+CREATE INDEX idx_parent_child_child ON parent_child_edges(child_id);
+CREATE INDEX idx_family_members_person ON family_members(person_id);
+CREATE INDEX idx_event_relations_event ON event_relations(event_id);
+CREATE INDEX idx_event_relations_person ON event_relations(person_id);
 
 INSERT INTO tree_metadata VALUES (1, 1, '2026-09-19T00:00:00Z');
 INSERT INTO persons VALUES

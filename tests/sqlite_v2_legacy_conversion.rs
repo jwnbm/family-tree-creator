@@ -4,9 +4,13 @@ use std::{
 };
 
 use family_tree_creator::{
-    application::DocumentRepository,
+    application::{DocumentRepository, RepositoryError, TreeRepository},
+    core::tree::FamilyTree,
     domain::{EventLineDirection, ParentageKind},
-    infrastructure::sqlite_v2::{convert_legacy, SqliteDocumentRepository},
+    infrastructure::{
+        sqlite_tree_repository::SqliteTreeRepository,
+        sqlite_v2::{SqliteDocumentRepository, convert_legacy},
+    },
 };
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
@@ -25,10 +29,12 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     let source = create_legacy_project(directory.path());
     let destination = directory.path().join("converted.sqlite");
     let source_hash = sha256(&source);
+    let source_before = source_snapshot(&source);
 
     let report = convert_legacy(&source, &destination).unwrap();
 
     assert_eq!(sha256(&source), source_hash);
+    assert_eq!(source_snapshot(&source), source_before);
     assert_eq!(report.persons, 3);
     assert_eq!(report.parentages, 1);
     assert_eq!(report.unions, 1);
@@ -38,18 +44,24 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     assert_eq!(report.events, 1);
     assert_eq!(report.event_participations, 3);
     assert_eq!(report.media, 1);
-    assert!(report
-        .warnings
-        .iter()
-        .any(|warning| warning.code == "missing_photo"));
-    assert!(report
-        .warnings
-        .iter()
-        .any(|warning| warning.code == "unreadable_photo"));
-    assert!(report
-        .warnings
-        .iter()
-        .any(|warning| warning.code == "invalid_legacy_date"));
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "missing_photo")
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "unreadable_photo")
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|warning| warning.code == "invalid_legacy_date")
+    );
     assert!(report.warnings.windows(2).all(|pair| {
         (
             pair[0].entity,
@@ -108,10 +120,12 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             .direction,
         EventLineDirection::ArrowToEvent
     );
-    assert!(document
-        .validate()
-        .iter()
-        .all(|issue| issue.severity != family_tree_creator::domain::IssueSeverity::Error));
+    assert!(
+        document
+            .validate()
+            .iter()
+            .all(|issue| issue.severity != family_tree_creator::domain::IssueSeverity::Error)
+    );
     let connection = rusqlite::Connection::open(&destination).unwrap();
     assert_eq!(
         connection
@@ -119,14 +133,16 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             .unwrap(),
         2
     );
-    assert!(connection
-        .prepare("PRAGMA foreign_key_check")
-        .unwrap()
-        .query([])
-        .unwrap()
-        .next()
-        .unwrap()
-        .is_none());
+    assert!(
+        connection
+            .prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .query([])
+            .unwrap()
+            .next()
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -140,17 +156,272 @@ fn failed_conversion_never_creates_or_overwrites_a_destination() {
         .execute_batch("DROP TABLE event_relations;")
         .unwrap();
     let source_hash = sha256(&source);
+    let source_before = source_snapshot(&source);
     let absent = directory.path().join("absent.sqlite");
 
     assert!(convert_legacy(&source, &absent).is_err());
     assert!(!absent.exists());
     assert_eq!(sha256(&source), source_hash);
+    assert_eq!(source_snapshot(&source), source_before);
 
     let existing = directory.path().join("existing.sqlite");
     fs::write(&existing, b"existing destination bytes").unwrap();
     assert!(convert_legacy(&source, &existing).is_err());
     assert_eq!(fs::read(existing).unwrap(), b"existing destination bytes");
     assert_eq!(sha256(&source), source_hash);
+    assert_eq!(source_snapshot(&source), source_before);
+}
+
+#[test]
+fn rejects_hard_link_source_destination_aliases_before_writing() {
+    // Break caught: canonical names differ for hard links to the same legacy file.
+    let directory = tempdir().unwrap();
+    let source = create_legacy_project(directory.path());
+    let alias = directory.path().join("hard-link.sqlite");
+    if let Err(error) = fs::hard_link(&source, &alias) {
+        if error.kind() == std::io::ErrorKind::Unsupported {
+            eprintln!("SKIP: test filesystem does not support hard links: {error}");
+            return;
+        }
+        panic!("hard-link setup failed: {error}");
+    }
+    let before = source_snapshot(&source);
+    assert!(matches!(
+        convert_legacy(&source, &alias),
+        Err(RepositoryError::SourceDestinationSame { .. })
+    ));
+    assert_eq!(source_snapshot(&source), before);
+    assert_eq!(fs::read(&alias).unwrap(), fs::read(&source).unwrap());
+    assert!(!directory.path().join("hard-link.sqlite.bak").exists());
+}
+
+#[test]
+fn fixture_schema_matches_the_production_legacy_repository() {
+    // Break caught: a simplified fixture can allow inputs the real v1 schema rejects.
+    let directory = tempdir().unwrap();
+    let fixture = create_legacy_project(directory.path());
+    let production = directory.path().join("production.sqlite");
+    SqliteTreeRepository
+        .save(production.to_str().unwrap(), &FamilyTree::default())
+        .unwrap();
+    let fixture = rusqlite::Connection::open(fixture).unwrap();
+    let production = rusqlite::Connection::open(production).unwrap();
+    let tables = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
+    assert_eq!(
+        query_values(&fixture, tables),
+        query_values(&production, tables)
+    );
+    for table in [
+        "tree_metadata",
+        "persons",
+        "parent_child_edges",
+        "spouses",
+        "families",
+        "family_members",
+        "events",
+        "event_relations",
+    ] {
+        for pragma in ["table_info", "foreign_key_list", "index_list"] {
+            let sql = format!("PRAGMA {pragma}('{table}')");
+            assert_eq!(
+                query_values(&fixture, &sql),
+                query_values(&production, &sql),
+                "{sql}"
+            );
+        }
+        // sqlite_master includes CHECK clauses, which table_info does not expose.
+        let ddl = |connection: &rusqlite::Connection| {
+            let sql: String = connection
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            sql.replace("IF NOT EXISTS", "")
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>()
+        };
+        assert_eq!(
+            ddl(&fixture),
+            ddl(&production),
+            "table constraints: {table}"
+        );
+    }
+    let indexes = "SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' ORDER BY name";
+    assert_eq!(
+        query_values(&fixture, indexes),
+        query_values(&production, indexes)
+    );
+    for row in query_values(&production, indexes) {
+        let rusqlite::types::Value::Text(name) = &row[0] else {
+            panic!("index name must be text")
+        };
+        let sql = format!("PRAGMA index_info('{name}')");
+        assert_eq!(
+            query_values(&fixture, &sql),
+            query_values(&production, &sql),
+            "ordered index columns: {name}"
+        );
+    }
+}
+
+#[test]
+fn immutable_source_preserves_existing_sidecars_on_success_and_failure() {
+    // Break caught: normal read-only SQLite opens may touch WAL/SHM or recover journals.
+    for fail in [false, true] {
+        let directory = tempdir().unwrap();
+        let source = create_legacy_project(directory.path());
+        if fail {
+            rusqlite::Connection::open(&source)
+                .unwrap()
+                .execute_batch("DROP TABLE event_relations")
+                .unwrap();
+        }
+        // Closed legacy DB plus opaque sidecars: immutable reads must not inspect or alter them.
+        for suffix in ["-wal", "-shm", "-journal"] {
+            fs::write(
+                sidecar_path(&source, suffix),
+                format!("preserve existing {suffix} bytes"),
+            )
+            .unwrap();
+        }
+        let before = source_snapshot(&source);
+        let destination = directory.path().join("converted.sqlite");
+        assert_eq!(convert_legacy(&source, &destination).is_err(), fail);
+        assert_eq!(source_snapshot(&source), before);
+        assert_eq!(destination.exists(), !fail);
+    }
+}
+
+#[test]
+fn duplicate_legacy_relations_reject_without_publishing_or_replacing() {
+    // Break caught: collecting duplicate v1 rows into v2 keyed maps silently drops data.
+    for (table, insertion) in [
+        (
+            "spouses",
+            "INSERT INTO spouses SELECT person1_id, person2_id, 'duplicate' FROM spouses LIMIT 1",
+        ),
+        (
+            "spouses",
+            "INSERT INTO spouses SELECT person2_id, person1_id, 'reversed duplicate' FROM spouses LIMIT 1",
+        ),
+        (
+            "event_relations",
+            "INSERT INTO event_relations SELECT event_id, person_id, 2, 'duplicate' FROM event_relations LIMIT 1",
+        ),
+    ] {
+        let directory = tempdir().unwrap();
+        let source = create_legacy_project(directory.path());
+        let connection = rusqlite::Connection::open(&source).unwrap();
+        connection
+            .execute_batch("PRAGMA foreign_keys = ON")
+            .unwrap();
+        connection.execute_batch(insertion).unwrap();
+        assert!(query_values(&connection, "PRAGMA foreign_key_check").is_empty());
+        drop(connection);
+        let before = source_snapshot(&source);
+        for existing in [false, true] {
+            let destination = directory.path().join("destination.sqlite");
+            if existing {
+                fs::write(&destination, b"existing destination bytes").unwrap();
+            }
+            let error = convert_legacy(&source, &destination).unwrap_err();
+            assert!(
+                matches!(error, RepositoryError::CorruptData { table: actual, .. } if actual == table),
+                "{error:?}"
+            );
+            assert_eq!(source_snapshot(&source), before);
+            if existing {
+                assert_eq!(
+                    fs::read(&destination).unwrap(),
+                    b"existing destination bytes"
+                );
+            } else {
+                assert!(!destination.exists());
+            }
+        }
+    }
+}
+
+#[test]
+fn shared_resolved_photo_is_imported_once_with_exact_content() {
+    // Break caught: importing each reference separately creates duplicate Media records.
+    let directory = tempdir().unwrap();
+    let source = create_legacy_project(directory.path());
+    let connection = rusqlite::Connection::open(&source).unwrap();
+    connection
+        .execute(
+            "UPDATE persons SET photo_path = 'photos/./readable.png' WHERE id = ?1",
+            [BABBAGE.to_string()],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE persons SET photo_path = NULL WHERE id = ?1",
+            [CHILD.to_string()],
+        )
+        .unwrap();
+    drop(connection);
+    let before = source_snapshot(&source);
+    let destination = directory.path().join("converted.sqlite");
+    let report = convert_legacy(&source, &destination).unwrap();
+    let document = SqliteDocumentRepository::new().load(&destination).unwrap();
+    let photo_id = document.persons[&ADA].photo_id.unwrap();
+    assert_eq!(document.persons[&BABBAGE].photo_id, Some(photo_id));
+    assert_eq!(report.media, 1);
+    assert_eq!(document.media.len(), 1);
+    assert_eq!(document.media[&photo_id].bytes, one_pixel_png());
+    assert_eq!(document.media[&photo_id].mime_type, "image/png");
+    assert_eq!(source_snapshot(&source), before);
+}
+
+fn query_values(connection: &rusqlite::Connection, sql: &str) -> Vec<Vec<rusqlite::types::Value>> {
+    let mut statement = connection.prepare(sql).unwrap();
+    let columns = statement.column_count();
+    statement
+        .query_map([], |row| {
+            (0..columns).map(|column| row.get(column)).collect()
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[derive(Debug, PartialEq)]
+struct FileSnapshot {
+    bytes: Vec<u8>,
+    length: u64,
+    modified: Option<std::time::SystemTime>,
+    created: Option<std::time::SystemTime>,
+    readonly: bool,
+}
+
+fn sidecar_path(source: &Path, suffix: &str) -> PathBuf {
+    let mut name = source.as_os_str().to_os_string();
+    name.push(suffix);
+    name.into()
+}
+
+fn source_snapshot(source: &Path) -> Vec<Option<FileSnapshot>> {
+    ["", "-wal", "-shm", "-journal"]
+        .iter()
+        .map(|suffix| {
+            let path = sidecar_path(source, suffix);
+            match fs::metadata(&path) {
+                Ok(metadata) => Some(FileSnapshot {
+                    bytes: fs::read(path).unwrap(),
+                    length: metadata.len(),
+                    modified: metadata.modified().ok(),
+                    created: metadata.created().ok(),
+                    readonly: metadata.permissions().readonly(),
+                }),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => panic!("snapshot failed for {}: {error}", path.display()),
+            }
+        })
+        .collect()
 }
 
 #[test]
