@@ -161,6 +161,14 @@ fn import_photos(
         let Some(photo_path) = person.photo_path.as_deref().filter(|path| !path.is_empty()) else {
             continue;
         };
+        // This layer owns file import, so replace the adapter's generic loss report with
+        // the actual outcome (including a cached successful import) for this reference.
+        warnings.retain(|issue| {
+            !(issue.code == "unsupported_legacy_photo"
+                && issue.entity == person.id
+                && issue.field == "photo_path"
+                && issue.value == photo_path)
+        });
         let resolved = resolve_photo_path(source, photo_path);
         let cache_key = resolved.canonicalize().unwrap_or_else(|_| resolved.clone());
         if let Some(id) = imported.get(&cache_key) {
@@ -313,30 +321,91 @@ fn reject_duplicate_relations(
 }
 
 fn immutable_read_uri(path: &Path) -> Result<String, RepositoryError> {
+    #[cfg(windows)]
+    if path.to_str().is_none() {
+        return Err(RepositoryError::InvalidPath {
+            path: path.into(),
+            detail: "SQLite URI paths must contain valid Unicode on Windows",
+        });
+    }
     let absolute = path.canonicalize().map_err(|source| RepositoryError::Io {
         path: path.into(),
         source,
     })?;
-    let displayed = absolute.to_string_lossy();
-    let text = displayed
-        .strip_prefix(r"\\?\")
-        .unwrap_or(&displayed)
-        .replace('\\', "/");
-    let path = if text.starts_with('/') {
-        text
-    } else {
-        format!("/{text}")
-    };
+    immutable_uri_for_absolute(&absolute)
+}
+
+fn immutable_uri_for_absolute(absolute: &Path) -> Result<String, RepositoryError> {
+    let path = sqlite_uri_path(absolute)?;
     let mut encoded = String::new();
-    for byte in path.bytes() {
+    for byte in path {
         match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b':' | b'.' | b'-' | b'_' => {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b':' | b'.' | b'-' | b'_' | b'~' => {
                 encoded.push(byte as char)
             }
             _ => encoded.push_str(&format!("%{byte:02X}")),
         }
     }
-    Ok(format!("file:{encoded}?mode=ro&immutable=1"))
+    // Empty URI authority: a UNC path begins with // and therefore needs four slashes.
+    // SQLite rejects non-local URI authorities; the server belongs to the path instead.
+    Ok(format!("file://{encoded}?mode=ro&immutable=1"))
+}
+
+#[cfg(unix)]
+fn sqlite_uri_path(path: &Path) -> Result<Vec<u8>, RepositoryError> {
+    use std::os::unix::ffi::OsStrExt;
+    if !path.is_absolute() {
+        return Err(RepositoryError::InvalidPath {
+            path: path.into(),
+            detail: "expected an absolute SQLite URI path",
+        });
+    }
+    Ok(path.as_os_str().as_bytes().to_vec())
+}
+
+#[cfg(windows)]
+fn sqlite_uri_path(path: &Path) -> Result<Vec<u8>, RepositoryError> {
+    use std::path::{Component, Prefix};
+    let invalid = |detail| RepositoryError::InvalidPath {
+        path: path.into(),
+        detail,
+    };
+    let text = path
+        .to_str()
+        .ok_or_else(|| invalid("SQLite URI paths must contain valid Unicode on Windows"))?;
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return Err(invalid("expected an absolute drive or UNC path"));
+    };
+    if !path.is_absolute() {
+        return Err(invalid("expected an absolute drive or UNC path"));
+    }
+    let root = match prefix.kind() {
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => format!("/{}:", char::from(drive)),
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            let server = server
+                .to_str()
+                .ok_or_else(|| invalid("invalid Unicode UNC server"))?;
+            let share = share
+                .to_str()
+                .ok_or_else(|| invalid("invalid Unicode UNC share"))?;
+            format!("//{server}/{share}")
+        }
+        _ => return Err(invalid("unsupported Windows path prefix for SQLite URI")),
+    };
+    let prefix_text = prefix
+        .as_os_str()
+        .to_str()
+        .ok_or_else(|| invalid("invalid Unicode path prefix"))?;
+    let remainder = text[prefix_text.len()..].replace('\\', "/");
+    Ok(format!("{root}{remainder}").into_bytes())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn sqlite_uri_path(path: &Path) -> Result<Vec<u8>, RepositoryError> {
+    Err(RepositoryError::InvalidPath {
+        path: path.into(),
+        detail: "SQLite URI conversion is unsupported on this platform",
+    })
 }
 
 fn load_persons(
@@ -721,5 +790,72 @@ fn corrupt(
         table,
         row_key: row_key.into(),
         detail: detail.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn immutable_uri_preserves_windows_drive_and_unc_roots() {
+        // Break caught: removing the extended prefix from UNC paths loses the network root.
+        for (path, expected) in [
+            (
+                r"\\?\UNC\server\share name\family #?%&=+.sqlite",
+                "file:////server/share%20name/family%20%23%3F%25%26%3D%2B.sqlite?mode=ro&immutable=1",
+            ),
+            (
+                r"C:\family trees\日本 #?%.sqlite",
+                "file:///C:/family%20trees/%E6%97%A5%E6%9C%AC%20%23%3F%25.sqlite?mode=ro&immutable=1",
+            ),
+            (
+                r"\\?\C:\family trees\日本 #?%.sqlite",
+                "file:///C:/family%20trees/%E6%97%A5%E6%9C%AC%20%23%3F%25.sqlite?mode=ro&immutable=1",
+            ),
+            (
+                r"\\server\share name\family #?%.sqlite",
+                "file:////server/share%20name/family%20%23%3F%25.sqlite?mode=ro&immutable=1",
+            ),
+        ] {
+            assert_eq!(
+                immutable_uri_for_absolute(Path::new(path)).unwrap(),
+                expected,
+                "{path}"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn immutable_uri_rejects_unpaired_windows_surrogates() {
+        // Break caught: lossy UTF-16 conversion can open a different file name.
+        use std::os::windows::ffi::OsStringExt;
+        let path = PathBuf::from(std::ffi::OsString::from_wide(&[
+            b'C' as u16,
+            b':' as u16,
+            b'\\' as u16,
+            0xD800,
+        ]));
+        for result in [immutable_uri_for_absolute(&path), immutable_read_uri(&path)] {
+            assert!(
+                matches!(result, Err(RepositoryError::InvalidPath { path: actual, .. }) if actual == path)
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn immutable_uri_preserves_literal_unix_backslashes_and_non_utf8_bytes() {
+        // Break caught: Unix backslashes are filename bytes, and non-UTF8 names are valid.
+        use std::os::unix::ffi::OsStrExt;
+        let path = Path::new(std::ffi::OsStr::from_bytes(
+            b"/tmp/tree\\name \xff#?%&=+.sqlite",
+        ));
+        assert_eq!(
+            immutable_uri_for_absolute(path).unwrap(),
+            "file:///tmp/tree%5Cname%20%FF%23%3F%25%26%3D%2B.sqlite?mode=ro&immutable=1"
+        );
     }
 }

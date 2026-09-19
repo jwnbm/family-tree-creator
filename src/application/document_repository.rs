@@ -53,7 +53,11 @@ pub enum RepositoryError {
         #[source]
         source: std::io::Error,
     },
-    #[error("legacy conversion source {source_path} and destination {destination} refer to the same file")]
+    #[error("invalid project path {path}: {detail}")]
+    InvalidPath { path: PathBuf, detail: &'static str },
+    #[error(
+        "legacy conversion source {source_path} and destination {destination} refer to the same file"
+    )]
     SourceDestinationSame {
         source_path: PathBuf,
         destination: PathBuf,

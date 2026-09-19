@@ -40,7 +40,7 @@ INSERT INTO tree_metadata VALUES (1, 1, '2026-09-19T00:00:00Z');
 INSERT INTO persons VALUES
  ('00000000-0000-0000-0000-000000000001', 'Ada', 1, '-0044-03-15', 'memo Ada', 11.5, -2.0, 1, '0001-01-01', 'photos/readable.png', 1, 1.25, 40.0),
  ('00000000-0000-0000-0000-000000000002', 'Babbage', 0, '1815-12-10', 'memo Babbage', 5.0, 8.5, 0, NULL, 'photos/missing.png', 0, 1.0, 50.0),
- ('00000000-0000-0000-0000-000000000003', 'Child', 2, 'not-a-date', 'memo Child', 20.0, 30.0, 0, NULL, 'photos/unreadable.png', 0, 1.0, 50.0);
+ ('00000000-0000-0000-0000-000000000003', 'Child', 2, 'not-a-date', 'memo Child', 20.0, 30.0, 0, 'not-a-death', 'photos/unreadable.png', 0, 1.0, 50.0);
 INSERT INTO parent_child_edges VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'adoptive');
 INSERT INTO spouses VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'married');
 INSERT INTO families VALUES ('00000000-0000-0000-0000-000000000010', 'Pioneers', 7, 8, 9);

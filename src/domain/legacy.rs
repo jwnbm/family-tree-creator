@@ -7,8 +7,9 @@ use uuid::Uuid;
 use crate::{
     core::tree::{EventRelationType, FamilyTree, Gender as LegacyGender, PersonDisplayMode},
     domain::{
-        Event, EventLineDirection, EventParticipation, LegacyDisplayMode, Parentage, ParentageKind, Person, RgbColor,
-        TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup, VisualGroupMember,
+        Event, EventLineDirection, EventParticipation, LegacyDisplayMode, Parentage, ParentageKind,
+        Person, RgbColor, TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup,
+        VisualGroupMember,
         date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
     },
 };
@@ -121,6 +122,18 @@ impl LegacyConversion {
                 "death",
                 &mut issues,
             );
+            if let Some(path) = legacy_person
+                .photo_path
+                .as_deref()
+                .filter(|path| !path.is_empty())
+            {
+                issues.push(issue(
+                    "unsupported_legacy_photo",
+                    legacy_person.id,
+                    "photo_path",
+                    path.to_owned(),
+                ));
+            }
 
             document.persons.insert(
                 legacy_person.id,
@@ -372,11 +385,21 @@ impl LegacyConversion {
                     id: person.id,
                     name: person.name.clone(),
                     gender: export_gender(person.gender),
-                    birth: export_person_date(person.birth, person.legacy_birth_date_raw.as_deref(), person.id, "birth")?,
+                    birth: export_person_date(
+                        person.birth,
+                        person.legacy_birth_date_raw.as_deref(),
+                        person.id,
+                        "birth",
+                    )?,
                     memo: person.memo.clone(),
                     position: (person.position.x, person.position.y),
                     deceased: person.deceased,
-                    death: export_person_date(person.death, person.legacy_death_date_raw.as_deref(), person.id, "death")?,
+                    death: export_person_date(
+                        person.death,
+                        person.legacy_death_date_raw.as_deref(),
+                        person.id,
+                        "death",
+                    )?,
                     photo_path: None,
                     display_mode: export_display_mode(person.legacy_display_mode),
                     photo_scale: person.legacy_photo_scale,
@@ -556,13 +579,46 @@ fn import_date(
         }
     }
 }
-fn import_person_date(value: Option<&str>, entity: Uuid, field: &str, issues: &mut Vec<ConversionIssue>) -> (Option<HistoricalDate>, Option<String>) {
-    let Some(value) = value else { return (None, None) };
-    match parse_legacy_date(value) { Ok(date) => (Some(date), None), Err(()) => { issues.push(issue("invalid_legacy_date", entity, field, value.to_string())); (None, Some(value.to_string())) } }
+fn import_person_date(
+    value: Option<&str>,
+    entity: Uuid,
+    field: &str,
+    issues: &mut Vec<ConversionIssue>,
+) -> (Option<HistoricalDate>, Option<String>) {
+    let Some(value) = value else {
+        return (None, None);
+    };
+    match parse_legacy_date(value) {
+        Ok(date) => (Some(date), None),
+        Err(()) => {
+            issues.push(issue(
+                "invalid_legacy_date",
+                entity,
+                field,
+                value.to_string(),
+            ));
+            (None, Some(value.to_string()))
+        }
+    }
 }
-fn export_person_date(date: Option<HistoricalDate>, raw: Option<&str>, id: Uuid, field: &'static str) -> Result<Option<String>, ConversionError> {
-    if date.is_some() && raw.is_some() { return Err(unsupported("person", id, field, "typed and raw dates conflict")); }
-    match raw { Some(raw) => Ok(Some(raw.to_owned())), None => export_date(date, "person", id, field) }
+fn export_person_date(
+    date: Option<HistoricalDate>,
+    raw: Option<&str>,
+    id: Uuid,
+    field: &'static str,
+) -> Result<Option<String>, ConversionError> {
+    if date.is_some() && raw.is_some() {
+        return Err(unsupported(
+            "person",
+            id,
+            field,
+            "typed and raw dates conflict",
+        ));
+    }
+    match raw {
+        Some(raw) => Ok(Some(raw.to_owned())),
+        None => export_date(date, "person", id, field),
+    }
 }
 
 fn parse_legacy_date(value: &str) -> Result<HistoricalDate, ()> {
@@ -637,8 +693,18 @@ fn export_date(
     Ok(Some(format!("{formatted_year}-{month:02}-{day:02}")))
 }
 
-fn import_display_mode(value: PersonDisplayMode) -> LegacyDisplayMode { match value { PersonDisplayMode::NameOnly => LegacyDisplayMode::NameOnly, PersonDisplayMode::NameAndPhoto => LegacyDisplayMode::NameAndPhoto } }
-fn export_display_mode(value: LegacyDisplayMode) -> PersonDisplayMode { match value { LegacyDisplayMode::NameOnly => PersonDisplayMode::NameOnly, LegacyDisplayMode::NameAndPhoto => PersonDisplayMode::NameAndPhoto } }
+fn import_display_mode(value: PersonDisplayMode) -> LegacyDisplayMode {
+    match value {
+        PersonDisplayMode::NameOnly => LegacyDisplayMode::NameOnly,
+        PersonDisplayMode::NameAndPhoto => LegacyDisplayMode::NameAndPhoto,
+    }
+}
+fn export_display_mode(value: LegacyDisplayMode) -> PersonDisplayMode {
+    match value {
+        LegacyDisplayMode::NameOnly => PersonDisplayMode::NameOnly,
+        LegacyDisplayMode::NameAndPhoto => PersonDisplayMode::NameAndPhoto,
+    }
+}
 
 fn import_gender(gender: LegacyGender) -> crate::domain::Gender {
     match gender {

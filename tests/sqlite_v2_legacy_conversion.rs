@@ -6,7 +6,13 @@ use std::{
 use family_tree_creator::{
     application::{DocumentRepository, RepositoryError, TreeRepository},
     core::tree::FamilyTree,
-    domain::{EventLineDirection, ParentageKind},
+    domain::{
+        ConversionIssue, Event, EventLineDirection, EventParticipation, EventParticipationKey,
+        Gender, LegacyConversion, LegacyDisplayMode, ParentageKind, Person, RgbColor, UnionKind,
+        VisualGroup, VisualGroupMember,
+        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
+        geometry::Point,
+    },
     infrastructure::{
         sqlite_tree_repository::SqliteTreeRepository,
         sqlite_v2::{SqliteDocumentRepository, convert_legacy},
@@ -19,6 +25,7 @@ use uuid::Uuid;
 const ADA: Uuid = Uuid::from_u128(1);
 const BABBAGE: Uuid = Uuid::from_u128(2);
 const CHILD: Uuid = Uuid::from_u128(3);
+const GROUP: Uuid = Uuid::from_u128(0x10);
 const EVENT: Uuid = Uuid::from_u128(0x20);
 
 #[test]
@@ -44,82 +51,218 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     assert_eq!(report.events, 1);
     assert_eq!(report.event_participations, 3);
     assert_eq!(report.media, 1);
-    assert!(
-        report
-            .warnings
-            .iter()
-            .any(|warning| warning.code == "missing_photo")
+    assert_eq!(
+        report.warnings,
+        vec![
+            warning(BABBAGE, "missing_photo", "photo_path", "photos/missing.png"),
+            warning(CHILD, "invalid_legacy_date", "birth", "not-a-date"),
+            warning(CHILD, "invalid_legacy_date", "death", "not-a-death"),
+            warning(
+                CHILD,
+                "unreadable_photo",
+                "photo_path",
+                "photos/unreadable.png"
+            ),
+        ]
     );
-    assert!(
-        report
-            .warnings
-            .iter()
-            .any(|warning| warning.code == "unreadable_photo")
-    );
-    assert!(
-        report
-            .warnings
-            .iter()
-            .any(|warning| warning.code == "invalid_legacy_date")
-    );
-    assert!(report.warnings.windows(2).all(|pair| {
-        (
-            pair[0].entity,
-            &pair[0].field,
-            &pair[0].code,
-            &pair[0].value,
-        ) <= (
-            pair[1].entity,
-            &pair[1].field,
-            &pair[1].code,
-            &pair[1].value,
-        )
-    }));
 
     let document = SqliteDocumentRepository::new().load(&destination).unwrap();
-    assert_eq!(document.persons[&ADA].position.x, 11.5);
-    assert!(document.persons[&ADA].deceased);
+    assert_eq!(document.persons.len(), 3);
+    assert_eq!(document.media.len(), 1);
+    let media = document.media.values().next().unwrap();
+    assert_eq!(document.media.get(&media.id), Some(media));
+    assert_eq!(media.filename, "readable.png");
+    assert_eq!(media.mime_type, "image/png");
+    assert_eq!(media.bytes, one_pixel_png());
+    for expected in [
+        Person {
+            id: ADA,
+            name: "Ada".into(),
+            gender: Gender::Female,
+            birth: Some(exact_date(-44, 3, 15)),
+            death: Some(exact_date(1, 1, 1)),
+            deceased: true,
+            memo: "memo Ada".into(),
+            position: Point { x: 11.5, y: -2.0 },
+            photo_id: Some(media.id),
+            legacy_display_mode: LegacyDisplayMode::NameAndPhoto,
+            legacy_photo_scale: 1.25,
+            legacy_parent_edge_bend_percent: 40.0,
+            legacy_birth_date_raw: None,
+            legacy_death_date_raw: None,
+        },
+        Person {
+            id: BABBAGE,
+            name: "Babbage".into(),
+            gender: Gender::Male,
+            birth: Some(exact_date(1815, 12, 10)),
+            death: None,
+            deceased: false,
+            memo: "memo Babbage".into(),
+            position: Point { x: 5.0, y: 8.5 },
+            photo_id: None,
+            legacy_display_mode: LegacyDisplayMode::NameOnly,
+            legacy_photo_scale: 1.0,
+            legacy_parent_edge_bend_percent: 50.0,
+            legacy_birth_date_raw: None,
+            legacy_death_date_raw: None,
+        },
+        Person {
+            id: CHILD,
+            name: "Child".into(),
+            gender: Gender::Unknown,
+            birth: None,
+            death: None,
+            deceased: false,
+            memo: "memo Child".into(),
+            position: Point { x: 20.0, y: 30.0 },
+            photo_id: None,
+            legacy_display_mode: LegacyDisplayMode::NameOnly,
+            legacy_photo_scale: 1.0,
+            legacy_parent_edge_bend_percent: 50.0,
+            legacy_birth_date_raw: Some("not-a-date".into()),
+            legacy_death_date_raw: Some("not-a-death".into()),
+        },
+    ] {
+        assert_eq!(document.persons[&expected.id], expected);
+    }
+
+    assert_eq!(document.parentages.len(), 1);
+    let parentage = document.parentages.values().next().unwrap();
+    assert_eq!(document.parentages.get(&parentage.id), Some(parentage));
+    assert_eq!((parentage.parent, parentage.child), (ADA, CHILD));
+    assert_eq!(parentage.kind, ParentageKind::Adoptive);
     assert_eq!(
-        document.persons[&ADA].legacy_display_mode,
-        family_tree_creator::domain::LegacyDisplayMode::NameAndPhoto
+        (parentage.valid_from, parentage.valid_to, parentage.union),
+        (None, None, None)
     );
-    assert_eq!(document.persons[&ADA].legacy_photo_scale, 1.25);
-    assert_eq!(document.persons[&ADA].legacy_parent_edge_bend_percent, 40.0);
-    assert!(document.persons[&ADA].photo_id.is_some());
-    assert_eq!(document.persons[&BABBAGE].photo_id, None);
-    assert_eq!(
-        document.persons[&CHILD].legacy_birth_date_raw.as_deref(),
-        Some("not-a-date")
-    );
-    assert_eq!(
-        document.parentages.values().next().unwrap().kind,
-        ParentageKind::Adoptive
-    );
+    assert!(parentage.note.is_empty());
     assert_eq!(document.unions.len(), 1);
+    let union = document.unions.values().next().unwrap();
+    assert_eq!(document.unions.get(&union.id), Some(union));
+    assert_eq!(union.kind, UnionKind::Marriage);
+    assert_eq!(union.note, "married");
+    assert_eq!((union.started, union.ended), (None, None));
+    assert!(union.ended_reason.is_empty());
     assert_eq!(
         document
             .union_participants
             .iter()
-            .map(|participant| participant.person)
+            .map(|participant| (participant.union, participant.person))
             .collect::<Vec<_>>(),
-        vec![ADA, BABBAGE]
+        vec![(union.id, ADA), (union.id, BABBAGE)]
+    );
+    assert_eq!(document.visual_groups.len(), 1);
+    assert_eq!(
+        document.visual_groups[&GROUP],
+        VisualGroup {
+            id: GROUP,
+            name: "Pioneers".into(),
+            color: Some(RgbColor {
+                red: 7,
+                green: 8,
+                blue: 9
+            }),
+        }
     );
     assert_eq!(
-        document.event_participations[&family_tree_creator::domain::EventParticipationKey {
-            event: EVENT,
-            person: BABBAGE
-        }]
-            .direction,
-        EventLineDirection::ArrowToPerson
+        document.visual_group_members,
+        [
+            VisualGroupMember {
+                group: GROUP,
+                person: ADA
+            },
+            VisualGroupMember {
+                group: GROUP,
+                person: CHILD
+            },
+        ]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(document.events.len(), 1);
+    assert_eq!(
+        document.events[&EVENT],
+        Event {
+            id: EVENT,
+            name: "Invention".into(),
+            occurred: Some(exact_date(1843, 1, 1)),
+            description: "event memo".into(),
+            position: Point { x: 12.0, y: 13.0 },
+            color: RgbColor {
+                red: 1,
+                green: 2,
+                blue: 3
+            },
+        }
+    );
+    assert_eq!(document.event_participations.len(), 3);
+    for (person, direction, note) in [
+        (ADA, EventLineDirection::Line, "line"),
+        (BABBAGE, EventLineDirection::ArrowToPerson, "to person"),
+        (CHILD, EventLineDirection::ArrowToEvent, "to event"),
+    ] {
+        assert_eq!(
+            document.event_participations[&EventParticipationKey {
+                event: EVENT,
+                person
+            }],
+            EventParticipation {
+                event: EVENT,
+                person,
+                direction,
+                note: note.into(),
+            }
+        );
+    }
+
+    // Export supports presentation/raw-date compatibility, but cannot export embedded media.
+    let mut exportable = document.clone();
+    exportable.media.clear();
+    for person in exportable.persons.values_mut() {
+        person.photo_id = None;
+    }
+    let restored = LegacyConversion::to_tree(&exportable).unwrap();
+    assert_eq!(restored.persons[&ADA].birth.as_deref(), Some("-0044-03-15"));
+    assert_eq!(restored.persons[&ADA].death.as_deref(), Some("0001-01-01"));
+    assert_eq!(
+        restored.persons[&CHILD].birth.as_deref(),
+        Some("not-a-date")
     );
     assert_eq!(
-        document.event_participations[&family_tree_creator::domain::EventParticipationKey {
-            event: EVENT,
-            person: CHILD
-        }]
-            .direction,
-        EventLineDirection::ArrowToEvent
+        restored.persons[&CHILD].death.as_deref(),
+        Some("not-a-death")
     );
+    for (id, mode, scale, bend) in [
+        (
+            ADA,
+            family_tree_creator::core::tree::PersonDisplayMode::NameAndPhoto,
+            1.25,
+            40.0,
+        ),
+        (
+            BABBAGE,
+            family_tree_creator::core::tree::PersonDisplayMode::NameOnly,
+            1.0,
+            50.0,
+        ),
+        (
+            CHILD,
+            family_tree_creator::core::tree::PersonDisplayMode::NameOnly,
+            1.0,
+            50.0,
+        ),
+    ] {
+        let person = &restored.persons[&id];
+        assert_eq!(
+            (
+                person.display_mode,
+                person.photo_scale,
+                person.parent_edge_bend_percent
+            ),
+            (mode, scale, bend)
+        );
+    }
     assert!(
         document
             .validate()
@@ -143,6 +286,28 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn converts_a_source_under_unicode_and_uri_metacharacters() {
+    // Break caught: unescaped URI characters truncate or redirect the source filename.
+    let directory = tempdir().unwrap();
+    let project = directory.path().join("family # % & = + 日本");
+    fs::create_dir(&project).unwrap();
+    let source = create_legacy_project(&project);
+    let before = source_snapshot(&source);
+    let destination = project.join("converted.sqlite");
+    let report = convert_legacy(&source, &destination).unwrap();
+    assert_eq!(report.persons, 3);
+    assert_eq!(
+        SqliteDocumentRepository::new()
+            .load(&destination)
+            .unwrap()
+            .persons[&ADA]
+            .name,
+        "Ada"
+    );
+    assert_eq!(source_snapshot(&source), before);
 }
 
 #[test]
@@ -374,6 +539,13 @@ fn shared_resolved_photo_is_imported_once_with_exact_content() {
     assert_eq!(document.media.len(), 1);
     assert_eq!(document.media[&photo_id].bytes, one_pixel_png());
     assert_eq!(document.media[&photo_id].mime_type, "image/png");
+    assert_eq!(
+        report.warnings,
+        vec![
+            warning(CHILD, "invalid_legacy_date", "birth", "not-a-date"),
+            warning(CHILD, "invalid_legacy_date", "death", "not-a-death"),
+        ]
+    );
     assert_eq!(source_snapshot(&source), before);
 }
 
@@ -453,6 +625,29 @@ fn create_legacy_project(directory: &Path) -> PathBuf {
 
 fn sha256(path: &Path) -> Vec<u8> {
     Sha256::digest(fs::read(path).unwrap()).to_vec()
+}
+
+fn exact_date(year: i32, month: u32, day: u32) -> HistoricalDate {
+    HistoricalDate {
+        qualifier: DateQualifier::Exact,
+        precision: DatePrecision::Day,
+        start: Some(DateValue {
+            year,
+            month: Some(month),
+            day: Some(day),
+        }),
+        end: None,
+        calendar: Calendar::Unspecified,
+    }
+}
+
+fn warning(entity: Uuid, code: &str, field: &str, value: &str) -> ConversionIssue {
+    ConversionIssue {
+        code: code.into(),
+        entity,
+        field: field.into(),
+        value: value.into(),
+    }
 }
 
 fn one_pixel_png() -> &'static [u8] {

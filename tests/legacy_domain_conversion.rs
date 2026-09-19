@@ -4,9 +4,9 @@ use family_tree_creator::{
         ParentChild, Person as LegacyPerson, PersonDisplayMode, Spouse,
     },
     domain::{
+        ConversionError, ConversionIssue, EventLineDirection, LegacyConversion, Media, Person,
+        TreeDocument, Union, UnionKind, UnionParticipant, VisualGroupMember,
         date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
-        ConversionError, EventLineDirection, LegacyConversion, Media, Person, TreeDocument, Union,
-        UnionKind, UnionParticipant, VisualGroupMember,
     },
 };
 use uuid::Uuid;
@@ -109,6 +109,96 @@ fn representable_document() -> TreeDocument {
 }
 
 #[test]
+fn direct_legacy_conversion_reports_every_nonempty_photo_path_it_cannot_import() {
+    // Break caught: the domain adapter drops photo paths while leaving photo_id empty.
+    let mut legacy = FamilyTree::default();
+    for (id, path) in [(1, Some("photos/portrait.png")), (2, Some("")), (3, None)] {
+        let mut person = person(id, "Photo owner", (0.0, 0.0));
+        person.photo_path = path.map(str::to_owned);
+        legacy.persons.insert(person.id, person);
+    }
+    let (document, issues) = LegacyConversion::from_tree(&legacy);
+    assert_eq!(
+        issues,
+        vec![ConversionIssue {
+            code: "unsupported_legacy_photo".into(),
+            entity: Uuid::from_u128(1),
+            field: "photo_path".into(),
+            value: "photos/portrait.png".into(),
+        }]
+    );
+    assert!(
+        document
+            .persons
+            .values()
+            .all(|person| person.photo_id.is_none())
+    );
+    assert!(document.media.is_empty());
+}
+
+#[test]
+fn reverse_conversion_preserves_presentation_and_invalid_person_dates() {
+    // Break caught: compatibility values or invalid date text default away on legacy export.
+    let id = Uuid::from_u128(1);
+    let mut legacy = FamilyTree::default();
+    let mut original = person(1, "Compatibility", (13.5, -2.5));
+    original.birth = Some("unknown birth text".into());
+    original.death = Some("invalid death text".into());
+    original.deceased = true;
+    original.display_mode = PersonDisplayMode::NameAndPhoto;
+    original.photo_scale = 1.75;
+    original.parent_edge_bend_percent = 32.0;
+    legacy.persons.insert(id, original);
+    let (document, _) = LegacyConversion::from_tree(&legacy);
+    assert_eq!(document.persons[&id].birth, None);
+    assert_eq!(document.persons[&id].death, None);
+    assert_eq!(
+        document.persons[&id].legacy_birth_date_raw.as_deref(),
+        Some("unknown birth text")
+    );
+    assert_eq!(
+        document.persons[&id].legacy_death_date_raw.as_deref(),
+        Some("invalid death text")
+    );
+    let restored = LegacyConversion::to_tree(&document).unwrap();
+    let person = &restored.persons[&id];
+    assert_eq!(person.birth.as_deref(), Some("unknown birth text"));
+    assert_eq!(person.death.as_deref(), Some("invalid death text"));
+    assert!(person.deceased);
+    assert_eq!(person.display_mode, PersonDisplayMode::NameAndPhoto);
+    assert_eq!(person.photo_scale, 1.75);
+    assert_eq!(person.parent_edge_bend_percent, 32.0);
+}
+
+#[test]
+fn typed_and_raw_person_dates_conflict_in_validation_and_legacy_export() {
+    // Break caught: choosing typed or raw dates silently would discard the other value.
+    let id = Uuid::from_u128(1);
+    let typed = HistoricalDate::exact(DateValue::year_month_day(1843, 1, 1).unwrap());
+    for field in ["birth", "death"] {
+        let mut document = representable_document();
+        let person = document.persons.get_mut(&id).unwrap();
+        if field == "birth" {
+            person.birth = Some(typed);
+            person.legacy_birth_date_raw = Some("raw birth".into());
+        } else {
+            person.death = Some(typed);
+            person.legacy_death_date_raw = Some("raw death".into());
+        }
+        assert!(
+            document
+                .validate()
+                .iter()
+                .any(|issue| issue.code == "conflicting_legacy_date"
+                    && issue.severity == family_tree_creator::domain::IssueSeverity::Error)
+        );
+        assert!(
+            matches!(LegacyConversion::to_tree(&document), Err(ConversionError::Unsupported { entity: "person", id: actual_id, field: actual_field, .. }) if actual_id == id && actual_field == field)
+        );
+    }
+}
+
+#[test]
 fn converts_full_legacy_fixture_without_losing_representable_values() {
     let legacy = full_fixture();
     let first = Uuid::from_u128(1);
@@ -119,9 +209,11 @@ fn converts_full_legacy_fixture_without_losing_representable_values() {
     let (document, issues) = LegacyConversion::from_tree(&legacy);
     assert_eq!(document.persons.len(), legacy.persons.len());
     assert_eq!(document.unions.len(), legacy.spouses.len());
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "invalid_legacy_date"));
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "invalid_legacy_date")
+    );
 
     assert_eq!(document.persons[&first].id, first);
     assert_eq!(document.persons[&first].position.x, 12.5);
@@ -318,12 +410,16 @@ fn import_reports_malformed_legacy_map_identities_in_stable_order() {
     assert_eq!(document.persons.len(), 1);
     assert_eq!(document.persons[&first].name, "second");
     assert_eq!(document.events.len(), 1);
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "legacy_map_key_id_mismatch"));
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "duplicate_legacy_embedded_id"));
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "legacy_map_key_id_mismatch")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "duplicate_legacy_embedded_id")
+    );
     assert!(issues.windows(2).all(|pair| {
         (
             pair[0].entity,
