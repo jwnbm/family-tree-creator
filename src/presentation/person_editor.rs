@@ -1,3 +1,4 @@
+use super::{PersonErrorCode, PersonField};
 use crate::domain::{
     Gender, LegacyDisplayMode, Person, PersonDraft, PersonId,
     date::{Calendar, DateQualifier, DateValue, HistoricalDate},
@@ -14,15 +15,18 @@ pub enum DateKind {
     Range,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FieldError {
-    pub field: &'static str,
+    pub field: PersonField,
+    pub code: PersonErrorCode,
+    /// Technical diagnostic retained for logging, never sent to the Slint UI.
     pub detail: String,
 }
 impl FieldError {
-    fn new(field: &'static str, detail: impl Into<String>) -> Self {
+    fn new(field: PersonField, code: PersonErrorCode, detail: impl Into<String>) -> Self {
         Self {
             field,
+            code,
             detail: detail.into(),
         }
     }
@@ -89,13 +93,25 @@ impl HistoricalDateVm {
             3 => DateKind::Before,
             4 => DateKind::After,
             5 => DateKind::Range,
-            _ => return Err(FieldError::new("date", "Invalid qualifier")),
+            _ => {
+                return Err(FieldError::new(
+                    PersonField::Date,
+                    PersonErrorCode::InvalidChoice,
+                    "Invalid qualifier",
+                ));
+            }
         };
         self.calendar = match form.calendar {
             0 => Calendar::Unspecified,
             1 => Calendar::ProlepticGregorian,
             2 => Calendar::Julian,
-            _ => return Err(FieldError::new("date", "Invalid calendar")),
+            _ => {
+                return Err(FieldError::new(
+                    PersonField::Date,
+                    PersonErrorCode::InvalidChoice,
+                    "Invalid calendar",
+                ));
+            }
         };
         self.year = form.year.into();
         self.month = form.month.into();
@@ -252,12 +268,24 @@ impl PersonEditorVm {
             1 => Gender::Male,
             2 => Gender::Female,
             3 => Gender::NonBinary,
-            _ => return Err(FieldError::new("gender", "Invalid gender")),
+            _ => {
+                return Err(FieldError::new(
+                    PersonField::Gender,
+                    PersonErrorCode::InvalidChoice,
+                    "Invalid gender",
+                ));
+            }
         };
         candidate.display_mode = match form.display_mode {
             0 => LegacyDisplayMode::NameOnly,
             1 => LegacyDisplayMode::NameAndPhoto,
-            _ => return Err(FieldError::new("display_mode", "Invalid display mode")),
+            _ => {
+                return Err(FieldError::new(
+                    PersonField::DisplayMode,
+                    PersonErrorCode::InvalidChoice,
+                    "Invalid display mode",
+                ));
+            }
         };
         candidate.birth.read_form(form.birth)?;
         candidate.death.read_form(form.death)?;
@@ -329,14 +357,14 @@ impl PersonEditorVm {
         result.legacy_display_mode = self.display_mode;
         for (field, vm, raw, original, target) in [
             (
-                "birth",
+                PersonField::Birth,
                 &self.birth,
                 &self.original.legacy_birth_date_raw,
                 self.original.birth,
                 &mut result.birth,
             ),
             (
-                "death",
+                PersonField::Death,
                 &self.death,
                 &self.original.legacy_death_date_raw,
                 self.original.death,
@@ -350,11 +378,14 @@ impl PersonEditorVm {
                 {
                     errors.push(FieldError::new(
                         field,
+                        PersonErrorCode::LegacyDateReadOnly,
                         "Legacy date is read-only; preserve the original text",
                     ))
                 }
                 Ok(date) => *target = date,
-                Err(detail) => errors.push(FieldError::new(field, detail)),
+                Err(detail) => {
+                    errors.push(FieldError::new(field, PersonErrorCode::InvalidDate, detail))
+                }
             }
         }
         // Legacy raw strings remain private-to-conversion source values, even if a caller edits the display fields.
@@ -364,36 +395,55 @@ impl PersonEditorVm {
             match self.photo_id.trim().parse() {
                 Ok(id) => Some(id),
                 Err(_) => {
-                    errors.push(FieldError::new("photo", "Enter a valid media UUID"));
+                    errors.push(FieldError::new(
+                        PersonField::Photo,
+                        PersonErrorCode::InvalidPhotoId,
+                        "Enter a valid media UUID",
+                    ));
                     None
                 }
             }
         };
-        for (field, value, target, range) in [
+        for (field, value, target, code) in [
             (
-                "photo_scale",
+                PersonField::PhotoScale,
                 &self.photo_scale,
                 &mut result.legacy_photo_scale,
-                Some((f32::MIN_POSITIVE, f32::MAX)),
+                PersonErrorCode::PositiveNumber,
             ),
             (
-                "parent_edge_bend",
+                PersonField::ParentEdgeBend,
                 &self.parent_edge_bend,
                 &mut result.legacy_parent_edge_bend_percent,
-                Some((0.0, 100.0)),
+                PersonErrorCode::BendRange,
             ),
-            ("position_x", &self.position_x, &mut result.position.x, None),
-            ("position_y", &self.position_y, &mut result.position.y, None),
+            (
+                PersonField::PositionX,
+                &self.position_x,
+                &mut result.position.x,
+                PersonErrorCode::FiniteNumber,
+            ),
+            (
+                PersonField::PositionY,
+                &self.position_y,
+                &mut result.position.y,
+                PersonErrorCode::FiniteNumber,
+            ),
         ] {
             match value.trim().parse::<f32>() {
                 Ok(number)
                     if number.is_finite()
-                        && range.is_none_or(|(min, max)| (min..=max).contains(&number)) =>
+                        && match code {
+                            PersonErrorCode::PositiveNumber => number > 0.0,
+                            PersonErrorCode::BendRange => (0.0..=100.0).contains(&number),
+                            _ => true,
+                        } =>
                 {
                     *target = number
                 }
                 _ => errors.push(FieldError::new(
                     field,
+                    code,
                     "Enter a finite number within the allowed range",
                 )),
             }

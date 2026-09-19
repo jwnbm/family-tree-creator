@@ -257,6 +257,106 @@ fn window_callbacks_edit_apply_and_confirm_dirty_navigation_and_delete() {
     window.invoke_person_delete_confirmed();
     assert_eq!(c.person_count(), 1);
     assert!(!window.get_editor_visible());
+
+    // Keep all window assertions on this test's GUI thread. Changing the bundled
+    // language must retranslate an existing error without applying again.
+    window.invoke_person_selected(Uuid::from_u128(11).to_string().into());
+    let mut form = window.get_person_form();
+    form.photo_scale = "NaN".into();
+    window.invoke_person_edited(form);
+    window.invoke_person_applied();
+    slint::select_bundled_translation("en").unwrap();
+    assert_eq!(
+        window.get_people_error(),
+        "Photo scale: Enter a finite number greater than zero."
+    );
+    slint::select_bundled_translation("ja").unwrap();
+    assert_eq!(
+        window.get_people_error(),
+        "写真の倍率: 0より大きい有限の数を入力してください。"
+    );
+    assert!(!window.get_people_error().contains("photo_scale"));
+    assert!(!window.get_people_error().contains("Enter"));
+    assert_eq!(c.editor().unwrap().photo_scale, "NaN");
+    assert_eq!(c.selected_person(), Some(Uuid::from_u128(11)));
+
+    window.invoke_person_discarded();
+    let mut form = window.get_person_form();
+    form.photo_id = Uuid::from_u128(999).to_string().into();
+    window.invoke_person_edited(form);
+    let before = c.editor().unwrap();
+    window.invoke_person_applied();
+    assert_eq!(
+        window.get_people_error(),
+        "写真: 写真メディアが見つかりません。写真を選び直してください。"
+    );
+    assert!(!window.get_people_error().contains("missing media"));
+    assert!(
+        !window
+            .get_people_error()
+            .contains(&Uuid::from_u128(999).to_string())
+    );
+    assert_eq!(c.editor().unwrap(), before);
+    assert!(
+        c.last_people_error()
+            .unwrap()
+            .to_string()
+            .contains("missing media"),
+        "technical diagnostic must remain available outside the UI"
+    );
+    slint::select_bundled_translation("en").unwrap();
+    assert_eq!(
+        window.get_people_error(),
+        "Photo: The photo media is unavailable. Choose the photo again."
+    );
+
+    // Every finite error/field pair renders from the same translated bindings;
+    // diagnostic text, even when supplied by an unknown failure, cannot leak.
+    use family_tree_creator::{
+        application::SessionError,
+        presentation::{FieldError, PeopleError, PersonErrorCode as Code, PersonField as Field},
+    };
+    for (field, code, label) in [
+        (Field::Date, Code::InvalidChoice, "日付"),
+        (Field::Birth, Code::InvalidDate, "生年月日"),
+        (Field::Death, Code::LegacyDateReadOnly, "没年月日"),
+        (Field::Gender, Code::InvalidChoice, "性別"),
+        (Field::DisplayMode, Code::InvalidChoice, "表示モード"),
+        (Field::Photo, Code::InvalidPhotoId, "写真"),
+        (Field::PhotoScale, Code::PositiveNumber, "写真の倍率"),
+        (Field::ParentEdgeBend, Code::BendRange, "親子線の折れ位置"),
+        (Field::PositionX, Code::FiniteNumber, "X座標"),
+        (Field::PositionY, Code::FiniteNumber, "Y座標"),
+    ] {
+        let error = PeopleError::Validation(vec![FieldError {
+            field,
+            code,
+            detail: "PRIVATE diagnostic photo_scale".into(),
+        }]);
+        window
+            .set_people_issues(Rc::new(slint::VecModel::from(error.presentation_issues())).into());
+        slint::select_bundled_translation("en").unwrap();
+        let english = window.get_people_error();
+        slint::select_bundled_translation("ja").unwrap();
+        let japanese = window.get_people_error();
+        assert!(japanese.starts_with(label), "{japanese}");
+        assert_ne!(english, japanese);
+        assert!(!english.contains("PRIVATE"));
+        assert!(!japanese.contains("PRIVATE"));
+        assert!(!japanese.contains("photo_scale"));
+        assert!(!japanese.contains("Enter"));
+    }
+    let unknown = PeopleError::Command(SessionError::MissingPath);
+    window.set_people_issues(Rc::new(slint::VecModel::from(unknown.presentation_issues())).into());
+    assert_eq!(
+        window.get_people_error(),
+        "人物の変更を完了できませんでした。もう一度お試しください。"
+    );
+    slint::select_bundled_translation("en").unwrap();
+    assert_eq!(
+        window.get_people_error(),
+        "The person changes could not be completed. Try again."
+    );
 }
 
 #[test]
@@ -386,7 +486,8 @@ fn person_editor_round_trips_every_field_and_rejects_nonfinite_or_out_of_range_f
                 .to_draft()
                 .unwrap_err()
                 .iter()
-                .any(|error| error.field == "position_x")
+                .any(|error| error.field
+                    == family_tree_creator::presentation::PersonField::PositionX)
         );
     }
     for value in ["0", "-1", "NaN"] {
@@ -399,4 +500,119 @@ fn person_editor_round_trips_every_field_and_rejects_nonfinite_or_out_of_range_f
         invalid.parent_edge_bend = value.into();
         assert!(invalid.to_draft().is_err());
     }
+}
+
+#[test]
+fn positive_photo_scale_accepts_subnormal_f32_and_rejects_nonpositive_or_nonfinite_values() {
+    let mut vm = PersonEditorVm::new_person();
+    for value in [f32::from_bits(1), f32::MIN_POSITIVE / 2.0, 1.0, f32::MAX] {
+        vm.photo_scale = value.to_string();
+        assert_eq!(vm.to_draft().unwrap().legacy_photo_scale, value);
+    }
+    for value in ["0", "-0", "-1", "NaN", "inf", "-inf", "1e99"] {
+        vm.photo_scale = value.into();
+        assert!(vm.to_draft().is_err(), "must reject {value}");
+    }
+}
+
+#[test]
+fn domain_error_projection_uses_finite_codes_and_never_diagnostic_labels() {
+    use family_tree_creator::{
+        application::SessionError,
+        domain::DomainError,
+        presentation::{PeopleError, PersonErrorCode as Code, PersonField as Field},
+    };
+    let id = Uuid::from_u128(10);
+    for (error, field, code) in [
+        (
+            DomainError::InvalidDate {
+                field: "person.birth",
+                detail: "private detail",
+            },
+            Field::Birth,
+            Code::InvalidDate,
+        ),
+        (
+            DomainError::InvalidDate {
+                field: "person.death",
+                detail: "private detail",
+            },
+            Field::Death,
+            Code::InvalidDate,
+        ),
+        (
+            DomainError::InvalidDate {
+                field: "private future field",
+                detail: "private detail",
+            },
+            Field::Date,
+            Code::InvalidDate,
+        ),
+        (
+            DomainError::MissingEntity {
+                entity: "person",
+                id,
+            },
+            Field::None,
+            Code::MissingPerson,
+        ),
+        (
+            DomainError::MissingEntity {
+                entity: "media",
+                id,
+            },
+            Field::Photo,
+            Code::MissingMedia,
+        ),
+        (
+            DomainError::MissingEntity {
+                entity: "private future entity",
+                id,
+            },
+            Field::None,
+            Code::MissingRelatedRecord,
+        ),
+        (
+            DomainError::DuplicateRelation {
+                relation: "private detail",
+            },
+            Field::None,
+            Code::DuplicateRelation,
+        ),
+        (
+            DomainError::SelfParentage { person: id },
+            Field::None,
+            Code::SelfParentage,
+        ),
+        (
+            DomainError::AncestryCycle {
+                parent: id,
+                child: id,
+                path: vec![id],
+            },
+            Field::None,
+            Code::AncestryCycle,
+        ),
+    ] {
+        let projected = PeopleError::Command(SessionError::Domain(error)).presentation_issues();
+        assert_eq!(projected.len(), 1);
+        assert_eq!(projected[0].field, field);
+        assert_eq!(projected[0].code, code);
+    }
+    assert_eq!(
+        PeopleError::NoEditor.presentation_issues()[0].code,
+        Code::NoEditor
+    );
+    assert_eq!(
+        PeopleError::DeleteNotConfirmed.presentation_issues()[0].code,
+        Code::DeleteNotConfirmed
+    );
+    assert_eq!(
+        PeopleError::MissingPerson.presentation_issues()[0].code,
+        Code::MissingPerson
+    );
+    assert_eq!(
+        PeopleError::Validation(vec![]).presentation_issues()[0].code,
+        Code::Unknown
+    );
 }

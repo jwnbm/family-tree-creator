@@ -1,0 +1,45 @@
+// Only finite codes and fields cross the UI error boundary. Technical diagnostics
+// remain in the Rust controller and are never interpolated into these messages.
+export enum PersonField { none, date, birth, death, gender, display-mode, photo, photo-scale, parent-edge-bend, position-x, position-y }
+export enum PersonErrorCode { none, invalid-choice, invalid-date, legacy-date-read-only, invalid-photo-id, positive-number, bend-range, finite-number, missing-person, missing-media, missing-related-record, duplicate-relation, self-parentage, ancestry-cycle, no-editor, delete-not-confirmed, unknown }
+export struct PersonIssue { field: PersonField, code: PersonErrorCode }
+
+export global PeopleMessages {
+    public pure function field-label(field: PersonField) -> string {
+        if field == PersonField.date { return @tr("Date"); }
+        if field == PersonField.birth { return @tr("Birth"); }
+        if field == PersonField.death { return @tr("Death"); }
+        if field == PersonField.gender { return @tr("Gender"); }
+        if field == PersonField.display-mode { return @tr("Display mode"); }
+        if field == PersonField.photo { return @tr("Photo"); }
+        if field == PersonField.photo-scale { return @tr("Photo scale"); }
+        if field == PersonField.parent-edge-bend { return @tr("Parent edge bend"); }
+        if field == PersonField.position-x { return @tr("Position X"); }
+        if field == PersonField.position-y { return @tr("Position Y"); }
+        return "";
+    }
+    public pure function message(code: PersonErrorCode) -> string {
+        if code == PersonErrorCode.none { return ""; }
+        if code == PersonErrorCode.invalid-choice { return @tr("Choose one of the available options."); }
+        if code == PersonErrorCode.invalid-date { return @tr("Enter a valid date or ordered date range for the selected calendar."); }
+        if code == PersonErrorCode.legacy-date-read-only { return @tr("This legacy date is read-only. Keep its original value."); }
+        if code == PersonErrorCode.invalid-photo-id { return @tr("Enter a valid photo identifier or leave it blank."); }
+        if code == PersonErrorCode.positive-number { return @tr("Enter a finite number greater than zero."); }
+        if code == PersonErrorCode.bend-range { return @tr("Enter a finite number from 0 to 100."); }
+        if code == PersonErrorCode.finite-number { return @tr("Enter a finite number."); }
+        if code == PersonErrorCode.missing-person { return @tr("This person is no longer available. Select another person."); }
+        if code == PersonErrorCode.missing-media { return @tr("The photo media is unavailable. Choose the photo again."); }
+        if code == PersonErrorCode.missing-related-record { return @tr("A related record is no longer available. Review the selection."); }
+        if code == PersonErrorCode.duplicate-relation { return @tr("This relationship already exists."); }
+        if code == PersonErrorCode.self-parentage { return @tr("A person cannot be their own parent."); }
+        if code == PersonErrorCode.ancestry-cycle { return @tr("This relationship would create an ancestry cycle."); }
+        if code == PersonErrorCode.no-editor { return @tr("Select a person or add a new person."); }
+        if code == PersonErrorCode.delete-not-confirmed { return @tr("Confirm the person deletion before continuing."); }
+        return @tr("The person changes could not be completed. Try again.");
+    }
+    public pure function format(issue: PersonIssue) -> string {
+        if issue.code == PersonErrorCode.none { return ""; }
+        if issue.field == PersonField.none { return self.message(issue.code); }
+        return self.field-label(issue.field) + ": " + self.message(issue.code);
+    }
+}

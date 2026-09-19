@@ -3,6 +3,63 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Date"
+msgstr "Date"
+
+msgid "Photo"
+msgstr "Photo"
+
+msgid "Photo scale"
+msgstr "Photo scale"
+
+msgid "Parent edge bend"
+msgstr "Parent edge bend"
+
+msgid "Choose one of the available options."
+msgstr "Choose one of the available options."
+
+msgid "Enter a valid date or ordered date range for the selected calendar."
+msgstr "Enter a valid date or ordered date range for the selected calendar."
+
+msgid "This legacy date is read-only. Keep its original value."
+msgstr "This legacy date is read-only. Keep its original value."
+
+msgid "Enter a valid photo identifier or leave it blank."
+msgstr "Enter a valid photo identifier or leave it blank."
+
+msgid "Enter a finite number greater than zero."
+msgstr "Enter a finite number greater than zero."
+
+msgid "Enter a finite number from 0 to 100."
+msgstr "Enter a finite number from 0 to 100."
+
+msgid "Enter a finite number."
+msgstr "Enter a finite number."
+
+msgid "This person is no longer available. Select another person."
+msgstr "This person is no longer available. Select another person."
+
+msgid "The photo media is unavailable. Choose the photo again."
+msgstr "The photo media is unavailable. Choose the photo again."
+
+msgid "A related record is no longer available. Review the selection."
+msgstr "A related record is no longer available. Review the selection."
+
+msgid "This relationship already exists."
+msgstr "This relationship already exists."
+
+msgid "A person cannot be their own parent."
+msgstr "A person cannot be their own parent."
+
+msgid "This relationship would create an ancestry cycle."
+msgstr "This relationship would create an ancestry cycle."
+
+msgid "Confirm the person deletion before continuing."
+msgstr "Confirm the person deletion before continuing."
+
+msgid "The person changes could not be completed. Try again."
+msgstr "The person changes could not be completed. Try again."
+
 msgid "Legacy date (read-only): "
 msgstr "Legacy date (read-only): "
 

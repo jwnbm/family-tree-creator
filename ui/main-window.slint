@@ -8,6 +8,8 @@ import { PersonList, PersonRowVm } from "components/person-list.slint";
 import { PersonEditor, PersonForm } from "components/person-editor.slint";
 export { PersonForm, DateForm } from "components/person-editor.slint";
 export { AppSettings } from "globals/app-settings.slint";
+import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
+export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
 
 export component MainWindow inherits Window {
     in property <[PersonRowVm]> people;
@@ -17,7 +19,8 @@ export component MainWindow inherits Window {
     in-out property <bool> editor-dirty;
     in-out property <bool> selection-confirmation;
     in-out property <bool> delete-confirmation;
-    in-out property <string> people-error;
+    in property <[PersonIssue]> people-issues;
+    out property <string> people-error: root.people-issues.length == 0 ? "" : PeopleMessages.format(root.people-issues[0]);
     in-out property <int> impact-parentages;
     in-out property <int> impact-unions;
     in-out property <int> impact-groups;
@@ -166,9 +169,12 @@ export component MainWindow inherits Window {
                 width: 360px;
                 background: AppSettings.inspector-background;
                 VerticalLayout {
-                    if root.people-error != "" : Text {
-                        text: @tr("Could not apply person changes") + ": " + root.people-error;
-                        color: AppSettings.foreground; wrap: word-wrap;
+                    if root.people-error != "" : VerticalLayout {
+                        Text { text: @tr("Could not apply person changes"); color: AppSettings.foreground; wrap: word-wrap; }
+                        for issue in root.people-issues : Text {
+                            text: PeopleMessages.format(issue);
+                            color: AppSettings.foreground; wrap: word-wrap;
+                        }
                     }
                     if root.selection-confirmation : VerticalLayout {
                         padding: 10px; spacing: 8px;

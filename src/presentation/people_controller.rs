@@ -1,9 +1,12 @@
-use super::{AppController, FieldError, PersonEditorVm, PersonListModel};
+use super::{
+    AppController, FieldError, PersonEditorVm, PersonErrorCode, PersonField, PersonIssue,
+    PersonListModel,
+};
 use crate::{
     application::{DocumentRepository, SessionError},
-    domain::{DomainCommand, PersonId},
+    domain::{DomainCommand, DomainError, PersonId},
 };
-use slint::Weak;
+use slint::{Model, Weak};
 use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -31,6 +34,50 @@ pub enum PeopleError {
     DeleteNotConfirmed,
     #[error("person no longer exists")]
     MissingPerson,
+}
+
+impl PeopleError {
+    /// Safe, finite UI messages. The original error/details remain available on
+    /// this error value for diagnostics and must never be shown directly.
+    pub fn presentation_issues(&self) -> Vec<PersonIssue> {
+        use PersonErrorCode as Code;
+        use PersonField as Field;
+        let issue = |field, code| PersonIssue { field, code };
+        vec![match self {
+            Self::Validation(errors) if !errors.is_empty() => {
+                return errors
+                    .iter()
+                    .map(|error| issue(error.field, error.code))
+                    .collect();
+            }
+            Self::NoEditor => issue(Field::None, Code::NoEditor),
+            Self::DeleteNotConfirmed => issue(Field::None, Code::DeleteNotConfirmed),
+            Self::MissingPerson => issue(Field::None, Code::MissingPerson),
+            Self::Command(SessionError::Domain(error)) => match error {
+                DomainError::InvalidDate { field, .. } => issue(
+                    match *field {
+                        "person.birth" => Field::Birth,
+                        "person.death" => Field::Death,
+                        _ => Field::Date,
+                    },
+                    Code::InvalidDate,
+                ),
+                DomainError::MissingEntity {
+                    entity: "person", ..
+                } => issue(Field::None, Code::MissingPerson),
+                DomainError::MissingEntity {
+                    entity: "media", ..
+                } => issue(Field::Photo, Code::MissingMedia),
+                DomainError::MissingEntity { .. } => issue(Field::None, Code::MissingRelatedRecord),
+                DomainError::DuplicateRelation { .. } => {
+                    issue(Field::None, Code::DuplicateRelation)
+                }
+                DomainError::SelfParentage { .. } => issue(Field::None, Code::SelfParentage),
+                DomainError::AncestryCycle { .. } => issue(Field::None, Code::AncestryCycle),
+            },
+            _ => issue(Field::None, Code::Unknown),
+        }]
+    }
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DeleteImpact {
@@ -158,21 +205,20 @@ impl<R: DocumentRepository> AppController<R> {
         window.set_editor_dirty(state.editor.as_ref().is_some_and(PersonEditorVm::is_dirty));
         window.set_selection_confirmation(state.pending_selection.is_some());
         window.set_delete_confirmation(state.pending_delete.is_some());
-        window.set_people_error(
-            state
-                .error
-                .as_ref()
-                .map(|error| match error.as_ref() {
-                    PeopleError::Validation(errors) => errors
-                        .iter()
-                        .map(|error| format!("{}: {}", error.field, error.detail))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    error => error.to_string(),
-                })
-                .unwrap_or_default()
-                .into(),
-        );
+        let issues = state
+            .error
+            .as_ref()
+            .map(|error| error.presentation_issues())
+            .unwrap_or_default();
+        let current = window.get_people_issues();
+        if current.row_count() != issues.len()
+            || issues
+                .iter()
+                .enumerate()
+                .any(|(row, issue)| current.row_data(row).as_ref() != Some(issue))
+        {
+            window.set_people_issues(Rc::new(slint::VecModel::from(issues)).into());
+        }
         if replace_form {
             if let Some(editor) = &state.editor {
                 window.set_person_form(editor.form());

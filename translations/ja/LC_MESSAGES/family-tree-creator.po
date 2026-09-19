@@ -3,6 +3,63 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Date"
+msgstr "日付"
+
+msgid "Photo"
+msgstr "写真"
+
+msgid "Photo scale"
+msgstr "写真の倍率"
+
+msgid "Parent edge bend"
+msgstr "親子線の折れ位置"
+
+msgid "Choose one of the available options."
+msgstr "選択肢の中から選んでください。"
+
+msgid "Enter a valid date or ordered date range for the selected calendar."
+msgstr "選択した暦で有効な日付、または前後関係が正しい日付範囲を入力してください。"
+
+msgid "This legacy date is read-only. Keep its original value."
+msgstr "この旧形式の日付は読み取り専用です。元の値を保持してください。"
+
+msgid "Enter a valid photo identifier or leave it blank."
+msgstr "有効な写真識別子を入力するか、空欄にしてください。"
+
+msgid "Enter a finite number greater than zero."
+msgstr "0より大きい有限の数を入力してください。"
+
+msgid "Enter a finite number from 0 to 100."
+msgstr "0から100までの有限の数を入力してください。"
+
+msgid "Enter a finite number."
+msgstr "有限の数を入力してください。"
+
+msgid "This person is no longer available. Select another person."
+msgstr "この人物は利用できなくなりました。別の人物を選択してください。"
+
+msgid "The photo media is unavailable. Choose the photo again."
+msgstr "写真メディアが見つかりません。写真を選び直してください。"
+
+msgid "A related record is no longer available. Review the selection."
+msgstr "関連する記録が利用できなくなりました。選択内容を確認してください。"
+
+msgid "This relationship already exists."
+msgstr "この関係はすでに登録されています。"
+
+msgid "A person cannot be their own parent."
+msgstr "人物を自身の親にはできません。"
+
+msgid "This relationship would create an ancestry cycle."
+msgstr "この関係を追加すると祖先関係が循環します。"
+
+msgid "Confirm the person deletion before continuing."
+msgstr "続行する前に人物の削除を確認してください。"
+
+msgid "The person changes could not be completed. Try again."
+msgstr "人物の変更を完了できませんでした。もう一度お試しください。"
+
 msgid "Legacy date (read-only): "
 msgstr "旧形式の日付（読み取り専用）: "
 
