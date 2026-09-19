@@ -151,6 +151,70 @@ impl<R: DocumentRepository> AppController<R> {
     pub(in crate::presentation) fn relationship_confirmation_pending(&self) -> bool {
         self.relationship_state.borrow().pending.is_some()
     }
+    pub(in crate::presentation) fn relationship_draft_operations(
+        &self,
+        scope: RelationshipDraftScope,
+    ) -> Result<Vec<Operation>, RelationshipError> {
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return Ok(Vec::new());
+        };
+        let ui = window.global::<RelationshipUi>();
+        let mut operations = Vec::new();
+        if matches!(
+            scope,
+            RelationshipDraftScope::All | RelationshipDraftScope::Parentage
+        ) && self.parentage_navigation_dirty()
+        {
+            operations.push(Operation::Parentage(
+                self.read_parentage(ui.get_parentage_form())?,
+            ));
+        }
+        if matches!(
+            scope,
+            RelationshipDraftScope::All | RelationshipDraftScope::Union
+        ) && self.union_navigation_dirty()
+        {
+            operations.push(Operation::Union(self.read_union(ui.get_union_form())?));
+        }
+        Ok(operations)
+    }
+    pub(in crate::presentation) fn parentage_navigation_dirty(&self) -> bool {
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return false;
+        };
+        let ui = window.global::<RelationshipUi>();
+        if !ui.get_parentage_editing() {
+            return false;
+        }
+        let form = ui.get_parentage_form();
+        let Ok(vm) = self.read_parentage(form) else {
+            return true;
+        };
+        vm.id
+            .and_then(|id| {
+                self.session
+                    .borrow()
+                    .document()
+                    .parentages
+                    .get(&id)
+                    .map(ParentageEditorVm::from_parentage)
+            })
+            .as_ref()
+            != Some(&vm)
+    }
+    pub(in crate::presentation) fn union_navigation_dirty(&self) -> bool {
+        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
+            return false;
+        };
+        let ui = window.global::<RelationshipUi>();
+        if !ui.get_union_editing() {
+            return false;
+        }
+        let Ok(vm) = self.read_union(ui.get_union_form()) else {
+            return true;
+        };
+        vm.id.and_then(|id| self.union_editor(id).ok()).as_ref() != Some(&vm)
+    }
     pub(in crate::presentation) fn apply_relationship_navigation(&self) -> bool {
         if self.relationship_confirmation_pending() {
             return false;
@@ -205,40 +269,7 @@ impl<R: DocumentRepository> AppController<R> {
         if self.relationship_state.borrow().pending.is_some() {
             return true;
         }
-        let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
-            return false;
-        };
-        let ui = window.global::<RelationshipUi>();
-        if ui.get_parentage_editing() {
-            let form = ui.get_parentage_form();
-            let Ok(vm) = self.read_parentage(form) else {
-                return true;
-            };
-            if vm
-                .id
-                .and_then(|id| {
-                    self.session
-                        .borrow()
-                        .document()
-                        .parentages
-                        .get(&id)
-                        .map(ParentageEditorVm::from_parentage)
-                })
-                .as_ref()
-                != Some(&vm)
-            {
-                return true;
-            }
-        }
-        if ui.get_union_editing() {
-            let Ok(vm) = self.read_union(ui.get_union_form()) else {
-                return true;
-            };
-            if vm.id.and_then(|id| self.union_editor(id).ok()).as_ref() != Some(&vm) {
-                return true;
-            }
-        }
-        false
+        self.parentage_navigation_dirty() || self.union_navigation_dirty()
     }
     pub(in crate::presentation) fn sync_relationships(&self) {
         let selected = self.selected_person();
@@ -356,7 +387,19 @@ impl<R: DocumentRepository> AppController<R> {
             }
         }
     }
-    fn show_parentage(&self, id: Uuid) {
+    pub(in crate::presentation) fn show_new_parentage(&self, direction: i32) {
+        self.cancel_relationship();
+        if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+            let ui = window.global::<RelationshipUi>();
+            ui.set_parentage_form(ParentageForm {
+                direction,
+                target_index: -1,
+                ..Default::default()
+            });
+            ui.set_parentage_editing(true);
+        }
+    }
+    pub(in crate::presentation) fn show_parentage(&self, id: Uuid) {
         let session = self.session.borrow();
         let Some(p) = session.document().parentages.get(&id) else {
             drop(session);
@@ -372,7 +415,13 @@ impl<R: DocumentRepository> AppController<R> {
             ui.set_parentage_editing(true);
         }
     }
-    fn show_union(&self, vm: &UnionEditorVm) {
+    pub(in crate::presentation) fn show_new_union(&self) {
+        self.cancel_relationship();
+        if let Some(selected) = self.selected_person() {
+            self.show_union(&UnionEditorVm::new(vec![selected]));
+        }
+    }
+    pub(in crate::presentation) fn show_union(&self, vm: &UnionEditorVm) {
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             let ui = window.global::<RelationshipUi>();
             ui.set_union_form(union_form(self.session.borrow().document(), vm));
@@ -420,6 +469,12 @@ impl<R: DocumentRepository> AppController<R> {
                             ui.set_union_editing(false);
                         }
                     }
+                }
+                Operation::DraftBatch { .. } => {
+                    if let Some(selected) = self.selected_person() {
+                        self.publish_people_editor(Some(selected), false);
+                    }
+                    self.reset_relationships();
                 }
             }
         }
@@ -506,23 +561,13 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_relationships();
         let c = self.clone();
         ui.on_parentage_new(move |direction| {
-            c.cancel_relationship();
-            if let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) {
-                let ui = window.global::<RelationshipUi>();
-                ui.set_parentage_form(ParentageForm {
-                    direction,
-                    target_index: -1,
-                    ..Default::default()
-                });
-                ui.set_parentage_editing(true);
-            }
+            let _ = c.request_parentage_new(direction);
         });
         let c = self.clone();
         ui.on_parentage_selected(move |key| {
             let result = id(&key);
             if let Ok(id) = c.relation_result(result) {
-                c.cancel_relationship();
-                c.show_parentage(id);
+                let _ = c.request_parentage(id);
             }
         });
         let c = self.clone();
@@ -549,17 +594,13 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_new(move || {
-            c.cancel_relationship();
-            if let Some(selected) = c.selected_person() {
-                c.show_union(&UnionEditorVm::new(vec![selected]));
-            }
+            let _ = c.request_union_new();
         });
         let c = self.clone();
         ui.on_union_selected(move |key| {
             let result = id(&key).and_then(|id| c.union_editor(id));
             if let Ok(vm) = c.relation_result(result) {
-                c.cancel_relationship();
-                c.show_union(&vm);
+                let _ = c.request_union(vm.id.expect("loaded union has an id"));
             }
         });
         let c = self.clone();

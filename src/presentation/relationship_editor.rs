@@ -120,7 +120,8 @@ pub struct RelationshipTarget {
     pub id: PersonId,
     pub name: String,
 }
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error("{detail}")]
 pub struct RelationshipError {
     pub code: Code,
     pub detail: String,
@@ -153,11 +154,22 @@ pub enum RelationshipOutcome {
     Confirmation { token: u64, warnings: Vec<Code> },
 }
 #[derive(Clone)]
-enum Operation {
+pub(super) enum Operation {
     Parentage(ParentageEditorVm),
     Union(UnionEditorVm),
     RemoveParentage(Uuid),
     RemoveUnion(Uuid),
+    DraftBatch {
+        person: Option<DomainCommand>,
+        relationships: Vec<Operation>,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum RelationshipDraftScope {
+    All,
+    Parentage,
+    Union,
 }
 struct Pending {
     token: u64,
@@ -193,7 +205,10 @@ fn participants(doc: &TreeDocument, id: UnionId) -> BTreeSet<PersonId> {
         .map(|p| p.person)
         .collect()
 }
-fn execute(tx: &mut CommandTransaction, op: &Operation) -> Result<Uuid, RelationshipError> {
+pub(super) fn execute(
+    tx: &mut CommandTransaction,
+    op: &Operation,
+) -> Result<Uuid, RelationshipError> {
     let id = match op {
         Operation::Parentage(vm) => {
             let draft = vm.to_draft()?;
@@ -282,6 +297,22 @@ fn execute(tx: &mut CommandTransaction, op: &Operation) -> Result<Uuid, Relation
             tx.apply(DomainCommand::RemoveUnion(*id))?;
             *id
         }
+        Operation::DraftBatch {
+            person,
+            relationships,
+        } => {
+            let mut last = Uuid::nil();
+            if let Some(command) = person.clone() {
+                let changes = tx.apply(command)?;
+                if let Some(id) = changes.created.first().or_else(|| changes.updated.first()) {
+                    last = *id;
+                }
+            }
+            for operation in relationships {
+                last = execute(tx, operation)?;
+            }
+            last
+        }
     };
     Ok(id)
 }
@@ -325,13 +356,28 @@ impl<R: DocumentRepository> AppController<R> {
     pub fn last_relationship_error(&self) -> Option<RelationshipError> {
         self.relationship_state.borrow().error.clone()
     }
-    fn relation_result<T>(
+    pub(super) fn relation_result<T>(
         &self,
         result: Result<T, RelationshipError>,
     ) -> Result<T, RelationshipError> {
         self.relationship_state.borrow_mut().error = result.as_ref().err().cloned();
         self.sync_relationships();
         result
+    }
+    pub(super) fn queue_relationship_warning(&self, operation: Operation, warnings: Vec<Code>) {
+        let mut state = self.relationship_state.borrow_mut();
+        state.sequence += 1;
+        let token = state.sequence;
+        state.pending = Some(Pending {
+            token,
+            revision: self.session.borrow().revision(),
+            selected: self.selected_person(),
+            operation,
+            warnings,
+        });
+        state.error = None;
+        drop(state);
+        self.sync_relationships();
     }
     fn submit_relationship(&self, op: Operation) -> Result<RelationshipOutcome, RelationshipError> {
         let result = (|| {
@@ -402,7 +448,7 @@ impl<R: DocumentRepository> AppController<R> {
     pub fn delete_union(&self, id: UnionId) -> Result<RelationshipOutcome, RelationshipError> {
         self.submit_relationship(Operation::RemoveUnion(id))
     }
-    fn union_editor(&self, id: UnionId) -> Result<UnionEditorVm, RelationshipError> {
+    pub(super) fn union_editor(&self, id: UnionId) -> Result<UnionEditorVm, RelationshipError> {
         UnionEditorVm::from_document(self.session.borrow().document(), id)
             .ok_or_else(|| RelationshipError::new(Code::Missing, "missing union"))
     }

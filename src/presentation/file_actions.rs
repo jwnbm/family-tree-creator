@@ -1,8 +1,8 @@
 use super::{AppController, NoticeCode, UserNotice};
 use crate::{
     application::{DocumentRepository, RepositoryError},
-    domain::{DomainCommand, TreeDocument},
-    infrastructure::sqlite_v2::{ConversionReport, convert_legacy},
+    domain::{DomainCommand, MediaDraft, TreeDocument},
+    infrastructure::sqlite_v2::{ConversionReport, convert_legacy, import_media},
 };
 use slint::{ComponentHandle, Model, Weak};
 use std::{
@@ -14,6 +14,9 @@ use std::{
 pub trait FileDialogPort {
     fn pick_open(&self) -> Result<Option<PathBuf>, RepositoryError>;
     fn pick_save(&self, current: Option<&Path>) -> Result<Option<PathBuf>, RepositoryError>;
+    fn pick_photo(&self) -> Result<Option<PathBuf>, RepositoryError> {
+        self.pick_open()
+    }
     fn pick_conversion_destination(
         &self,
         _source: &Path,
@@ -66,6 +69,19 @@ impl FileDialogPort for RfdFileDialogs {
             }
         }
         Ok(dialog.save_file())
+    }
+    fn pick_photo(&self) -> Result<Option<PathBuf>, RepositoryError> {
+        let mut dialog = rfd::FileDialog::new().add_filter(
+            "Images",
+            &[
+                "avif", "bmp", "dds", "ff", "gif", "hdr", "ico", "jpg", "jpeg", "exr", "png",
+                "pbm", "pgm", "ppm", "pam", "qoi", "tga", "tif", "tiff", "webp",
+            ],
+        );
+        if let Some(owner) = self.owner.upgrade() {
+            dialog = dialog.set_parent(&owner.window().window_handle());
+        }
+        Ok(dialog.pick_file())
     }
 }
 pub trait ConverterPort {
@@ -146,6 +162,37 @@ impl<R: DocumentRepository> AppController<R> {
     }
     pub fn operation_log(&self) -> super::OperationLog {
         self.operation_log.clone()
+    }
+    pub fn import_editor_photo(&self) -> FileOutcome {
+        if self.editor().is_none() {
+            return FileOutcome::Cancelled;
+        }
+        let Some(dialogs) = self.files.borrow().dialogs.clone() else {
+            return FileOutcome::Failed;
+        };
+        let path = match dialogs.pick_photo() {
+            Ok(Some(path)) => path,
+            Ok(None) => return FileOutcome::Cancelled,
+            Err(error) => return self.failure(NoticeCode::DialogFailed, &error),
+        };
+        let media = match import_media(&path) {
+            Ok(media) => media,
+            Err(error) => return self.failure(NoticeCode::DialogFailed, &error),
+        };
+        let draft = MediaDraft::new(media.filename, media.mime_type, media.bytes);
+        let changes = match self
+            .session
+            .borrow_mut()
+            .apply(DomainCommand::AddMedia(draft))
+        {
+            Ok(changes) => changes,
+            Err(error) => return self.failure(NoticeCode::DialogFailed, &error),
+        };
+        let Some(id) = changes.created.first().copied() else {
+            return FileOutcome::Failed;
+        };
+        self.set_editor_photo(id);
+        FileOutcome::Completed
     }
     pub fn report_settings_error(&self, error: &dyn std::error::Error) {
         self.failure(NoticeCode::SettingsFailed, error);

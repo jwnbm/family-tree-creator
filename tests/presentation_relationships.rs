@@ -5,7 +5,8 @@ use family_tree_creator::{
         date::{Calendar, DateValue, HistoricalDate},
     },
     presentation::{
-        AppController, ParentageEditorVm, RelationshipErrorCode, RelationshipOutcome, UnionEditorVm,
+        AppController, ParentageEditorVm, RelationshipErrorCode, RelationshipOutcome,
+        SelectionDecision, SelectionError, UnionEditorVm,
     },
 };
 use std::path::Path;
@@ -45,6 +46,181 @@ fn applied(result: RelationshipOutcome) -> Uuid {
 }
 fn pair(a: Uuid, b: Uuid) -> UnionEditorVm {
     UnionEditorVm::new(vec![a, b])
+}
+
+fn dirty_parentage_switch_uses_apply_discard_cancel_without_losing_the_form(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::RelationshipUi;
+    use slint::ComponentHandle;
+
+    let (c, ids) = fixture();
+    let first = applied(c.save_parentage(parent(ids[0], ids[1])).unwrap());
+    let second = applied(c.save_parentage(parent(ids[0], ids[2])).unwrap());
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+    ui.invoke_parentage_selected(first.to_string().into());
+    let mut draft = ui.get_parentage_form();
+    draft.note = "retain this parentage draft".into();
+    ui.set_parentage_form(draft.clone());
+    ui.invoke_draft_edited();
+
+    ui.invoke_parentage_selected(second.to_string().into());
+    assert!(window.get_selection_confirmation());
+    assert_eq!(ui.get_parentage_form(), draft);
+    window.invoke_selection_resolved(2);
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(ui.get_parentage_form(), draft);
+
+    ui.invoke_parentage_selected(second.to_string().into());
+    window.invoke_selection_resolved(1);
+    assert_eq!(ui.get_parentage_form().id, second.to_string());
+    assert_eq!(c.relationship_document().parentages[&first].note, "");
+
+    ui.invoke_parentage_selected(first.to_string().into());
+    ui.set_parentage_form(draft.clone());
+    ui.invoke_draft_edited();
+    ui.invoke_parentage_selected(second.to_string().into());
+    window.invoke_selection_resolved(0);
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(ui.get_parentage_form().id, second.to_string());
+    assert_eq!(
+        c.relationship_document().parentages[&first].note,
+        "retain this parentage draft"
+    );
+}
+
+fn dirty_union_switch_uses_apply_discard_cancel_without_losing_the_form(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::RelationshipUi;
+    use slint::ComponentHandle;
+
+    let (c, ids) = fixture();
+    let first = applied(c.save_union(pair(ids[0], ids[1])).unwrap());
+    let second = applied(c.save_union(pair(ids[0], ids[2])).unwrap());
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+    ui.invoke_union_selected(first.to_string().into());
+    let mut draft = ui.get_union_form();
+    draft.note = "retain this union draft".into();
+    ui.set_union_form(draft.clone());
+    ui.invoke_draft_edited();
+
+    ui.invoke_union_selected(second.to_string().into());
+    assert!(window.get_selection_confirmation());
+    assert_eq!(ui.get_union_form(), draft);
+    window.invoke_selection_resolved(2);
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(ui.get_union_form(), draft);
+
+    ui.invoke_union_selected(second.to_string().into());
+    window.invoke_selection_resolved(1);
+    assert_eq!(ui.get_union_form().id, second.to_string());
+    assert_eq!(c.relationship_document().unions[&first].note, "");
+
+    ui.invoke_union_selected(first.to_string().into());
+    ui.set_union_form(draft.clone());
+    ui.invoke_draft_edited();
+    ui.invoke_union_selected(second.to_string().into());
+    window.invoke_selection_resolved(0);
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(ui.get_union_form().id, second.to_string());
+    assert_eq!(
+        c.relationship_document().unions[&first].note,
+        "retain this union draft"
+    );
+}
+
+fn person_switch_applies_person_and_relationship_drafts_atomically(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{ParentageForm, RelationshipUi};
+    use slint::ComponentHandle;
+
+    let (c, ids) = fixture();
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+    c.edit_person_name("atomic person edit");
+    ui.invoke_parentage_new(1);
+    let invalid = ParentageForm {
+        direction: 1,
+        target_id: Uuid::nil().to_string().into(),
+        note: "atomic relationship edit".into(),
+        ..Default::default()
+    };
+    ui.set_parentage_form(invalid.clone());
+    ui.invoke_draft_edited();
+
+    window.invoke_person_selected(ids[1].to_string().into());
+    assert!(window.get_selection_confirmation());
+    window.invoke_selection_resolved(0);
+    assert!(window.get_selection_confirmation());
+    assert_eq!(c.selected_person(), Some(ids[0]));
+    assert_eq!(c.editor().unwrap().name, "atomic person edit");
+    assert_eq!(ui.get_parentage_form(), invalid);
+    assert_eq!(c.relationship_document().persons[&ids[0]].name, "Selected");
+    assert!(c.relationship_document().parentages.is_empty());
+
+    let mut valid = invalid;
+    valid.target_id = ids[2].to_string().into();
+    ui.set_parentage_form(valid);
+    ui.invoke_draft_edited();
+    window.invoke_selection_resolved(0);
+    assert!(!window.get_selection_confirmation());
+    assert_eq!(c.selected_person(), Some(ids[1]));
+    assert_eq!(
+        c.relationship_document().persons[&ids[0]].name,
+        "atomic person edit"
+    );
+    assert_eq!(c.relationship_document().parentages.len(), 1);
+}
+
+fn relationship_warning_during_person_switch_keeps_all_drafts_and_destination_pending(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::presentation::{DateKind, ParentageForm, RelationshipUi};
+    use slint::ComponentHandle;
+
+    let (c, ids) = fixture();
+    for id in &ids[..2] {
+        c.select_person(*id).unwrap();
+        c.edit_person(|editor| {
+            editor.birth.kind = DateKind::Exact;
+            editor.birth.year = "2000".into();
+        });
+        c.apply_person().unwrap();
+    }
+    c.select_person(ids[0]).unwrap();
+    c.bind(window);
+    let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
+    c.edit_person_name("must not partially apply");
+    ui.invoke_parentage_new(1);
+    let draft = ParentageForm {
+        direction: 1,
+        target_id: ids[1].to_string().into(),
+        note: "warning relationship".into(),
+        ..Default::default()
+    };
+    ui.set_parentage_form(draft.clone());
+    ui.invoke_draft_edited();
+
+    window.invoke_person_selected(ids[2].to_string().into());
+    window.invoke_selection_resolved(0);
+    assert!(window.get_selection_confirmation());
+    assert!(ui.get_confirmation());
+    assert_eq!(c.selected_person(), Some(ids[0]));
+    assert_eq!(c.editor().unwrap().name, "must not partially apply");
+    assert_eq!(c.relationship_document().persons[&ids[0]].name, "Selected");
+    assert_eq!(ui.get_parentage_form(), draft);
 }
 
 #[test]
@@ -493,7 +669,8 @@ fn ui_callbacks_roundtrip_localization_and_targeted_notifications() {
         assert_ne!(english, ui.get_error_message(), "{code:?}");
     }
     slint::select_bundled_translation("en").unwrap();
-    c.select_person(ids[3]).unwrap();
+    assert_eq!(c.select_person(ids[3]), Err(SelectionError::UnsavedEditor));
+    c.resolve_selection(SelectionDecision::Discard).unwrap();
     c.edit_person_name("");
     c.apply_person().unwrap();
     c.select_person(ids[0]).unwrap();
@@ -573,6 +750,10 @@ fn ui_callbacks_roundtrip_localization_and_targeted_notifications() {
     assert_eq!(draft, ui.get_union_form());
     callback_union_removal_preserves_dirty_parentage(&window);
     callback_confirming_union_leave_preserves_other_union_draft(&window);
+    dirty_parentage_switch_uses_apply_discard_cancel_without_losing_the_form(&window);
+    dirty_union_switch_uses_apply_discard_cancel_without_losing_the_form(&window);
+    person_switch_applies_person_and_relationship_drafts_atomically(&window);
+    relationship_warning_during_person_switch_keeps_all_drafts_and_destination_pending(&window);
 }
 
 fn callback_union_removal_preserves_dirty_parentage(
@@ -588,6 +769,8 @@ fn callback_union_removal_preserves_dirty_parentage(
         let parentage = applied(c.save_parentage(relation).unwrap());
         c.bind(window);
         let ui = window.global::<RelationshipUi>();
+        ui.set_parentage_editing(false);
+        ui.set_union_editing(false);
         ui.invoke_parentage_selected(parentage.to_string().into());
         let mut draft = ui.get_parentage_form();
         draft.note = "unsaved parentage note".into();
@@ -658,6 +841,8 @@ fn callback_confirming_union_leave_preserves_other_union_draft(
     let stored_u2 = c.relationship_document().unions[&u2].clone();
     c.bind(window);
     let ui = window.global::<RelationshipUi>();
+    ui.set_parentage_editing(false);
+    ui.set_union_editing(false);
     ui.invoke_union_selected(u2.to_string().into());
     ui.invoke_member_add(ids[1].to_string().into());
     let mut draft = ui.get_union_form();

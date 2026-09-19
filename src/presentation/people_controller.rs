@@ -1,10 +1,11 @@
 use super::{
     AppController, FieldError, PersonEditorVm, PersonErrorCode, PersonField, PersonIssue,
-    PersonListModel,
+    PersonListModel, RelationshipError, RelationshipErrorCode,
+    relationship_editor::{Operation, RelationshipDraftScope, execute},
 };
 use crate::{
-    application::{DocumentRepository, SessionError},
-    domain::{DomainCommand, DomainError, PersonId},
+    application::{DocumentRepository, SessionError, document_session::CommandTransaction},
+    domain::{DomainCommand, DomainError, IssueSeverity, PersonId},
 };
 use slint::{Model, Weak};
 use std::rc::Rc;
@@ -34,6 +35,8 @@ pub enum PeopleError {
     DeleteNotConfirmed,
     #[error("person no longer exists")]
     MissingPerson,
+    #[error("relationship draft failed: {0}")]
+    Relationship(#[from] RelationshipError),
 }
 
 impl PeopleError {
@@ -92,7 +95,11 @@ pub struct DeleteImpact {
 #[derive(Clone, Copy)]
 enum SelectionTarget {
     Person(PersonId),
-    New,
+    NewPerson,
+    ParentageNew(i32),
+    Parentage(PersonId),
+    UnionNew,
+    Union(PersonId),
 }
 #[derive(Default)]
 pub(super) struct PeopleState {
@@ -199,8 +206,10 @@ impl<R: DocumentRepository> AppController<R> {
             c.cancel_delete();
             c.sync_people_window(false);
         });
-        // Photo import is intentionally a callback boundary: the file/media service can
-        // install on_photo_import_requested and call set_editor_photo after import.
+        let c = self.clone();
+        window.on_photo_import_requested(move || {
+            c.import_editor_photo();
+        });
     }
     /// Assign an already-imported media reference to the draft, never directly to the document.
     pub fn set_editor_photo(&self, id: crate::domain::MediaId) {
@@ -269,20 +278,84 @@ impl<R: DocumentRepository> AppController<R> {
         self.select_target(SelectionTarget::Person(id))
     }
     pub fn new_person(&self) -> Result<(), SelectionError> {
-        self.select_target(SelectionTarget::New)
+        self.select_target(SelectionTarget::NewPerson)
+    }
+    pub(super) fn request_parentage_new(&self, direction: i32) -> Result<(), SelectionError> {
+        self.select_target(SelectionTarget::ParentageNew(direction))
+    }
+    pub(super) fn request_parentage(&self, id: uuid::Uuid) -> Result<(), SelectionError> {
+        self.select_target(SelectionTarget::Parentage(id))
+    }
+    pub(super) fn request_union_new(&self) -> Result<(), SelectionError> {
+        self.select_target(SelectionTarget::UnionNew)
+    }
+    pub(super) fn request_union(&self, id: uuid::Uuid) -> Result<(), SelectionError> {
+        self.select_target(SelectionTarget::Union(id))
     }
     fn select_target(&self, target: SelectionTarget) -> Result<(), SelectionError> {
-        if self
-            .people_state
-            .borrow()
-            .editor
-            .as_ref()
-            .is_some_and(PersonEditorVm::is_dirty)
-        {
+        let dirty = match target {
+            SelectionTarget::Person(_) | SelectionTarget::NewPerson => {
+                self.editor().is_some_and(|editor| editor.is_dirty())
+                    || (self
+                        .window
+                        .borrow()
+                        .as_ref()
+                        .and_then(Weak::upgrade)
+                        .is_some()
+                        && self.relationship_navigation_dirty())
+            }
+            SelectionTarget::ParentageNew(_) | SelectionTarget::Parentage(_) => {
+                self.relationship_confirmation_pending() || self.parentage_navigation_dirty()
+            }
+            SelectionTarget::UnionNew | SelectionTarget::Union(_) => {
+                self.relationship_confirmation_pending() || self.union_navigation_dirty()
+            }
+        };
+        if dirty {
             self.people_state.borrow_mut().pending_selection = Some(target);
+            self.sync_people_window(false);
             return Err(SelectionError::UnsavedEditor);
         }
-        self.replace_editor(target)
+        self.replace_target(target)
+    }
+    fn replace_target(&self, target: SelectionTarget) -> Result<(), SelectionError> {
+        match target {
+            SelectionTarget::Person(_) | SelectionTarget::NewPerson => self.replace_editor(target),
+            SelectionTarget::ParentageNew(direction) => {
+                self.people_state.borrow_mut().pending_selection = None;
+                self.show_new_parentage(direction);
+                Ok(())
+            }
+            SelectionTarget::Parentage(id) => {
+                if !self
+                    .session
+                    .borrow()
+                    .document()
+                    .parentages
+                    .contains_key(&id)
+                {
+                    return Err(SelectionError::MissingPerson);
+                }
+                self.people_state.borrow_mut().pending_selection = None;
+                self.cancel_relationship();
+                self.show_parentage(id);
+                Ok(())
+            }
+            SelectionTarget::UnionNew => {
+                self.people_state.borrow_mut().pending_selection = None;
+                self.show_new_union();
+                Ok(())
+            }
+            SelectionTarget::Union(id) => {
+                let vm = self
+                    .union_editor(id)
+                    .map_err(|_| SelectionError::MissingPerson)?;
+                self.people_state.borrow_mut().pending_selection = None;
+                self.cancel_relationship();
+                self.show_union(&vm);
+                Ok(())
+            }
+        }
     }
     fn replace_editor(&self, target: SelectionTarget) -> Result<(), SelectionError> {
         let (selected, editor) = match target {
@@ -295,7 +368,8 @@ impl<R: DocumentRepository> AppController<R> {
                     .ok_or(SelectionError::MissingPerson)?;
                 (Some(id), PersonEditorVm::from_person(person))
             }
-            SelectionTarget::New => (None, PersonEditorVm::new_person()),
+            SelectionTarget::NewPerson => (None, PersonEditorVm::new_person()),
+            _ => unreachable!("relationship targets are handled before replacing a person"),
         };
         let mut state = self.people_state.borrow_mut();
         state.selected = selected;
@@ -363,20 +437,155 @@ impl<R: DocumentRepository> AppController<R> {
             return Ok(());
         };
         if decision == SelectionDecision::Apply {
-            self.apply_person()?;
+            self.apply_pending_drafts(target)?;
         }
-        self.replace_editor(target).map_err(|_| {
+        self.replace_target(target).map_err(|_| {
             let error = Rc::new(PeopleError::MissingPerson);
             self.people_state.borrow_mut().error = Some(error.clone());
             error
         })
     }
+    fn apply_pending_drafts(&self, target: SelectionTarget) -> Result<(), Rc<PeopleError>> {
+        let (include_person, relationship_scope) = match target {
+            SelectionTarget::Person(_) | SelectionTarget::NewPerson => {
+                (true, RelationshipDraftScope::All)
+            }
+            SelectionTarget::ParentageNew(_) | SelectionTarget::Parentage(_) => {
+                (false, RelationshipDraftScope::Parentage)
+            }
+            SelectionTarget::UnionNew | SelectionTarget::Union(_) => {
+                (false, RelationshipDraftScope::Union)
+            }
+        };
+        if self.relationship_confirmation_pending() {
+            return Err(Rc::new(PeopleError::Relationship(RelationshipError {
+                code: RelationshipErrorCode::Warning,
+                detail: "relationship warning requires a decision".into(),
+            })));
+        }
+        let person_command = if include_person {
+            self.editor()
+                .filter(PersonEditorVm::is_dirty)
+                .map(|editor| {
+                    let draft = editor.to_draft().map_err(PeopleError::Validation)?;
+                    Ok(match editor.id {
+                        Some(id) => DomainCommand::UpdatePerson { id, draft },
+                        None => DomainCommand::AddPerson(draft),
+                    })
+                })
+                .transpose()
+                .map_err(|error| self.store_people_error(error))?
+        } else {
+            None
+        };
+        let operations = self
+            .relationship_draft_operations(relationship_scope)
+            .map_err(|error| self.store_relationship_error(error))?;
+        if person_command.is_none() && operations.is_empty() {
+            return Ok(());
+        }
+
+        let document = self.session.borrow().document().clone();
+        let before = document.validate();
+        let mut preview = CommandTransaction::new(&document);
+        if let Some(command) = person_command.clone() {
+            preview
+                .apply(command)
+                .map_err(|error| self.store_people_error(PeopleError::Command(error.into())))?;
+        }
+        for operation in &operations {
+            execute(&mut preview, operation)
+                .map_err(|error| self.store_relationship_error(error))?;
+        }
+        if let Some(issue) = preview
+            .document()
+            .validate()
+            .iter()
+            .find(|issue| issue.severity == IssueSeverity::Error && !before.contains(issue))
+        {
+            return Err(self.store_relationship_error(RelationshipError {
+                code: RelationshipErrorCode::InvalidDocument,
+                detail: issue.message.clone(),
+            }));
+        }
+        let warnings = preview
+            .document()
+            .validate()
+            .iter()
+            .filter(|issue| issue.severity == IssueSeverity::Warning && !before.contains(issue))
+            .map(|issue| match issue.code {
+                "age_gap" => RelationshipErrorCode::AgeGap,
+                "consanguinity" => RelationshipErrorCode::Consanguinity,
+                _ => RelationshipErrorCode::Warning,
+            })
+            .collect::<Vec<_>>();
+        if !warnings.is_empty() && !operations.is_empty() {
+            self.queue_relationship_warning(
+                Operation::DraftBatch {
+                    person: person_command.clone(),
+                    relationships: operations.clone(),
+                },
+                warnings,
+            );
+            return Err(Rc::new(PeopleError::Relationship(RelationshipError {
+                code: RelationshipErrorCode::Warning,
+                detail: "relationship warning requires a decision".into(),
+            })));
+        }
+
+        let applied_person = self
+            .session
+            .borrow_mut()
+            .transact(|transaction| -> Result<Option<PersonId>, PeopleError> {
+                let person = if let Some(command) = person_command {
+                    let existing = match &command {
+                        DomainCommand::UpdatePerson { id, .. } => Some(*id),
+                        _ => None,
+                    };
+                    let changes = transaction.apply(command).map_err(SessionError::from)?;
+                    existing.or_else(|| changes.created.first().copied())
+                } else {
+                    None
+                };
+                for operation in &operations {
+                    execute(transaction, operation)?;
+                }
+                Ok(person)
+            })
+            .map_err(|error| match error {
+                PeopleError::Relationship(error) => self.store_relationship_error(error),
+                error => self.store_people_error(error),
+            })?;
+        if let Some(id) = applied_person {
+            let person = self.session.borrow().document().persons[&id].clone();
+            {
+                let mut state = self.people_state.borrow_mut();
+                state.selected = Some(id);
+                state.editor = Some(PersonEditorVm::from_person(&person));
+                state.error = None;
+            }
+            self.people_model.upsert(&person);
+        }
+        self.cancel_relationship();
+        self.sync_relationships();
+        self.sync_content_models();
+        Ok(())
+    }
+    fn store_people_error(&self, error: PeopleError) -> Rc<PeopleError> {
+        let error = Rc::new(error);
+        self.people_state.borrow_mut().error = Some(error.clone());
+        error
+    }
+    fn store_relationship_error(&self, error: RelationshipError) -> Rc<PeopleError> {
+        let _ = self.relation_result::<()>(Err(error.clone()));
+        Rc::new(PeopleError::Relationship(error))
+    }
     pub fn discard_person(&self) {
         let target = self
             .selected_person()
             .map(SelectionTarget::Person)
-            .unwrap_or(SelectionTarget::New);
-        let _ = self.replace_editor(target);
+            .unwrap_or(SelectionTarget::NewPerson);
+        let _ = self.replace_target(target);
     }
     pub fn request_delete(&self) -> Result<DeleteImpact, Rc<PeopleError>> {
         let Some(id) = self.selected_person() else {

@@ -5,14 +5,31 @@ use family_tree_creator::{
         date::{Calendar, DateQualifier, DateValue, HistoricalDate},
     },
     presentation::{
-        AppController, DateKind, HistoricalDateVm, PersonEditorVm, PersonListModel,
-        SelectionDecision, SelectionError,
+        AppController, DateKind, FileDialogPort, HistoricalDateVm, MainWindow, PersonEditorVm,
+        PersonListModel, SelectionDecision, SelectionError,
     },
 };
 use i_slint_core::model::{ModelChangeListener, ModelChangeListenerContainer};
 use slint::Model;
 use std::{cell::RefCell, path::Path, pin::Pin, rc::Rc};
 use uuid::Uuid;
+
+#[derive(Default)]
+struct PhotoDialogs(RefCell<Option<std::path::PathBuf>>);
+
+impl FileDialogPort for PhotoDialogs {
+    fn pick_open(&self) -> Result<Option<std::path::PathBuf>, RepositoryError> {
+        Ok(None)
+    }
+
+    fn pick_save(&self, _: Option<&Path>) -> Result<Option<std::path::PathBuf>, RepositoryError> {
+        Ok(None)
+    }
+
+    fn pick_photo(&self) -> Result<Option<std::path::PathBuf>, RepositoryError> {
+        Ok(self.0.borrow_mut().take())
+    }
+}
 
 struct Repository(TreeDocument);
 impl DocumentRepository for Repository {
@@ -43,6 +60,82 @@ fn document(count: usize) -> TreeDocument {
 }
 fn controller(doc: TreeDocument) -> AppController<Repository> {
     AppController::new(DocumentSession::open(Repository(doc), "test").unwrap())
+}
+
+fn photo_import_callback_preserves_existing_photo_on_cancel_or_read_failure(window: &MainWindow) {
+    use family_tree_creator::domain::MediaDraft;
+
+    let mut doc = document(1);
+    let person = Uuid::from_u128(10);
+    let existing = doc
+        .apply(DomainCommand::AddMedia(MediaDraft::new(
+            "existing.png",
+            "image/png",
+            [1_u8, 2, 3],
+        )))
+        .unwrap()
+        .created[0];
+    doc.persons.get_mut(&person).unwrap().photo_id = Some(existing);
+    let c = controller(doc);
+    c.select_person(person).unwrap();
+    let dialogs = Rc::new(PhotoDialogs::default());
+    c.set_file_dialogs(dialogs.clone());
+    c.bind(window);
+
+    window.invoke_photo_import_requested();
+    assert_eq!(c.editor().unwrap().photo_id, existing.to_string());
+    assert_eq!(c.relationship_document().media.len(), 1);
+
+    dialogs
+        .0
+        .replace(Some(std::path::PathBuf::from("missing-photo.png")));
+    window.invoke_photo_import_requested();
+    assert_eq!(c.editor().unwrap().photo_id, existing.to_string());
+    assert_eq!(c.relationship_document().media.len(), 1);
+}
+
+fn imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blob(
+    window: &MainWindow,
+) {
+    use family_tree_creator::{
+        application::DocumentRepository, infrastructure::sqlite_v2::SqliteDocumentRepository,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("photo-project.sqlite");
+    let photo = directory.path().join("portrait.png");
+    image::DynamicImage::new_rgba8(1, 1).save(&photo).unwrap();
+    let expected_bytes = std::fs::read(&photo).unwrap();
+    let repository = SqliteDocumentRepository::new();
+    let doc = document(1);
+    repository.save(&project, &doc).unwrap();
+    let c = AppController::new(DocumentSession::open(repository, &project).unwrap());
+    let person = Uuid::from_u128(10);
+    c.select_person(person).unwrap();
+    let dialogs = Rc::new(PhotoDialogs(RefCell::new(Some(photo))));
+    c.set_file_dialogs(dialogs);
+    c.bind(window);
+
+    window.invoke_photo_import_requested();
+    let imported: Uuid = c.editor().unwrap().photo_id.parse().unwrap();
+    assert_eq!(
+        c.relationship_document().media[&imported].bytes.as_ref(),
+        expected_bytes
+    );
+    assert_eq!(c.relationship_document().persons[&person].photo_id, None);
+
+    window.invoke_person_applied();
+    assert_eq!(
+        c.relationship_document().persons[&person].photo_id,
+        Some(imported)
+    );
+    assert_eq!(
+        c.save_file(),
+        family_tree_creator::presentation::FileOutcome::Completed
+    );
+    let reloaded = SqliteDocumentRepository::new().load(&project).unwrap();
+    assert_eq!(reloaded.persons[&person].photo_id, Some(imported));
+    assert_eq!(reloaded.media[&imported].bytes.as_ref(), expected_bytes);
 }
 #[derive(Default)]
 struct Observer(Rc<RefCell<Vec<(char, usize, usize)>>>);
@@ -357,6 +450,8 @@ fn window_callbacks_edit_apply_and_confirm_dirty_navigation_and_delete() {
         window.get_people_error(),
         "The person changes could not be completed. Try again."
     );
+    photo_import_callback_preserves_existing_photo_on_cancel_or_read_failure(&window);
+    imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blob(&window);
 }
 
 #[test]
