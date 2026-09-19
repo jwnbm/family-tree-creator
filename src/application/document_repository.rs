@@ -31,8 +31,16 @@ pub enum RepositoryError {
         #[source]
         source: rusqlite_migration::Error,
     },
-    #[error("corrupt {table} row {row_key}: {detail}")]
+    #[error("SQLite {operation} failed at {path}: {source}")]
+    Database {
+        path: PathBuf,
+        operation: &'static str,
+        #[source]
+        source: rusqlite::Error,
+    },
+    #[error("corrupt {table} row {row_key} in {path}: {detail}")]
     CorruptData {
+        path: PathBuf,
         table: &'static str,
         row_key: String,
         detail: String,
