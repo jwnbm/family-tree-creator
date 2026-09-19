@@ -1,2 +1,21 @@
+pub mod command;
 pub mod date;
+pub mod document;
+pub mod error;
+pub mod event;
 pub mod geometry;
+pub mod group;
+pub mod ids;
+pub mod person;
+pub mod relationship;
+
+pub use command::{DomainCommand, Media, MediaDraft};
+pub use document::{ChangeSet, TreeDocument};
+pub use error::DomainError;
+pub use event::{Event, EventDraft, EventLineDirection, EventParticipation};
+pub use group::{RgbColor, VisualGroup, VisualGroupDraft, VisualGroupMember};
+pub use ids::*;
+pub use person::{Gender, Person, PersonDraft};
+pub use relationship::{
+    Parentage, ParentageDraft, ParentageKind, Union, UnionDraft, UnionKind, UnionParticipant,
+};
