@@ -1,10 +1,4 @@
-mod application;
-mod core;
-mod infrastructure;
-mod ui;
-mod app;
-
-use app::App;
+use family_tree_creator::app::App;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
