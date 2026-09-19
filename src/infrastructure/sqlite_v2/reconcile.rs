@@ -1,4 +1,4 @@
-use std::{cell::Cell, collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, path::Path};
 
 use rusqlite::Transaction;
 
@@ -9,10 +9,6 @@ use super::save::{
     insert_media, insert_metadata, insert_parentages, insert_persons, insert_union_participants,
     insert_unions,
 };
-
-thread_local! {
-    static INJECT_FAILURE_AFTER_UPSERTS: Cell<bool> = const { Cell::new(false) };
-}
 
 pub(super) fn sync(
     transaction: &Transaction<'_>,
@@ -30,14 +26,6 @@ pub(super) fn sync(
     sync_union_participants(transaction, path, document)?;
     sync_visual_group_members(transaction, path, document)?;
     sync_event_participations(transaction, path, document)?;
-
-    if INJECT_FAILURE_AFTER_UPSERTS.get() {
-        return Err(RepositoryError::Database {
-            path: path.to_path_buf(),
-            operation: "injected save failure after relation upserts",
-            source: rusqlite::Error::InvalidQuery,
-        });
-    }
 
     // Delete dependent relation rows before their owners, so every removal is explicit and scoped.
     delete_missing_pairs(
@@ -124,10 +112,6 @@ pub(super) fn sync(
     )?;
 
     foreign_key_check(transaction, path)
-}
-
-pub(super) fn inject_failure_after_upserts(enabled: bool) {
-    INJECT_FAILURE_AFTER_UPSERTS.set(enabled);
 }
 
 fn sync_metadata(transaction: &Transaction<'_>, path: &Path) -> Result<(), RepositoryError> {

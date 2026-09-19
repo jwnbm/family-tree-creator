@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use family_tree_creator::{
-    application::DocumentRepository,
+    application::{DocumentRepository, RepositoryError},
     domain::{
         Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender, Parentage,
         ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind, UnionParticipant,
@@ -138,7 +138,7 @@ fn relation_changes_update_payloads_remove_missing_rows_and_insert_new_owners() 
 }
 
 #[test]
-fn injected_failure_after_relation_upserts_rolls_back_owners_and_relations() {
+fn database_trigger_failure_after_relation_upserts_rolls_back_owners_and_relations() {
     // Break caught: committing partial upserts after a later save error loses the last valid document.
     let file = NamedTempFile::new().unwrap();
     let repository = SqliteDocumentRepository::new();
@@ -171,11 +171,35 @@ fn injected_failure_after_relation_upserts_rolls_back_owners_and_relations() {
         .unwrap()
         .note = "changed relation but rolled back".into();
 
-    SqliteDocumentRepository::inject_save_failure_after_relation_upserts(true);
-    let result = repository.save(file.path(), &failed_save);
-    SqliteDocumentRepository::inject_save_failure_after_relation_upserts(false);
+    {
+        let setup = Connection::open(file.path()).unwrap();
+        setup
+            .execute_batch(
+                "
+                CREATE TRIGGER abort_changed_event_participation
+                BEFORE UPDATE OF note ON event_participations
+                WHEN NEW.note = 'changed relation but rolled back'
+                BEGIN
+                    SELECT RAISE(ABORT, 'injected rollback failure');
+                END;
+                ",
+            )
+            .unwrap();
+    }
 
-    assert!(result.is_err());
+    let result = repository.save(file.path(), &failed_save);
+    Connection::open(file.path())
+        .unwrap()
+        .execute_batch("DROP TRIGGER abort_changed_event_participation")
+        .unwrap();
+
+    assert!(matches!(
+        result,
+        Err(RepositoryError::Database {
+            operation: "upsert event participation",
+            ..
+        })
+    ));
     assert_eq!(repository.load(file.path()).unwrap(), baseline);
     let connection = Connection::open(file.path()).unwrap();
     assert_eq!(count(&connection, "persons"), 2);
