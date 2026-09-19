@@ -100,18 +100,24 @@ fn deleting_person_removes_all_owned_relations() {
     assert!(change.deleted.contains(&parent));
     assert!(!document.persons.contains_key(&parent));
     assert!(document.parentages.is_empty());
-    assert!(document
-        .union_participants
-        .iter()
-        .all(|participant| participant.person != parent));
-    assert!(document
-        .visual_group_members
-        .iter()
-        .all(|member| member.person != parent));
-    assert!(document
-        .event_participations
-        .iter()
-        .all(|participation| participation.person != parent));
+    assert!(
+        document
+            .union_participants
+            .iter()
+            .all(|participant| participant.person != parent)
+    );
+    assert!(
+        document
+            .visual_group_members
+            .iter()
+            .all(|member| member.person != parent)
+    );
+    assert!(
+        document
+            .event_participations
+            .values()
+            .all(|participation| participation.person != parent)
+    );
 }
 
 #[test]
@@ -126,9 +132,11 @@ fn union_participant_rejects_the_same_person_twice_without_mutating_document() {
         .apply(DomainCommand::AddUnionParticipant { union, person })
         .unwrap();
 
-    assert!(document
-        .apply(DomainCommand::AddUnionParticipant { union, person })
-        .is_err());
+    assert!(
+        document
+            .apply(DomainCommand::AddUnionParticipant { union, person })
+            .is_err()
+    );
     assert_eq!(document.union_participants.len(), 1);
 }
 
@@ -175,14 +183,16 @@ fn event_participation_rejects_duplicate_person_for_event_without_mutation() {
         })
         .unwrap();
 
-    assert!(document
-        .apply(DomainCommand::AddEventParticipation {
-            event,
-            person,
-            direction: EventLineDirection::ArrowToPerson,
-            note: "second".to_owned(),
-        })
-        .is_err());
+    assert!(
+        document
+            .apply(DomainCommand::AddEventParticipation {
+                event,
+                person,
+                direction: EventLineDirection::ArrowToPerson,
+                note: "second".to_owned(),
+            })
+            .is_err()
+    );
     assert_eq!(document.event_participations.len(), 1);
 }
 
@@ -246,14 +256,18 @@ fn membership_commands_report_their_owning_entity_as_updated() {
         .apply(DomainCommand::RemoveUnionParticipant { union, person })
         .unwrap();
     assert_membership_change(&change, union);
-    assert!(document
-        .union_participants
-        .iter()
-        .all(|participant| participant.person != person));
-    assert!(document
-        .union_participants
-        .iter()
-        .any(|participant| participant.person == unrelated_person));
+    assert!(
+        document
+            .union_participants
+            .iter()
+            .all(|participant| participant.person != person)
+    );
+    assert!(
+        document
+            .union_participants
+            .iter()
+            .any(|participant| participant.person == unrelated_person)
+    );
 
     let change = document
         .apply(DomainCommand::AddVisualGroupMember { group, person })
@@ -269,14 +283,18 @@ fn membership_commands_report_their_owning_entity_as_updated() {
         .apply(DomainCommand::RemoveVisualGroupMember { group, person })
         .unwrap();
     assert_membership_change(&change, group);
-    assert!(document
-        .visual_group_members
-        .iter()
-        .all(|member| member.person != person));
-    assert!(document
-        .visual_group_members
-        .iter()
-        .any(|member| member.person == unrelated_person));
+    assert!(
+        document
+            .visual_group_members
+            .iter()
+            .all(|member| member.person != person)
+    );
+    assert!(
+        document
+            .visual_group_members
+            .iter()
+            .any(|member| member.person == unrelated_person)
+    );
 
     let change = document
         .apply(DomainCommand::AddEventParticipation {
@@ -306,7 +324,7 @@ fn membership_commands_report_their_owning_entity_as_updated() {
     assert_membership_change(&change, event);
     let updated = document
         .event_participations
-        .iter()
+        .values()
         .find(|participation| participation.person == person)
         .unwrap();
     assert_eq!(updated.direction, EventLineDirection::ArrowToPerson);
@@ -315,14 +333,18 @@ fn membership_commands_report_their_owning_entity_as_updated() {
         .apply(DomainCommand::RemoveEventParticipation { event, person })
         .unwrap();
     assert_membership_change(&change, event);
-    assert!(document
-        .event_participations
-        .iter()
-        .all(|participation| participation.person != person));
-    assert!(document
-        .event_participations
-        .iter()
-        .any(|participation| participation.person == unrelated_person));
+    assert!(
+        document
+            .event_participations
+            .values()
+            .all(|participation| participation.person != person)
+    );
+    assert!(
+        document
+            .event_participations
+            .values()
+            .any(|participation| participation.person == unrelated_person)
+    );
 }
 
 #[test]

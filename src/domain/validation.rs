@@ -22,6 +22,7 @@ impl TreeDocument {
         let graph = AncestryGraph::new(self);
         let mut issues = Vec::new();
 
+        self.validate_keys_and_dates(&mut issues);
         self.validate_parentages(&graph, &mut issues);
         self.validate_membership_references(&mut issues);
         self.validate_empty_unions(&mut issues);
@@ -38,6 +39,19 @@ impl TreeDocument {
     }
 
     fn validate_parentages(&self, graph: &AncestryGraph, issues: &mut Vec<ValidationIssue>) {
+        let mut seen = std::collections::BTreeMap::new();
+        for (id, parentage) in &self.parentages {
+            let identity = (parentage.parent, parentage.child, &parentage.kind);
+            if let Some(first) = seen.get(&identity) {
+                issues.push(error(
+                    "duplicate_parentage",
+                    vec![*first, *id],
+                    format!("parentages {first} and {id} have the same parent, child, and kind"),
+                ));
+            } else {
+                seen.insert(identity, *id);
+            }
+        }
         for parentage in self.parentages.values() {
             self.validate_parentage_references(parentage, issues);
             if parentage.parent == parentage.child {
@@ -120,7 +134,7 @@ impl TreeDocument {
         for member in &self.visual_group_members {
             self.validate_visual_group_member(member, issues);
         }
-        for participation in &self.event_participations {
+        for participation in self.event_participations.values() {
             self.validate_event_participation(participation, issues);
         }
         for person in self.persons.values() {
@@ -198,15 +212,84 @@ impl TreeDocument {
 
     fn validate_empty_unions(&self, issues: &mut Vec<ValidationIssue>) {
         for union in self.unions.keys() {
-            if !self
+            let count = self
                 .union_participants
                 .iter()
-                .any(|participant| participant.union == *union)
-            {
+                .filter(|participant| participant.union == *union)
+                .map(|participant| participant.person)
+                .collect::<std::collections::BTreeSet<_>>()
+                .len();
+            if count == 0 {
                 issues.push(error(
                     "empty_union_membership",
                     vec![*union],
                     format!("union {union} has no participants"),
+                ));
+            } else if count == 1 {
+                issues.push(error(
+                    "insufficient_union_membership",
+                    vec![*union],
+                    format!("union {union} requires at least two distinct participants"),
+                ));
+            }
+        }
+    }
+
+    fn validate_keys_and_dates(&self, issues: &mut Vec<ValidationIssue>) {
+        for (id, person) in &self.persons {
+            validate_key(*id, person.id, "person", issues);
+            validate_dates(
+                *id,
+                &[
+                    ("person.birth", person.birth),
+                    ("person.death", person.death),
+                ],
+                issues,
+            );
+        }
+        for (id, parentage) in &self.parentages {
+            validate_key(*id, parentage.id, "parentage", issues);
+            validate_dates(
+                *id,
+                &[
+                    ("parentage.valid_from", parentage.valid_from),
+                    ("parentage.valid_to", parentage.valid_to),
+                ],
+                issues,
+            );
+        }
+        for (id, union) in &self.unions {
+            validate_key(*id, union.id, "union", issues);
+            validate_dates(
+                *id,
+                &[
+                    ("union.started", union.started),
+                    ("union.ended", union.ended),
+                ],
+                issues,
+            );
+        }
+        for (id, event) in &self.events {
+            validate_key(*id, event.id, "event", issues);
+            validate_dates(*id, &[("event.occurred", event.occurred)], issues);
+        }
+        for (id, group) in &self.visual_groups {
+            validate_key(*id, group.id, "visual group", issues);
+        }
+        for (id, media) in &self.media {
+            validate_key(*id, media.id, "media", issues);
+        }
+        for (key, participation) in &self.event_participations {
+            if *key != participation.key() {
+                issues.push(error(
+                    "map_key_id_mismatch",
+                    vec![
+                        key.event,
+                        key.person,
+                        participation.event,
+                        participation.person,
+                    ],
+                    "event participation key does not match payload endpoints".into(),
                 ));
             }
         }
@@ -258,8 +341,37 @@ fn birth_year(document: &TreeDocument, person: PersonId) -> Option<i32> {
         .persons
         .get(&person)
         .and_then(|person| person.birth)
+        .filter(|birth| birth.validate().is_ok())
         .and_then(|birth| birth.start)
         .map(|start| start.year)
+}
+
+fn validate_key(key: uuid::Uuid, id: uuid::Uuid, entity: &str, issues: &mut Vec<ValidationIssue>) {
+    if key != id {
+        issues.push(error(
+            "map_key_id_mismatch",
+            vec![key, id],
+            format!("{entity} map key {key} does not match embedded ID {id}"),
+        ));
+    }
+}
+
+fn validate_dates(
+    id: uuid::Uuid,
+    dates: &[(&str, Option<crate::domain::date::HistoricalDate>)],
+    issues: &mut Vec<ValidationIssue>,
+) {
+    for (field, date) in dates {
+        if let Some(date) = date
+            && let Err(detail) = date.validate()
+        {
+            issues.push(error(
+                "invalid_date",
+                vec![id],
+                format!("{id} {field}: {detail}"),
+            ));
+        }
+    }
 }
 
 fn missing_reference(

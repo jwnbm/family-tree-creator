@@ -7,9 +7,9 @@ use uuid::Uuid;
 use crate::{
     core::tree::{EventRelationType, FamilyTree, Gender as LegacyGender, PersonDisplayMode},
     domain::{
-        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
         Event, EventLineDirection, EventParticipation, Parentage, ParentageKind, Person, RgbColor,
         TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup, VisualGroupMember,
+        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
     },
 };
 
@@ -131,6 +131,7 @@ impl LegacyConversion {
                     gender: import_gender(legacy_person.gender),
                     birth,
                     death,
+                    deceased: legacy_person.deceased,
                     memo: legacy_person.memo.clone(),
                     position: crate::domain::geometry::Point {
                         x: legacy_person.position.0,
@@ -272,12 +273,17 @@ impl LegacyConversion {
         }
 
         for relation in &tree.event_relations {
-            if !document.event_participations.insert(EventParticipation {
+            let participation = EventParticipation {
                 event: relation.event,
                 person: relation.person,
                 direction: import_event_direction(relation.relation_type),
                 note: relation.memo.clone(),
-            }) {
+            };
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                document.event_participations.entry(participation.key())
+            {
+                entry.insert(participation);
+            } else {
                 issues.push(issue(
                     "duplicate_legacy_event_participation",
                     relation.event,
@@ -365,7 +371,7 @@ impl LegacyConversion {
                     birth: export_date(person.birth, "person", person.id, "birth")?,
                     memo: person.memo.clone(),
                     position: (person.position.x, person.position.y),
-                    deceased: person.death.is_some(),
+                    deceased: person.deceased,
                     death: export_date(person.death, "person", person.id, "death")?,
                     photo_path: None,
                     display_mode: PersonDisplayMode::NameOnly,
@@ -376,6 +382,16 @@ impl LegacyConversion {
         }
 
         for parentage in document.parentages.values() {
+            if let ParentageKind::Custom(label) = &parentage.kind
+                && !matches!(import_parentage_kind(label), ParentageKind::Custom(_))
+            {
+                return Err(unsupported(
+                    "parentage",
+                    parentage.id,
+                    "kind",
+                    "custom label collides with a built-in legacy label",
+                ));
+            }
             if parentage.valid_from.is_some() {
                 return Err(unsupported(
                     "parentage",
@@ -495,7 +511,15 @@ impl LegacyConversion {
             );
         }
 
-        for participation in &document.event_participations {
+        for (key, participation) in &document.event_participations {
+            if *key != participation.key() {
+                return Err(unsupported(
+                    "event_participation",
+                    key.event,
+                    "key",
+                    "participation key does not match payload endpoints",
+                ));
+            }
             tree.event_relations.push(crate::core::tree::EventRelation {
                 event: participation.event,
                 person: participation.person,
@@ -547,6 +571,13 @@ fn export_date(
     let Some(date) = date else {
         return Ok(None);
     };
+    date.validate()
+        .map_err(|detail| ConversionError::InvalidDate {
+            entity,
+            id,
+            field,
+            detail: detail.into(),
+        })?;
     let Some(value) = date.start else {
         return Err(unsupported(entity, id, field, "unknown dates"));
     };
@@ -587,14 +618,6 @@ fn report_unrepresentable_person_fields(
     person: &crate::core::tree::Person,
     issues: &mut Vec<ConversionIssue>,
 ) {
-    if person.deceased != person.death.is_some() {
-        issues.push(issue(
-            "unsupported_legacy_field",
-            person.id,
-            "deceased",
-            person.deceased.to_string(),
-        ));
-    }
     if let Some(path) = person.photo_path.as_deref().filter(|path| !path.is_empty()) {
         issues.push(issue(
             "unsupported_legacy_field",

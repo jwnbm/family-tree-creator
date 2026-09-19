@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domain::{
-    Event, EventId, EventParticipation, Media, MediaId, Parentage, ParentageId, Person, PersonId,
-    Union, UnionId, UnionParticipant, VisualGroup, VisualGroupId, VisualGroupMember,
+    Event, EventId, EventParticipation, EventParticipationKey, Media, MediaId, Parentage,
+    ParentageId, Person, PersonId, Union, UnionId, UnionParticipant, VisualGroup, VisualGroupId,
+    VisualGroupMember,
 };
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -21,7 +22,7 @@ pub struct TreeDocument {
     pub visual_groups: BTreeMap<VisualGroupId, VisualGroup>,
     pub visual_group_members: BTreeSet<VisualGroupMember>,
     pub events: BTreeMap<EventId, Event>,
-    pub event_participations: BTreeSet<EventParticipation>,
+    pub event_participations: BTreeMap<EventParticipationKey, EventParticipation>,
     pub media: BTreeMap<MediaId, Media>,
 }
 

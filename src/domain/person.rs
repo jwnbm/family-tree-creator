@@ -18,6 +18,8 @@ pub struct Person {
     pub gender: Gender,
     pub birth: Option<HistoricalDate>,
     pub death: Option<HistoricalDate>,
+    #[serde(default)]
+    pub deceased: bool,
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
@@ -29,6 +31,8 @@ pub struct PersonDraft {
     pub gender: Gender,
     pub birth: Option<HistoricalDate>,
     pub death: Option<HistoricalDate>,
+    #[serde(default)]
+    pub deceased: bool,
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
@@ -41,6 +45,7 @@ impl PersonDraft {
             gender: Gender::Unknown,
             birth: None,
             death: None,
+            deceased: false,
             memo: String::new(),
             position: Point::default(),
             photo_id: None,

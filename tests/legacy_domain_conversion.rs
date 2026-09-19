@@ -4,9 +4,9 @@ use family_tree_creator::{
         ParentChild, Person as LegacyPerson, PersonDisplayMode, Spouse,
     },
     domain::{
-        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
         ConversionError, EventLineDirection, LegacyConversion, Media, Person, TreeDocument, Union,
         UnionKind, UnionParticipant, VisualGroupMember,
+        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
     },
 };
 use uuid::Uuid;
@@ -119,9 +119,11 @@ fn converts_full_legacy_fixture_without_losing_representable_values() {
     let (document, issues) = LegacyConversion::from_tree(&legacy);
     assert_eq!(document.persons.len(), legacy.persons.len());
     assert_eq!(document.unions.len(), legacy.spouses.len());
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "invalid_legacy_date"));
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "invalid_legacy_date")
+    );
 
     assert_eq!(document.persons[&first].id, first);
     assert_eq!(document.persons[&first].position.x, 12.5);
@@ -161,11 +163,11 @@ fn converts_full_legacy_fixture_without_losing_representable_values() {
         .map(|participant| participant.person)
         .collect();
     assert_eq!(participants, vec![first, second]);
-    assert!(document.event_participations.iter().any(|participation| {
+    assert!(document.event_participations.values().any(|participation| {
         participation.person == first
             && participation.direction == EventLineDirection::ArrowToPerson
     }));
-    assert!(document.event_participations.iter().any(|participation| {
+    assert!(document.event_participations.values().any(|participation| {
         participation.person == second
             && participation.direction == EventLineDirection::ArrowToEvent
     }));
@@ -224,6 +226,7 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
             gender: family_tree_creator::domain::Gender::NonBinary,
             birth: None,
             death: None,
+            deceased: false,
             memo: String::new(),
             position: Default::default(),
             photo_id: None,
@@ -245,6 +248,7 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
             gender: family_tree_creator::domain::Gender::Unknown,
             birth: None,
             death: None,
+            deceased: false,
             memo: String::new(),
             position: Default::default(),
             photo_id: None,
@@ -306,12 +310,16 @@ fn import_reports_malformed_legacy_map_identities_in_stable_order() {
     assert_eq!(document.persons.len(), 1);
     assert_eq!(document.persons[&first].name, "second");
     assert_eq!(document.events.len(), 1);
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "legacy_map_key_id_mismatch"));
-    assert!(issues
-        .iter()
-        .any(|issue| issue.code == "duplicate_legacy_embedded_id"));
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "legacy_map_key_id_mismatch")
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "duplicate_legacy_embedded_id")
+    );
     assert!(issues.windows(2).all(|pair| {
         (
             pair[0].entity,

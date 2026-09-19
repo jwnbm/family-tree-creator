@@ -2,6 +2,10 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainError {
+    InvalidDate {
+        field: &'static str,
+        detail: &'static str,
+    },
     MissingEntity {
         entity: &'static str,
         id: Uuid,
@@ -22,6 +26,7 @@ pub enum DomainError {
 impl std::fmt::Display for DomainError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidDate { field, detail } => write!(formatter, "invalid {field}: {detail}"),
             Self::MissingEntity { entity, id } => write!(formatter, "missing {entity} {id}"),
             Self::DuplicateRelation { relation } => write!(formatter, "duplicate {relation}"),
             Self::SelfParentage { person } => {

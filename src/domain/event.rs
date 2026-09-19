@@ -1,5 +1,3 @@
-use std::cmp::Ordering;
-
 use crate::domain::date::HistoricalDate;
 use crate::domain::geometry::Point;
 use crate::domain::{EventId, PersonId, RgbColor};
@@ -46,7 +44,15 @@ pub enum EventLineDirection {
     ArrowToEvent,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub struct EventParticipationKey {
+    pub event: EventId,
+    pub person: PersonId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EventParticipation {
     pub event: EventId,
     pub person: PersonId,
@@ -55,27 +61,10 @@ pub struct EventParticipation {
 }
 
 impl EventParticipation {
-    fn key(&self) -> (EventId, PersonId) {
-        (self.event, self.person)
-    }
-}
-
-impl PartialEq for EventParticipation {
-    fn eq(&self, other: &Self) -> bool {
-        self.key() == other.key()
-    }
-}
-
-impl Eq for EventParticipation {}
-
-impl PartialOrd for EventParticipation {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for EventParticipation {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.key().cmp(&other.key())
+    pub fn key(&self) -> EventParticipationKey {
+        EventParticipationKey {
+            event: self.event,
+            person: self.person,
+        }
     }
 }

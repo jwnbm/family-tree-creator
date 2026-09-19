@@ -1,8 +1,8 @@
 use crate::domain::{
     ChangeSet, DomainError, Event, EventDraft, EventId, EventLineDirection, EventParticipation,
-    MediaId, Parentage, ParentageDraft, ParentageId, ParentageKind, Person, PersonDraft, PersonId,
-    TreeDocument, Union, UnionDraft, UnionId, UnionParticipant, VisualGroup, VisualGroupDraft,
-    VisualGroupId, VisualGroupMember,
+    EventParticipationKey, MediaId, Parentage, ParentageDraft, ParentageId, ParentageKind, Person,
+    PersonDraft, PersonId, TreeDocument, Union, UnionDraft, UnionId, UnionParticipant, VisualGroup,
+    VisualGroupDraft, VisualGroupId, VisualGroupMember,
 };
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -114,12 +114,14 @@ pub fn apply(
 ) -> Result<ChangeSet, DomainError> {
     match command {
         DomainCommand::AddPerson(draft) => {
+            validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
             require_optional_media(document, draft.photo_id)?;
             let id = uuid::Uuid::new_v4();
             document.persons.insert(id, person(id, draft));
             Ok(created(id))
         }
         DomainCommand::UpdatePerson { id, draft } => {
+            validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
             require_person(document, id)?;
             require_optional_media(document, draft.photo_id)?;
             document.persons.insert(id, person(id, draft));
@@ -151,6 +153,10 @@ pub fn apply(
             Ok(created(id))
         }
         DomainCommand::UpdateParentage { id, draft } => {
+            validate_dates(&[
+                ("parentage.valid_from", draft.valid_from),
+                ("parentage.valid_to", draft.valid_to),
+            ])?;
             let existing = document
                 .parentages
                 .get(&id)
@@ -185,11 +191,19 @@ pub fn apply(
             Ok(deleted(id))
         }
         DomainCommand::AddUnion(draft) => {
+            validate_dates(&[
+                ("union.started", draft.started),
+                ("union.ended", draft.ended),
+            ])?;
             let id = uuid::Uuid::new_v4();
             document.unions.insert(id, union(id, draft));
             Ok(created(id))
         }
         DomainCommand::UpdateUnion { id, draft } => {
+            validate_dates(&[
+                ("union.started", draft.started),
+                ("union.ended", draft.ended),
+            ])?;
             require_union(document, id)?;
             document.unions.insert(id, union(id, draft));
             Ok(updated(id))
@@ -259,11 +273,13 @@ pub fn apply(
             Ok(updated(group))
         }
         DomainCommand::AddEvent(draft) => {
+            validate_dates(&[("event.occurred", draft.occurred)])?;
             let id = uuid::Uuid::new_v4();
             document.events.insert(id, event(id, draft));
             Ok(created(id))
         }
         DomainCommand::UpdateEvent { id, draft } => {
+            validate_dates(&[("event.occurred", draft.occurred)])?;
             require_event(document, id)?;
             document.events.insert(id, event(id, draft));
             Ok(updated(id))
@@ -283,10 +299,15 @@ pub fn apply(
                 direction,
                 note,
             };
-            if document.event_participations.contains(&participation) {
+            if document
+                .event_participations
+                .contains_key(&participation.key())
+            {
                 return Err(duplicate("event participation"));
             }
-            document.event_participations.insert(participation);
+            document
+                .event_participations
+                .insert(participation.key(), participation);
             Ok(updated(event))
         }
         DomainCommand::UpdateEventParticipation {
@@ -297,33 +318,26 @@ pub fn apply(
         } => {
             require_event(document, event)?;
             require_person(document, person)?;
-            let old = EventParticipation {
-                event,
-                person,
-                direction: EventLineDirection::Line,
-                note: String::new(),
-            };
-            if !document.event_participations.contains(&old) {
+            let key = EventParticipationKey { event, person };
+            if !document.event_participations.contains_key(&key) {
                 return Err(missing("event participation", event));
             }
-            document.event_participations.replace(EventParticipation {
-                event,
-                person,
-                direction,
-                note,
-            });
+            document.event_participations.insert(
+                key,
+                EventParticipation {
+                    event,
+                    person,
+                    direction,
+                    note,
+                },
+            );
             Ok(updated(event))
         }
         DomainCommand::RemoveEventParticipation { event, person } => {
             require_event(document, event)?;
             require_person(document, person)?;
-            let participation = EventParticipation {
-                event,
-                person,
-                direction: EventLineDirection::Line,
-                note: String::new(),
-            };
-            if !document.event_participations.remove(&participation) {
+            let key = EventParticipationKey { event, person };
+            if document.event_participations.remove(&key).is_none() {
                 return Err(missing("event participation", event));
             }
             Ok(updated(event))
@@ -344,6 +358,28 @@ pub fn apply(
 
 fn remove_person(document: &mut TreeDocument, id: PersonId) -> Result<ChangeSet, DomainError> {
     require_person(document, id)?;
+    let mut owners = std::collections::BTreeSet::new();
+    owners.extend(
+        document
+            .union_participants
+            .iter()
+            .filter(|p| p.person == id && document.unions.contains_key(&p.union))
+            .map(|p| p.union),
+    );
+    owners.extend(
+        document
+            .visual_group_members
+            .iter()
+            .filter(|m| m.person == id && document.visual_groups.contains_key(&m.group))
+            .map(|m| m.group),
+    );
+    owners.extend(
+        document
+            .event_participations
+            .iter()
+            .filter(|(key, _)| key.person == id && document.events.contains_key(&key.event))
+            .map(|(key, _)| key.event),
+    );
     let parentage_ids = document
         .parentages
         .iter()
@@ -363,9 +399,13 @@ fn remove_person(document: &mut TreeDocument, id: PersonId) -> Result<ChangeSet,
         .retain(|member| member.person != id);
     document
         .event_participations
-        .retain(|participation| participation.person != id);
+        .retain(|key, _| key.person != id);
     let mut change = deleted(id);
     change.deleted.extend(parentage_ids);
+    change.updated = owners
+        .into_iter()
+        .filter(|owner| !change.deleted.contains(owner))
+        .collect();
     Ok(change)
 }
 
@@ -408,7 +448,7 @@ fn remove_event(document: &mut TreeDocument, id: EventId) -> Result<ChangeSet, D
     document.events.remove(&id);
     document
         .event_participations
-        .retain(|participation| participation.event != id);
+        .retain(|key, _| key.event != id);
     Ok(deleted(id))
 }
 
@@ -462,6 +502,7 @@ fn person(id: PersonId, draft: PersonDraft) -> Person {
         gender: draft.gender,
         birth: draft.birth,
         death: draft.death,
+        deceased: draft.deceased,
         memo: draft.memo,
         position: draft.position,
         photo_id: draft.photo_id,
@@ -556,4 +597,16 @@ fn require_media(document: &TreeDocument, id: MediaId) -> Result<(), DomainError
 }
 fn require_optional_media(document: &TreeDocument, id: Option<MediaId>) -> Result<(), DomainError> {
     id.map_or(Ok(()), |media_id| require_media(document, media_id))
+}
+
+fn validate_dates(
+    dates: &[(&'static str, Option<crate::domain::date::HistoricalDate>)],
+) -> Result<(), DomainError> {
+    for (field, date) in dates {
+        if let Some(date) = date {
+            date.validate()
+                .map_err(|detail| DomainError::InvalidDate { field, detail })?;
+        }
+    }
+    Ok(())
 }
