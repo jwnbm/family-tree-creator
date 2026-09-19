@@ -1,8 +1,12 @@
 use slint::{Model, ModelRc, VecModel};
 use std::{
+    cell::RefCell,
     collections::VecDeque,
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 use tracing_subscriber::{Layer, layer::Context};
 
@@ -60,34 +64,71 @@ impl UserNotice {
 #[derive(Clone, Default)]
 pub struct OperationLog {
     rows: Rc<VecModel<super::LogRow>>,
+    sequences: Rc<RefCell<VecDeque<u64>>>,
+}
+// One ordering clock for both ingress paths. No user data is encoded in the sequence.
+static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+struct LogEntry {
+    sequence: u64,
+    notice: UserNotice,
+    timestamp: String,
+}
+impl LogEntry {
+    fn new(notice: UserNotice) -> Self {
+        Self {
+            sequence: NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed),
+            notice,
+            timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+        }
+    }
 }
 impl OperationLog {
     pub fn model(&self) -> ModelRc<super::LogRow> {
         self.rows.clone().into()
     }
     pub fn push(&self, notice: UserNotice) {
-        self.push_at(notice, chrono::Local::now().format("%H:%M:%S").to_string());
+        self.merge(LogEntry::new(notice));
     }
-    fn push_at(&self, notice: UserNotice, timestamp: String) {
+    fn merge(&self, entry: LogEntry) {
+        // A delayed trace must never evict a newer direct operation. Merge before notifying.
+        if self.rows.row_count() == 500
+            && self
+                .sequences
+                .borrow()
+                .front()
+                .is_some_and(|oldest| entry.sequence < *oldest)
+        {
+            return;
+        }
         if self.rows.row_count() == 500 {
+            self.sequences.borrow_mut().pop_front();
             self.rows.remove(0);
         }
-        self.rows.push(super::LogRow {
-            timestamp: timestamp.into(),
-            level: match notice.severity {
-                NoticeSeverity::Info => 0,
-                NoticeSeverity::Warning => 1,
-                NoticeSeverity::Error => 2,
+        let index = self
+            .sequences
+            .borrow()
+            .partition_point(|sequence| *sequence < entry.sequence);
+        self.sequences.borrow_mut().insert(index, entry.sequence);
+        let notice = entry.notice;
+        self.rows.insert(
+            index,
+            super::LogRow {
+                timestamp: entry.timestamp.into(),
+                level: match notice.severity {
+                    NoticeSeverity::Info => 0,
+                    NoticeSeverity::Warning => 1,
+                    NoticeSeverity::Error => 2,
+                },
+                code: notice.code as i32,
+                warnings: notice.warnings.try_into().unwrap_or(i32::MAX),
             },
-            code: notice.code as i32,
-            warnings: notice.warnings.try_into().unwrap_or(i32::MAX),
-        });
+        );
     }
     pub fn drain(&self, layer: &SafeLogLayer) {
         let entries =
             { std::mem::take(&mut *layer.entries.lock().unwrap_or_else(|e| e.into_inner())) };
-        for (notice, time) in entries {
-            self.push_at(notice, time);
+        for entry in entries {
+            self.merge(entry);
         }
     }
 }
@@ -95,7 +136,7 @@ impl OperationLog {
 /// events itself. App file notices are inserted directly and excluded to avoid duplicates.
 #[derive(Clone, Default)]
 pub struct SafeLogLayer {
-    entries: Arc<Mutex<VecDeque<(UserNotice, String)>>>,
+    entries: Arc<Mutex<VecDeque<LogEntry>>>,
 }
 impl<S: tracing::Subscriber> Layer<S> for SafeLogLayer {
     fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
@@ -119,6 +160,6 @@ impl<S: tracing::Subscriber> Layer<S> for SafeLogLayer {
         if entries.len() == 500 {
             entries.pop_front();
         }
-        entries.push_back((notice, chrono::Local::now().format("%H:%M:%S").to_string()));
+        entries.push_back(LogEntry::new(notice));
     }
 }

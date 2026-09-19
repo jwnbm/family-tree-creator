@@ -106,7 +106,7 @@ pub enum FileOutcome {
 enum Pending {
     New,
     Open(Box<TreeDocument>, PathBuf, Option<UserNotice>),
-    Legacy(PathBuf, PathBuf, Rc<dyn ConverterPort>),
+    Legacy(PathBuf, PathBuf),
     Close,
 }
 #[derive(Default)]
@@ -235,7 +235,7 @@ impl<R: DocumentRepository> AppController<R> {
                         Ok(None) => return FileOutcome::Cancelled,
                         Err(e) => return self.failure(NoticeCode::DialogFailed, &e),
                     };
-                    return self.request_file_action(Pending::Legacy(path, destination, converter));
+                    return self.request_file_action(Pending::Legacy(path, destination));
                 }
                 Ok(false) => {}
                 Err(e) => return self.failure(NoticeCode::OpenFailed, &e),
@@ -303,24 +303,45 @@ impl<R: DocumentRepository> AppController<R> {
         })
     }
     fn persist_file(&self, save_as: bool) -> FileOutcome {
+        match self.persist_candidate(save_as) {
+            Ok((prepared, destination)) => {
+                self.publish_saved(prepared, destination);
+                FileOutcome::Completed
+            }
+            Err(outcome) => outcome,
+        }
+    }
+    /// Complete all validation, dialogs and repository writes without publishing live state.
+    fn persist_candidate(&self, save_as: bool) -> Result<(Prepared, PathBuf), FileOutcome> {
         let current = self.document_path();
         let use_save_as = save_as || current.is_none();
         let destination = if use_save_as {
             let Some(dialogs) = self.files.borrow().dialogs.clone() else {
-                return FileOutcome::Cancelled;
+                return Err(FileOutcome::Cancelled);
             };
             match dialogs.pick_save(current.as_deref()) {
                 Ok(Some(path)) => path,
-                Ok(None) => return FileOutcome::Cancelled,
-                Err(e) => return self.failure(NoticeCode::DialogFailed, &e),
+                Ok(None) => return Err(FileOutcome::Cancelled),
+                Err(e) => return Err(self.failure(NoticeCode::DialogFailed, &e)),
             }
         } else {
             current.clone().unwrap()
         };
         let prepared = match self.prepare_file() {
             Ok(p) => p,
-            Err(e) => return self.failure(NoticeCode::ResolveEditors, &std::io::Error::other(e)),
+            Err(e) => {
+                return Err(self.failure(NoticeCode::ResolveEditors, &std::io::Error::other(e)));
+            }
         };
+        let conflicts_with_conversion = match self.files.borrow().pending.as_ref() {
+            Some(Pending::Legacy(source, converted)) => {
+                same_path(source, &destination) || same_path(converted, &destination)
+            }
+            _ => false,
+        };
+        if conflicts_with_conversion {
+            return Err(self.failure(NoticeCode::SaveFailed, &RepositoryError::InvalidPath { path: destination, detail: "current save must use a path distinct from legacy source and conversion destination" }));
+        }
         let repository = self.session.borrow().repository();
         let result = if use_save_as {
             repository.save_as(current.as_deref(), &destination, &prepared.document)
@@ -328,8 +349,11 @@ impl<R: DocumentRepository> AppController<R> {
             repository.save(&destination, &prepared.document)
         };
         if let Err(e) = result {
-            return self.failure(NoticeCode::SaveFailed, &e);
+            return Err(self.failure(NoticeCode::SaveFailed, &e));
         }
+        Ok((prepared, destination))
+    }
+    fn publish_saved(&self, prepared: Prepared, destination: PathBuf) {
         // Open was previewed before asking about dirty state. If Save wrote that same file,
         // publish the just-saved candidate rather than the earlier on-disk snapshot.
         if let Some(Pending::Open(document, path, _)) = self.files.borrow_mut().pending.as_mut()
@@ -345,7 +369,6 @@ impl<R: DocumentRepository> AppController<R> {
         self.publish_content_editors(prepared.group, prepared.event, false);
         self.reset_relationships();
         self.notice(UserNotice::new(NoticeCode::Saved));
-        FileOutcome::Completed
     }
     pub fn resolve_file_action(&self, choice: FileDecision) -> FileOutcome {
         let Some(_busy) = self.enter_file_action() else {
@@ -359,26 +382,32 @@ impl<R: DocumentRepository> AppController<R> {
             self.sync_files();
             return FileOutcome::Cancelled;
         }
-        // Conversion is a write, so wait for an explicit dirty-session decision. Load the
-        // converted candidate before saving current edits so conversion/load failure leaves
-        // every live session and editor value untouched.
+        // Finish every cancellable/current-save operation before the converter may write.
+        // Retain saved current state privately until the open candidate has fully loaded.
+        let saved = if choice == FileDecision::Save {
+            match self.persist_candidate(false) {
+                Ok(saved) => Some(saved),
+                Err(outcome) => return outcome,
+            }
+        } else {
+            None
+        };
         let legacy = match self.files.borrow().pending.as_ref() {
-            Some(Pending::Legacy(source, destination, converter)) => {
-                Some((source.clone(), destination.clone(), converter.clone()))
+            Some(Pending::Legacy(source, destination)) => {
+                Some((source.clone(), destination.clone()))
             }
             _ => None,
         };
-        if let Some((source, destination, converter)) = legacy {
-            match self.convert_candidate(source, destination, converter) {
+        if let Some((source, destination)) = legacy {
+            if saved.is_some() {
+                self.operation_log.push(UserNotice::new(NoticeCode::Saved));
+            }
+            match self.convert_candidate(source, destination) {
                 Ok(candidate) => self.files.borrow_mut().pending = Some(candidate),
                 Err(e) => return self.failure(NoticeCode::OpenFailed, &e),
             }
-        }
-        if choice == FileDecision::Save {
-            let result = self.persist_file(false);
-            if result != FileOutcome::Completed {
-                return result;
-            }
+        } else if let Some((prepared, destination)) = saved {
+            self.publish_saved(prepared, destination);
         }
         let pending = self.files.borrow_mut().pending.take();
         let outcome = pending
@@ -389,8 +418,8 @@ impl<R: DocumentRepository> AppController<R> {
     }
     fn finish_file_action(&self, action: Pending) -> FileOutcome {
         let (document, path, notice) = match action {
-            Pending::Legacy(source, destination, converter) => {
-                return match self.convert_candidate(source, destination, converter) {
+            Pending::Legacy(source, destination) => {
+                return match self.convert_candidate(source, destination) {
                     Ok(candidate) => self.finish_file_action(candidate),
                     Err(e) => self.failure(NoticeCode::OpenFailed, &e),
                 };
@@ -422,7 +451,6 @@ impl<R: DocumentRepository> AppController<R> {
         &self,
         source: PathBuf,
         destination: PathBuf,
-        converter: Rc<dyn ConverterPort>,
     ) -> Result<Pending, RepositoryError> {
         if self
             .document_path()
@@ -433,6 +461,15 @@ impl<R: DocumentRepository> AppController<R> {
                 detail: "conversion must not overwrite the current project",
             });
         }
+        let converter =
+            self.files
+                .borrow()
+                .converter
+                .clone()
+                .ok_or_else(|| RepositoryError::InvalidPath {
+                    path: source.clone(),
+                    detail: "legacy converter is unavailable",
+                })?;
         let report = converter.convert(&source, &destination)?;
         let repository = self.session.borrow().repository();
         let document = repository.load(&destination)?;

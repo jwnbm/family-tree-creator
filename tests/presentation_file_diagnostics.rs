@@ -84,4 +84,38 @@ fn diagnostics_keep_complete_error_sources_out_of_visible_log_and_never_recurse(
         assert_eq!(row.code, NoticeCode::Diagnostic as i32);
         assert_eq!(row.level, 2);
     }
+    let mixed_layer = SafeLogLayer::default();
+    let mixed = OperationLog::default();
+    tracing::subscriber::with_default(
+        tracing_subscriber::registry().with(mixed_layer.clone()),
+        || {
+            tracing::info!(target: "document_session", "edit");
+            mixed.push(family_tree_creator::presentation::UserNotice::new(
+                NoticeCode::Saved,
+            ));
+            mixed.drain(&mixed_layer);
+            assert_eq!(
+                mixed.model().iter().map(|r| r.code).collect::<Vec<_>>(),
+                vec![NoticeCode::Edited as i32, NoticeCode::Saved as i32]
+            );
+            for index in 0..600 {
+                tracing::info!(target: "document_session", "edit");
+                let mut notice =
+                    family_tree_creator::presentation::UserNotice::new(NoticeCode::Saved);
+                notice.warnings = index;
+                mixed.push(notice);
+            }
+            mixed.drain(&mixed_layer);
+            assert_eq!(mixed.model().row_count(), 500);
+            for (row, index) in (350..600).enumerate() {
+                assert_eq!(
+                    mixed.model().row_data(row * 2).unwrap().code,
+                    NoticeCode::Edited as i32
+                );
+                let saved = mixed.model().row_data(row * 2 + 1).unwrap();
+                assert_eq!(saved.code, NoticeCode::Saved as i32);
+                assert_eq!(saved.warnings, index);
+            }
+        },
+    );
 }

@@ -33,6 +33,18 @@ export component MainWindow inherits Window {
     callback file-save();
     callback file-save-as();
     callback file-close();
+    out property <[string]> file-menu-labels: [@tr("New"), @tr("Open"), @tr("Save"), @tr("Save as"), @tr("Close")];
+    out property <bool> file-menu-enabled: !root.file-confirmation;
+    callback file-menu-selected(int);
+    file-menu-selected(index) => {
+        if root.file-menu-enabled {
+            if index == 0 { root.file-new(); }
+            else if index == 1 { root.file-open(); }
+            else if index == 2 { root.file-save(); }
+            else if index == 3 { root.file-save-as(); }
+            else if index == 4 { root.file-close(); }
+        }
+    }
     callback file-resolved(int);
     callback notice-dismissed();
     in property <[PersonRowVm]> people;
@@ -92,13 +104,25 @@ export component MainWindow inherits Window {
     preferred-width: 1200px;
     preferred-height: 760px;
 
+    MenuBar {
+        Menu {
+            title: @tr("File"); enabled: root.file-menu-enabled;
+            MenuItem { title: root.file-menu-labels[0]; enabled: root.file-menu-enabled; shortcut: @keys(Control + N); activated => { root.file-menu-selected(0); } }
+            MenuItem { title: root.file-menu-labels[1]; enabled: root.file-menu-enabled; shortcut: @keys(Control + O); activated => { root.file-menu-selected(1); } }
+            MenuItem { title: root.file-menu-labels[2]; enabled: root.file-menu-enabled; shortcut: @keys(Control + S); activated => { root.file-menu-selected(2); } }
+            MenuItem { title: root.file-menu-labels[3]; enabled: root.file-menu-enabled; shortcut: @keys(Control + Shift + S); activated => { root.file-menu-selected(3); } }
+            MenuSeparator {}
+            MenuItem { title: root.file-menu-labels[4]; enabled: root.file-menu-enabled; activated => { root.file-menu-selected(4); } }
+        }
+    }
+
     shortcuts := FocusScope {
       width: parent.width; height: parent.height;
       key-pressed(event) => {
         if event.modifiers.control && !root.file-confirmation {
-            if event.text == "n" { root.file-new(); return accept; }
-            if event.text == "o" { root.file-open(); return accept; }
-            if event.text == "s" { if event.modifiers.shift { root.file-save-as(); } else { root.file-save(); } return accept; }
+            if event.text == "n" || event.text == "N" { root.file-menu-selected(0); return accept; }
+            if event.text == "o" || event.text == "O" { root.file-menu-selected(1); return accept; }
+            if event.text == "s" || event.text == "S" { root.file-menu-selected(event.modifiers.shift ? 3 : 2); return accept; }
         }
         return reject;
       }
@@ -112,7 +136,6 @@ export component MainWindow inherits Window {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 18px;
-                Text { text: @tr("File"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
                 Text { text: @tr("Edit"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
                 Text { text: @tr("View"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
                 Text { text: @tr("Help"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
