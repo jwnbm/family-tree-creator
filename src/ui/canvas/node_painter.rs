@@ -1,11 +1,11 @@
 use eframe::egui;
 
 use crate::app::NODE_CORNER_RADIUS;
+use crate::application::ThemePreset;
 use crate::core::i18n::Language;
 use crate::core::layout::LayoutEngine;
 use crate::core::tree::{FamilyTree, Gender, Person, PersonDisplayMode, PersonId};
 use crate::infrastructure::PhotoTextureCache;
-use crate::ui::NodeColorThemePreset;
 
 const NAME_AREA_HEIGHT: f32 = 30.0;
 
@@ -71,10 +71,10 @@ pub const HIGH_CONTRAST_NODE_COLOR_THEME: NodeColorTheme = NodeColorTheme {
     default_stroke_width: 1.0,
 };
 
-pub fn node_color_theme_from_preset(preset: NodeColorThemePreset) -> &'static NodeColorTheme {
+pub fn node_color_theme_from_preset(preset: ThemePreset) -> &'static NodeColorTheme {
     match preset {
-        NodeColorThemePreset::Default => &DEFAULT_NODE_COLOR_THEME,
-        NodeColorThemePreset::HighContrast => &HIGH_CONTRAST_NODE_COLOR_THEME,
+        ThemePreset::Default => &DEFAULT_NODE_COLOR_THEME,
+        ThemePreset::HighContrast => &HIGH_CONTRAST_NODE_COLOR_THEME,
     }
 }
 

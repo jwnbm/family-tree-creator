@@ -8,5 +8,9 @@ fn main() {
         println!("cargo:rerun-if-changed={source}");
     }
 
-    slint_build::compile("ui/main-window.slint").expect("the Slint workbench UI must compile");
+    let config = slint_build::CompilerConfiguration::new()
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None)
+        .with_bundled_translations("translations");
+    slint_build::compile_with_config("ui/main-window.slint", config)
+        .expect("the Slint workbench UI must compile");
 }

@@ -1,0 +1,109 @@
+msgid ""
+msgstr ""
+"Language: ja\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+
+msgid "Add person"
+msgstr "人物を追加"
+
+msgid "Default"
+msgstr "標準"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "English"
+msgstr "英語"
+
+msgid "Events"
+msgstr "イベント"
+
+msgid "Events selected"
+msgstr "イベントを選択しました"
+
+msgid "Family Tree Workbench"
+msgstr "家系図ワークベンチ"
+
+msgid "File"
+msgstr "ファイル"
+
+msgid "Groups"
+msgstr "グループ"
+
+msgid "Groups selected"
+msgstr "グループを選択しました"
+
+msgid "Help"
+msgstr "ヘルプ"
+
+msgid "High contrast"
+msgstr "ハイコントラスト"
+
+msgid "Inspector"
+msgstr "インスペクター"
+
+msgid "Japanese"
+msgstr "日本語"
+
+msgid "Language"
+msgstr "言語"
+
+msgid "Log: shell ready"
+msgstr "ログ: シェル準備完了"
+
+msgid "Logs"
+msgstr "ログ"
+
+msgid "Logs selected"
+msgstr "ログを選択しました"
+
+msgid "Navigate"
+msgstr "移動"
+
+msgid "New"
+msgstr "新規"
+
+msgid "Open"
+msgstr "開く"
+
+msgid "People"
+msgstr "人物"
+
+msgid "People selected"
+msgstr "人物を選択しました"
+
+msgid "Ready"
+msgstr "準備完了"
+
+msgid "Relationships"
+msgstr "関係"
+
+msgid "Relationships selected"
+msgstr "関係を選択しました"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Select an item in {0} to inspect it."
+msgstr "{0} の項目を選択して確認します。"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Settings could not be saved"
+msgstr "設定を保存できませんでした"
+
+msgid "Settings selected"
+msgstr "設定を選択しました"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "This area will show the selected workbench content."
+msgstr "ここに選択したワークベンチの内容が表示されます。"
+
+msgid "View"
+msgstr "表示"
+
+msgid "Workspace summary"
+msgstr "ワークスペースの概要"

@@ -1,6 +1,6 @@
 use crate::app::App;
+use crate::application::ThemePreset;
 use crate::core::i18n::Language;
-use crate::ui::NodeColorThemePreset;
 
 /// 設定タブのUI描画トレイト
 pub trait SettingsTabRenderer {
@@ -44,14 +44,14 @@ impl SettingsTabRenderer for App {
             has_changed |= ui
                 .radio_value(
                     &mut self.ui.node_color_theme,
-                    NodeColorThemePreset::Default,
+                    ThemePreset::Default,
                     t("node_color_theme_default"),
                 )
                 .changed();
             has_changed |= ui
                 .radio_value(
                     &mut self.ui.node_color_theme,
-                    NodeColorThemePreset::HighContrast,
+                    ThemePreset::HighContrast,
                     t("node_color_theme_high_contrast"),
                 )
                 .changed();

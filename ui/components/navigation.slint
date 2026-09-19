@@ -1,11 +1,12 @@
 import { Button } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
 
 export component Navigation inherits Rectangle {
     in-out property <int> selected-index: 0;
     callback selected(int);
 
-    background: #f4f6f8;
-    border-color: #d7dce2;
+    background: AppSettings.panel-background;
+    border-color: AppSettings.border-color;
     border-width: 1px;
 
     VerticalLayout {
@@ -13,11 +14,11 @@ export component Navigation inherits Rectangle {
         spacing: 6px;
 
         Text {
-            text: "Navigate";
+            text: @tr("Navigate");
             font-weight: 700;
         }
 
-        for section[index] in ["People", "Relationships", "Groups", "Events", "Settings", "Logs"]: Button {
+        for section[index] in [@tr("People"), @tr("Relationships"), @tr("Groups"), @tr("Events"), @tr("Settings"), @tr("Logs")]: Button {
             text: section;
             primary: root.selected-index == index;
             clicked => {

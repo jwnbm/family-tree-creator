@@ -1,5 +1,5 @@
 use eframe::egui;
-use serde::{Deserialize, Serialize};
+use crate::application::ThemePreset;
 use crate::core::tree::{Gender, PersonId, EventId, EventRelationType, PersonDisplayMode};
 use crate::core::i18n::Language;
 use crate::infrastructure::PhotoTextureCache;
@@ -326,16 +326,10 @@ pub enum SideTab {
     Settings,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum NodeColorThemePreset {
-    Default,
-    HighContrast,
-}
-
 pub struct UiState {
     pub side_tab: SideTab,
     pub language: Language,
-    pub node_color_theme: NodeColorThemePreset,
+    pub node_color_theme: ThemePreset,
     pub show_about_dialog: bool,
     pub show_license_dialog: bool,
 }
@@ -345,7 +339,7 @@ impl Default for UiState {
         Self {
             side_tab: SideTab::Persons,
             language: Language::Japanese,
-            node_color_theme: NodeColorThemePreset::Default,
+            node_color_theme: ThemePreset::Default,
             show_about_dialog: false,
             show_license_dialog: false,
         }

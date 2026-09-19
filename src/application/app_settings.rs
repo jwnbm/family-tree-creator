@@ -1,51 +1,107 @@
-use std::error::Error;
-use std::fmt;
+use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::core::i18n::Language;
-use crate::ui::NodeColorThemePreset;
 
-const SETTINGS_DIR_NAME: &str = ".family-tree-creator";
+const LEGACY_SETTINGS_DIR_NAME: &str = ".family-tree-creator";
+const CANONICAL_SETTINGS_DIR_NAME: &str = "FamilyTreeCreator";
 const SETTINGS_FILE_NAME: &str = "settings.toml";
+const MIN_GRID_SIZE: f32 = 10.0;
+const MAX_GRID_SIZE: f32 = 200.0;
 
-#[derive(Debug)]
-pub enum AppSettingsError {
-    CreateDirectory(String),
-    Read(String),
-    Write(String),
-    Serialize(String),
-    Deserialize(String),
+/// The color treatment used for the canvas and workbench chrome.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ThemePreset {
+    Default,
+    HighContrast,
 }
 
-impl fmt::Display for AppSettingsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            AppSettingsError::CreateDirectory(message) => {
-                write!(f, "Failed to create settings directory: {message}")
-            }
-            AppSettingsError::Read(message) => write!(f, "Failed to read settings file: {message}"),
-            AppSettingsError::Write(message) => write!(f, "Failed to write settings file: {message}"),
-            AppSettingsError::Serialize(message) => {
-                write!(f, "Failed to serialize settings: {message}")
-            }
-            AppSettingsError::Deserialize(message) => {
-                write!(f, "Failed to parse settings file: {message}")
-            }
+/// Explicit filesystem inputs used for settings resolution.
+///
+/// Keeping these inputs separate from process environment and current directory makes
+/// path behavior deterministic and safe to exercise in concurrent tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettingsLocations {
+    appdata: Option<PathBuf>,
+    current_dir: PathBuf,
+}
+
+impl SettingsLocations {
+    pub fn new(appdata: Option<PathBuf>, current_dir: PathBuf) -> Self {
+        Self {
+            appdata,
+            current_dir,
         }
+    }
+
+    pub fn settings_path(&self) -> PathBuf {
+        match &self.appdata {
+            Some(appdata) => appdata
+                .join(CANONICAL_SETTINGS_DIR_NAME)
+                .join(SETTINGS_FILE_NAME),
+            None => self.legacy_path(),
+        }
+    }
+
+    pub fn legacy_path(&self) -> PathBuf {
+        self.current_dir
+            .join(LEGACY_SETTINGS_DIR_NAME)
+            .join(SETTINGS_FILE_NAME)
+    }
+
+    fn uses_canonical_path(&self) -> bool {
+        self.appdata.is_some()
     }
 }
 
-impl Error for AppSettingsError {}
+#[derive(Debug, Error)]
+pub enum AppSettingsError {
+    #[error("failed to determine the current directory: {source}")]
+    CurrentDirectory {
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to create settings directory {path}: {source}")]
+    CreateDirectory {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to read settings file {path}: {source}")]
+    Read {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to write settings file {path}: {source}")]
+    Write {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("failed to serialize settings: {source}")]
+    Serialize {
+        #[source]
+        source: toml::ser::Error,
+    },
+    #[error("failed to parse settings file {path}: {source}")]
+    Deserialize {
+        path: PathBuf,
+        #[source]
+        source: toml::de::Error,
+    },
+}
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AppSettings {
     pub language: Language,
     pub show_grid: bool,
     pub grid_size: f32,
-    pub node_color_theme: NodeColorThemePreset,
+    pub node_color_theme: ThemePreset,
 }
 
 impl Default for AppSettings {
@@ -54,44 +110,111 @@ impl Default for AppSettings {
             language: Language::Japanese,
             show_grid: true,
             grid_size: 50.0,
-            node_color_theme: NodeColorThemePreset::Default,
+            node_color_theme: ThemePreset::Default,
         }
     }
 }
 
 impl AppSettings {
     pub fn load_from_default_path() -> Result<Option<Self>, AppSettingsError> {
-        let path = default_settings_path();
-        if !path.exists() {
-            return Ok(None);
+        Self::load_from_locations(&default_locations()?)
+    }
+
+    pub fn load_from_locations(
+        locations: &SettingsLocations,
+    ) -> Result<Option<Self>, AppSettingsError> {
+        let settings_path = locations.settings_path();
+        if settings_path.exists() {
+            return read_settings(&settings_path).map(Some);
         }
 
-        let content = fs::read_to_string(&path)
-            .map_err(|error| AppSettingsError::Read(error.to_string()))?;
+        let legacy_path = locations.legacy_path();
+        if locations.uses_canonical_path() && legacy_path.exists() {
+            let settings = read_settings(&legacy_path)?;
+            settings.save_to_locations(locations)?;
+            return Ok(Some(settings));
+        }
 
-        let settings = toml::from_str::<AppSettings>(&content)
-            .map_err(|error| AppSettingsError::Deserialize(error.to_string()))?;
-
-        Ok(Some(settings))
+        Ok(None)
     }
 
     pub fn save_to_default_path(&self) -> Result<(), AppSettingsError> {
-        let dir = default_settings_dir();
-        fs::create_dir_all(&dir)
-            .map_err(|error| AppSettingsError::CreateDirectory(error.to_string()))?;
+        self.save_to_locations(&default_locations()?)
+    }
 
-        let serialized = toml::to_string_pretty(self)
-            .map_err(|error| AppSettingsError::Serialize(error.to_string()))?;
+    pub fn save_to_locations(&self, locations: &SettingsLocations) -> Result<(), AppSettingsError> {
+        let settings = self.normalized();
+        write_settings(&locations.settings_path(), &settings)
+    }
 
-        fs::write(default_settings_path(), serialized)
-            .map_err(|error| AppSettingsError::Write(error.to_string()))
+    pub fn normalized(mut self) -> Self {
+        self.grid_size = if self.grid_size.is_finite() {
+            self.grid_size.clamp(MIN_GRID_SIZE, MAX_GRID_SIZE)
+        } else {
+            Self::default().grid_size
+        };
+        self
+    }
+
+    pub fn bundled_language_key(self) -> &'static str {
+        match self.language {
+            Language::Japanese => "ja",
+            Language::English => "en",
+        }
     }
 }
 
-fn default_settings_dir() -> PathBuf {
-    PathBuf::from(SETTINGS_DIR_NAME)
+fn default_locations() -> Result<SettingsLocations, AppSettingsError> {
+    let current_dir =
+        env::current_dir().map_err(|source| AppSettingsError::CurrentDirectory { source })?;
+    Ok(SettingsLocations::new(
+        env::var_os("APPDATA").map(PathBuf::from),
+        current_dir,
+    ))
 }
 
-fn default_settings_path() -> PathBuf {
-    default_settings_dir().join(SETTINGS_FILE_NAME)
+fn read_settings(path: &Path) -> Result<AppSettings, AppSettingsError> {
+    let content = fs::read_to_string(path).map_err(|source| AppSettingsError::Read {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    toml::from_str::<AppSettings>(&content)
+        .map(AppSettings::normalized)
+        .map_err(|source| AppSettingsError::Deserialize {
+            path: path.to_path_buf(),
+            source,
+        })
+}
+
+fn write_settings(path: &Path, settings: &AppSettings) -> Result<(), AppSettingsError> {
+    let directory = path
+        .parent()
+        .expect("settings file path always has a parent");
+    fs::create_dir_all(directory).map_err(|source| AppSettingsError::CreateDirectory {
+        path: directory.to_path_buf(),
+        source,
+    })?;
+    let serialized = toml::to_string_pretty(settings)
+        .map_err(|source| AppSettingsError::Serialize { source })?;
+
+    let mut temporary =
+        tempfile::NamedTempFile::new_in(directory).map_err(|source| AppSettingsError::Write {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    use std::io::Write;
+    temporary
+        .write_all(serialized.as_bytes())
+        .and_then(|()| temporary.flush())
+        .map_err(|source| AppSettingsError::Write {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    temporary
+        .persist(path)
+        .map_err(|error| AppSettingsError::Write {
+            path: path.to_path_buf(),
+            source: error.error,
+        })?;
+    Ok(())
 }

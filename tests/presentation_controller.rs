@@ -3,7 +3,7 @@ use std::path::Path;
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession, RepositoryError},
     domain::TreeDocument,
-    presentation::{AppController, Section},
+    presentation::{AppController, MainWindow, Section},
 };
 
 #[derive(Default)]
@@ -49,4 +49,19 @@ fn navigation_index_changes_the_active_section() {
     assert_eq!(controller.active_section(), Section::Events);
     assert!(!controller.select_navigation_index(99));
     assert_eq!(controller.active_section(), Section::Events);
+}
+
+#[test]
+fn programmatic_navigation_keeps_the_root_selected_section_in_sync_without_showing_a_window() {
+    let controller = test_controller();
+    let window = MainWindow::new().unwrap();
+    controller.bind(&window);
+
+    assert!(controller.select_navigation_index(4));
+    assert_eq!(controller.active_section(), Section::Settings);
+    assert_eq!(window.get_selected_section(), 4);
+
+    window.invoke_navigation_selected(2);
+    assert_eq!(controller.active_section(), Section::Groups);
+    assert_eq!(window.get_selected_section(), 2);
 }

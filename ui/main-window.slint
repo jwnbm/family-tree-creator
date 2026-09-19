@@ -2,13 +2,35 @@ import { Button } from "std-widgets.slint";
 import { Navigation } from "components/navigation.slint";
 import { Inspector } from "components/inspector.slint";
 import { StatusBar } from "components/status-bar.slint";
+import { AppSettings } from "globals/app-settings.slint";
+export { AppSettings } from "globals/app-settings.slint";
 
 export component MainWindow inherits Window {
-    in-out property <string> active-section-label: "People";
-    in-out property <string> status-message: "Ready";
+    in-out property <int> selected-section: 0;
+    in-out property <string> settings-error: "";
+    private property <string> active-section-label: {
+        if root.selected-section == 0 { @tr("People") }
+        else if root.selected-section == 1 { @tr("Relationships") }
+        else if root.selected-section == 2 { @tr("Groups") }
+        else if root.selected-section == 3 { @tr("Events") }
+        else if root.selected-section == 4 { @tr("Settings") }
+        else { @tr("Logs") }
+    }
+    private property <string> status-message: {
+        if root.settings-error != "" {
+            @tr("Settings could not be saved") + ": " + root.settings-error
+        } else if root.selected-section == 0 { @tr("People selected") }
+        else if root.selected-section == 1 { @tr("Relationships selected") }
+        else if root.selected-section == 2 { @tr("Groups selected") }
+        else if root.selected-section == 3 { @tr("Events selected") }
+        else if root.selected-section == 4 { @tr("Settings selected") }
+        else { @tr("Logs selected") }
+    }
     callback navigation-selected(int);
+    callback language-selected(string);
+    callback theme-selected(bool);
 
-    title: "Family Tree Workbench";
+    title: @tr("Family Tree Workbench");
     min-width: 960px;
     min-height: 640px;
     preferred-width: 1200px;
@@ -19,30 +41,30 @@ export component MainWindow inherits Window {
 
         Rectangle {
             height: 30px;
-            background: #2c3e50;
+            background: AppSettings.chrome-background;
             HorizontalLayout {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 18px;
-                Text { text: "File"; color: white; vertical-alignment: center; }
-                Text { text: "Edit"; color: white; vertical-alignment: center; }
-                Text { text: "View"; color: white; vertical-alignment: center; }
-                Text { text: "Help"; color: white; vertical-alignment: center; }
+                Text { text: @tr("File"); color: white; vertical-alignment: center; }
+                Text { text: @tr("Edit"); color: white; vertical-alignment: center; }
+                Text { text: @tr("View"); color: white; vertical-alignment: center; }
+                Text { text: @tr("Help"); color: white; vertical-alignment: center; }
             }
         }
 
         Rectangle {
             height: 44px;
-            background: #ffffff;
-            border-color: #d7dce2;
+            background: AppSettings.canvas-background;
+            border-color: AppSettings.border-color;
             border-width: 1px;
             HorizontalLayout {
                 padding: 6px;
                 spacing: 6px;
-                Button { text: "New"; }
-                Button { text: "Open"; }
-                Button { text: "Save"; }
-                Button { text: "Add person"; }
+                Button { text: @tr("New"); }
+                Button { text: @tr("Open"); }
+                Button { text: @tr("Save"); }
+                Button { text: @tr("Add person"); }
             }
         }
 
@@ -52,27 +74,48 @@ export component MainWindow inherits Window {
 
             Navigation {
                 width: 190px;
-                selected(index) => { root.navigation-selected(index); }
+                selected-index: root.selected-section;
+                selected(index) => {
+                    root.selected-section = index;
+                    root.navigation-selected(index);
+                }
             }
 
             Rectangle {
                 horizontal-stretch: 1;
-                background: #ffffff;
+                background: AppSettings.canvas-background;
                 VerticalLayout {
                     padding: 24px;
                     spacing: 10px;
                     Text {
                         text: root.active-section-label;
+                        color: AppSettings.foreground;
                         font-size: 24px;
                         font-weight: 700;
                     }
-                    Text {
-                        text: "Workspace summary";
-                        font-size: 18px;
+                    if root.selected-section == 4 : VerticalLayout {
+                        spacing: 6px;
+                        Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 18px; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button { text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
+                            Button { text: @tr("English"); clicked => { root.language-selected("en"); } }
+                        }
+                        Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 18px; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Button { text: @tr("Default"); clicked => { root.theme-selected(false); } }
+                            Button { text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
+                        }
                     }
-                    Text {
-                        text: "This area will show the selected workbench content.";
-                        wrap: word-wrap;
+                    if root.selected-section != 4 : VerticalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Workspace summary"); color: AppSettings.foreground; font-size: 18px; }
+                        Text {
+                            text: @tr("This area will show the selected workbench content.");
+                            color: AppSettings.foreground;
+                            wrap: word-wrap;
+                        }
                     }
                 }
             }

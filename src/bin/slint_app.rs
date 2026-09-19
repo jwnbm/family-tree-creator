@@ -14,5 +14,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let controller = AppController::new(session);
     let window = MainWindow::new()?;
     controller.bind(&window);
+    if let Err(error) = controller.load_settings_from_default_path() {
+        window.set_settings_error(error.to_string().into());
+    }
     window.run()
 }

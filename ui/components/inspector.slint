@@ -1,8 +1,10 @@
-export component Inspector inherits Rectangle {
-    in property <string> section-name: "People";
+import { AppSettings } from "../globals/app-settings.slint";
 
-    background: #fafbfc;
-    border-color: #d7dce2;
+export component Inspector inherits Rectangle {
+    in property <string> section-name: @tr("People");
+
+    background: AppSettings.inspector-background;
+    border-color: AppSettings.border-color;
     border-width: 1px;
 
     VerticalLayout {
@@ -10,11 +12,11 @@ export component Inspector inherits Rectangle {
         spacing: 8px;
 
         Text {
-            text: "Inspector";
+            text: @tr("Inspector");
             font-weight: 700;
         }
         Text {
-            text: "Select an item in " + root.section-name + " to inspect it.";
+            text: @tr("Select an item in {0} to inspect it.", root.section-name);
             wrap: word-wrap;
         }
     }

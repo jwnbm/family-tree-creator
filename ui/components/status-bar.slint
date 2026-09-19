@@ -1,8 +1,10 @@
-export component StatusBar inherits Rectangle {
-    in property <string> message: "Ready";
+import { AppSettings } from "../globals/app-settings.slint";
 
-    background: #eef1f4;
-    border-color: #d7dce2;
+export component StatusBar inherits Rectangle {
+    in property <string> message: @tr("Ready");
+
+    background: AppSettings.status-background;
+    border-color: AppSettings.border-color;
     border-width: 1px;
 
     HorizontalLayout {
@@ -10,7 +12,7 @@ export component StatusBar inherits Rectangle {
         padding-right: 10px;
         spacing: 18px;
 
-        Text { text: root.message; vertical-alignment: center; }
-        Text { text: "Log: shell ready"; vertical-alignment: center; }
+        Text { text: root.message; color: AppSettings.foreground; vertical-alignment: center; }
+        Text { text: @tr("Log: shell ready"); color: AppSettings.foreground; vertical-alignment: center; }
     }
 }

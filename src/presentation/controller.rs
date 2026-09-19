@@ -1,10 +1,88 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Weak};
+use thiserror::Error;
 
-use crate::application::{DocumentRepository, DocumentSession};
+use crate::{
+    application::{
+        AppSettings, AppSettingsError, DocumentRepository, DocumentSession, ThemePreset,
+    },
+    core::i18n::Language,
+};
 
-use super::MainWindow;
+use super::{AppSettings as SlintAppSettings, MainWindow};
+
+/// Workbench colors represented independently of the Slint runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThemePalette {
+    pub canvas_background: (u8, u8, u8),
+    pub chrome_background: (u8, u8, u8),
+    pub panel_background: (u8, u8, u8),
+    pub inspector_background: (u8, u8, u8),
+    pub status_background: (u8, u8, u8),
+    pub border: (u8, u8, u8),
+    pub foreground: (u8, u8, u8),
+    pub accent: (u8, u8, u8),
+}
+
+const DEFAULT_PALETTE: ThemePalette = ThemePalette {
+    canvas_background: (255, 255, 255),
+    chrome_background: (44, 62, 80),
+    panel_background: (244, 246, 248),
+    inspector_background: (250, 251, 252),
+    status_background: (238, 241, 244),
+    border: (215, 220, 226),
+    foreground: (16, 24, 32),
+    accent: (0, 95, 204),
+};
+
+const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
+    canvas_background: (0, 0, 0),
+    chrome_background: (0, 0, 0),
+    panel_background: (0, 0, 0),
+    inspector_background: (0, 0, 0),
+    status_background: (0, 0, 0),
+    border: (255, 255, 255),
+    foreground: (255, 255, 255),
+    accent: (255, 255, 0),
+};
+
+/// GUI-ready application settings, normalized before they reach Slint.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlintSettings {
+    pub language_key: &'static str,
+    pub grid_size: f32,
+    pub palette: ThemePalette,
+}
+
+impl From<&AppSettings> for SlintSettings {
+    fn from(settings: &AppSettings) -> Self {
+        let settings = settings.normalized();
+        Self {
+            language_key: settings.bundled_language_key(),
+            grid_size: settings.grid_size,
+            palette: match settings.node_color_theme {
+                ThemePreset::Default => DEFAULT_PALETTE,
+                ThemePreset::HighContrast => HIGH_CONTRAST_PALETTE,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum SettingsChangeError {
+    #[error("unsupported bundled language key: {0}")]
+    UnsupportedLanguage(String),
+    #[error("failed to select bundled translation: {0}")]
+    Translation(#[source] slint::SelectBundledTranslationError),
+    #[error("failed to load settings: {0}")]
+    Load(#[source] AppSettingsError),
+    #[error("failed to persist settings after applying the runtime change: {0}")]
+    Persistence(#[source] AppSettingsError),
+}
 
 /// The workbench area currently selected in the shell navigation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,22 +108,24 @@ impl Section {
         }
     }
 
-    fn label(self) -> &'static str {
+    fn navigation_index(self) -> i32 {
         match self {
-            Self::People => "People",
-            Self::Relationships => "Relationships",
-            Self::Groups => "Groups",
-            Self::Events => "Events",
-            Self::Settings => "Settings",
-            Self::Logs => "Logs",
+            Self::People => 0,
+            Self::Relationships => 1,
+            Self::Groups => 2,
+            Self::Events => 3,
+            Self::Settings => 4,
+            Self::Logs => 5,
         }
     }
 }
 
-/// Read-only session state and shell-navigation binding for the Slint workbench.
+/// Read-only session state and workbench bindings for the Slint shell.
 pub struct AppController<R> {
     session: DocumentSession<R>,
     active_section: Rc<Cell<Section>>,
+    settings: Rc<RefCell<AppSettings>>,
+    window: Rc<RefCell<Option<Weak<MainWindow>>>>,
 }
 
 impl<R: DocumentRepository> AppController<R> {
@@ -53,6 +133,8 @@ impl<R: DocumentRepository> AppController<R> {
         Self {
             session,
             active_section: Rc::new(Cell::new(Section::People)),
+            settings: Rc::new(RefCell::new(AppSettings::default())),
+            window: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -69,30 +151,179 @@ impl<R: DocumentRepository> AppController<R> {
     }
 
     /// Maps a navigation index to a section, returning false for an unknown index.
+    /// When a window is bound, this is also the single programmatic UI update path.
     pub fn select_navigation_index(&self, index: i32) -> bool {
-        Self::update_active_section(&self.active_section, index).is_some()
+        let Some(section) = Section::from_navigation_index(index) else {
+            return false;
+        };
+        self.active_section.set(section);
+        self.update_section_in_window(section);
+        true
     }
 
-    /// Connects shell navigation without retaining the window beyond its lifetime.
+    /// Loads settings after a window exists, because Slint bundled translations require it.
+    pub fn load_settings_from_default_path(&self) -> Result<(), SettingsChangeError> {
+        if let Some(settings) = AppSettings::load_from_default_path().map_err(SettingsChangeError::Load)?
+        {
+            self.apply_loaded_settings(settings)?;
+        } else {
+            self.apply_loaded_settings(AppSettings::default())?;
+        }
+        Ok(())
+    }
+
+    /// Connects navigation and settings callbacks without retaining the window beyond its lifetime.
     pub fn bind(&self, window: &MainWindow) {
+        *self.window.borrow_mut() = Some(window.as_weak());
+        self.update_section_in_window(self.active_section.get());
+        self.apply_settings_to_window();
+
         let active_section = Rc::clone(&self.active_section);
         let weak_window = window.as_weak();
-
         window.on_navigation_selected(move |index| {
-            let Some(section) = Self::update_active_section(&active_section, index) else {
+            let Some(section) = Section::from_navigation_index(index) else {
                 return;
             };
-
+            active_section.set(section);
             if let Some(window) = weak_window.upgrade() {
-                window.set_active_section_label(section.label().into());
-                window.set_status_message(format!("{} selected", section.label()).into());
+                window.set_selected_section(section.navigation_index());
+            }
+        });
+
+        let settings = Rc::clone(&self.settings);
+        let weak_window = window.as_weak();
+        window.on_language_selected(move |language_key| {
+            let result = change_language(&settings, language_key.as_str());
+            if let Some(window) = weak_window.upgrade() {
+                match result {
+                    Ok(()) => window.set_settings_error("".into()),
+                    Err(error) => window.set_settings_error(error.to_string().into()),
+                }
+            }
+        });
+
+        let settings = Rc::clone(&self.settings);
+        let weak_window = window.as_weak();
+        window.on_theme_selected(move |high_contrast| {
+            let mut configured = settings.borrow_mut();
+            configured.node_color_theme = if high_contrast {
+                ThemePreset::HighContrast
+            } else {
+                ThemePreset::Default
+            };
+            let mapped = SlintSettings::from(&*configured);
+            if let Some(window) = weak_window.upgrade() {
+                apply_slint_settings(&window, mapped);
+                match configured.save_to_default_path() {
+                    Ok(()) => window.set_settings_error("".into()),
+                    Err(error) => window.set_settings_error(
+                        SettingsChangeError::Persistence(error).to_string().into(),
+                    ),
+                }
             }
         });
     }
 
-    fn update_active_section(active_section: &Cell<Section>, index: i32) -> Option<Section> {
-        let section = Section::from_navigation_index(index)?;
-        active_section.set(section);
-        Some(section)
+    fn apply_loaded_settings(&self, settings: AppSettings) -> Result<(), SettingsChangeError> {
+        slint::select_bundled_translation(settings.bundled_language_key())
+            .map_err(SettingsChangeError::Translation)?;
+        *self.settings.borrow_mut() = settings.normalized();
+        self.apply_settings_to_window();
+        Ok(())
+    }
+
+    fn apply_settings_to_window(&self) {
+        let mapped = SlintSettings::from(&*self.settings.borrow());
+        if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+            apply_slint_settings(&window, mapped);
+        }
+    }
+
+    fn update_section_in_window(&self, section: Section) {
+        if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+            window.set_selected_section(section.navigation_index());
+        }
+    }
+}
+
+fn change_language(
+    settings: &RefCell<AppSettings>,
+    language_key: &str,
+) -> Result<(), SettingsChangeError> {
+    change_language_with(
+        settings,
+        language_key,
+        |key| slint::select_bundled_translation(key).map_err(SettingsChangeError::Translation),
+        AppSettings::save_to_default_path,
+    )
+}
+
+fn change_language_with(
+    settings: &RefCell<AppSettings>,
+    language_key: &str,
+    select_translation: impl FnOnce(&str) -> Result<(), SettingsChangeError>,
+    persist: impl FnOnce(&AppSettings) -> Result<(), AppSettingsError>,
+) -> Result<(), SettingsChangeError> {
+    let language = match language_key {
+        "ja" => Language::Japanese,
+        "en" => Language::English,
+        _ => {
+            return Err(SettingsChangeError::UnsupportedLanguage(
+                language_key.to_owned(),
+            ));
+        }
+    };
+    select_translation(language_key)?;
+    let mut configured = settings.borrow_mut();
+    configured.language = language;
+    persist(&configured).map_err(SettingsChangeError::Persistence)
+}
+
+fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
+    let global = window.global::<SlintAppSettings>();
+    global.set_grid_size(settings.grid_size);
+    global.set_canvas_background(color(settings.palette.canvas_background));
+    global.set_chrome_background(color(settings.palette.chrome_background));
+    global.set_panel_background(color(settings.palette.panel_background));
+    global.set_inspector_background(color(settings.palette.inspector_background));
+    global.set_status_background(color(settings.palette.status_background));
+    global.set_border_color(color(settings.palette.border));
+    global.set_foreground(color(settings.palette.foreground));
+    global.set_accent(color(settings.palette.accent));
+}
+
+fn color((red, green, blue): (u8, u8, u8)) -> slint::Color {
+    slint::Color::from_rgb_u8(red, green, blue)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::io;
+    use std::path::PathBuf;
+
+    use crate::{application::AppSettings, core::i18n::Language};
+
+    use super::{change_language_with, AppSettingsError, SettingsChangeError};
+
+    #[test]
+    fn language_runtime_change_remains_applied_when_persistence_fails() {
+        let settings = RefCell::new(AppSettings::default());
+
+        let error = change_language_with(
+            &settings,
+            "en",
+            |_| Ok(()),
+            |_| {
+                Err(AppSettingsError::Write {
+                    path: PathBuf::from("settings.toml"),
+                    source: io::Error::other("read-only test location"),
+                })
+            },
+        )
+        .unwrap_err();
+
+        assert_eq!(settings.borrow().language, Language::English);
+        assert!(matches!(error, SettingsChangeError::Persistence(_)));
     }
 }

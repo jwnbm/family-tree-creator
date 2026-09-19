@@ -1,0 +1,109 @@
+msgid ""
+msgstr ""
+"Language: en\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+
+msgid "Add person"
+msgstr "Add person"
+
+msgid "Default"
+msgstr "Default"
+
+msgid "Edit"
+msgstr "Edit"
+
+msgid "English"
+msgstr "English"
+
+msgid "Events"
+msgstr "Events"
+
+msgid "Events selected"
+msgstr "Events selected"
+
+msgid "Family Tree Workbench"
+msgstr "Family Tree Workbench"
+
+msgid "File"
+msgstr "File"
+
+msgid "Groups"
+msgstr "Groups"
+
+msgid "Groups selected"
+msgstr "Groups selected"
+
+msgid "Help"
+msgstr "Help"
+
+msgid "High contrast"
+msgstr "High contrast"
+
+msgid "Inspector"
+msgstr "Inspector"
+
+msgid "Japanese"
+msgstr "Japanese"
+
+msgid "Language"
+msgstr "Language"
+
+msgid "Log: shell ready"
+msgstr "Log: shell ready"
+
+msgid "Logs"
+msgstr "Logs"
+
+msgid "Logs selected"
+msgstr "Logs selected"
+
+msgid "Navigate"
+msgstr "Navigate"
+
+msgid "New"
+msgstr "New"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "People"
+msgstr "People"
+
+msgid "People selected"
+msgstr "People selected"
+
+msgid "Ready"
+msgstr "Ready"
+
+msgid "Relationships"
+msgstr "Relationships"
+
+msgid "Relationships selected"
+msgstr "Relationships selected"
+
+msgid "Save"
+msgstr "Save"
+
+msgid "Select an item in {0} to inspect it."
+msgstr "Select an item in {0} to inspect it."
+
+msgid "Settings"
+msgstr "Settings"
+
+msgid "Settings could not be saved"
+msgstr "Settings could not be saved"
+
+msgid "Settings selected"
+msgstr "Settings selected"
+
+msgid "Theme"
+msgstr "Theme"
+
+msgid "This area will show the selected workbench content."
+msgstr "This area will show the selected workbench content."
+
+msgid "View"
+msgstr "View"
+
+msgid "Workspace summary"
+msgstr "Workspace summary"
