@@ -40,18 +40,61 @@ fn high_contrast_settings_use_the_deterministic_high_contrast_palette() {
     assert_eq!(mapped.palette.accent_foreground, (0, 0, 0));
     assert_eq!(mapped.palette.control_hover_background, (26, 26, 26));
     assert_eq!(mapped.palette.primary_pressed_background, (230, 230, 0));
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.accent);
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.panel_background);
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.canvas_background);
+    assert_focus_ring_contrast(
+        mapped.palette.focus_ring,
+        [
+            mapped.palette.canvas_background,
+            mapped.palette.panel_background,
+            mapped.palette.accent,
+        ],
+    );
 }
 
 #[test]
 fn normal_palette_focus_ring_contrasts_with_primary_and_panel_surfaces() {
     let mapped = SlintSettings::from(&AppSettings::default());
 
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.accent);
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.panel_background);
-    assert_ne!(mapped.palette.focus_ring, mapped.palette.canvas_background);
+    assert_focus_ring_contrast(
+        mapped.palette.focus_ring,
+        [
+            mapped.palette.canvas_background,
+            mapped.palette.panel_background,
+            mapped.palette.accent,
+        ],
+    );
+}
+
+fn assert_focus_ring_contrast(focus_ring: (u8, u8, u8), surfaces: [(u8, u8, u8); 3]) {
+    for surface in surfaces {
+        let ratio = contrast_ratio(focus_ring, surface);
+        assert!(
+            ratio >= 3.0,
+            "focus ring {focus_ring:?} must have at least 3:1 contrast against {surface:?}; got {ratio:.3}:1"
+        );
+    }
+}
+
+fn contrast_ratio(first: (u8, u8, u8), second: (u8, u8, u8)) -> f64 {
+    let first_luminance = relative_luminance(first);
+    let second_luminance = relative_luminance(second);
+    let lighter = first_luminance.max(second_luminance);
+    let darker = first_luminance.min(second_luminance);
+
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+fn relative_luminance((red, green, blue): (u8, u8, u8)) -> f64 {
+    0.2126 * srgb_to_linear(red) + 0.7152 * srgb_to_linear(green) + 0.0722 * srgb_to_linear(blue)
+}
+
+fn srgb_to_linear(component: u8) -> f64 {
+    let normalized = f64::from(component) / 255.0;
+
+    if normalized <= 0.04045 {
+        normalized / 12.92
+    } else {
+        ((normalized + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 #[test]
@@ -107,11 +150,9 @@ fn valid_legacy_settings_migrate_to_the_canonical_location() {
     assert_eq!(settings.grid_size, 200.0);
     assert_eq!(settings.node_color_theme, ThemePreset::HighContrast);
     assert!(locations.settings_path().exists());
-    assert!(
-        fs::read_to_string(locations.settings_path())
-            .unwrap()
-            .contains("English")
-    );
+    assert!(fs::read_to_string(locations.settings_path())
+        .unwrap()
+        .contains("English"));
 }
 
 #[test]
@@ -141,7 +182,9 @@ fn saving_non_finite_grid_size_writes_a_valid_default_grid_size() {
     };
 
     settings.save_to_locations(&locations).unwrap();
-    let loaded = AppSettings::load_from_locations(&locations).unwrap().unwrap();
+    let loaded = AppSettings::load_from_locations(&locations)
+        .unwrap()
+        .unwrap();
 
     assert_eq!(loaded.grid_size, 50.0);
 }

@@ -50,7 +50,7 @@ const DEFAULT_PALETTE: ThemePalette = ThemePalette {
     control_pressed_background: (219, 233, 247),
     primary_hover_background: (0, 75, 159),
     primary_pressed_background: (0, 58, 124),
-    focus_ring: (255, 136, 0),
+    focus_ring: (17, 17, 17),
 };
 
 const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
@@ -68,7 +68,7 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
     control_pressed_background: (51, 51, 51),
     primary_hover_background: (255, 255, 102),
     primary_pressed_background: (230, 230, 0),
-    focus_ring: (0, 255, 255),
+    focus_ring: (0, 95, 204),
 };
 
 /// GUI-ready application settings, normalized before they reach Slint.
@@ -184,7 +184,8 @@ impl<R: DocumentRepository> AppController<R> {
 
     /// Loads settings after a window exists, because Slint bundled translations require it.
     pub fn load_settings_from_default_path(&self) -> Result<(), SettingsChangeError> {
-        if let Some(settings) = AppSettings::load_from_default_path().map_err(SettingsChangeError::Load)?
+        if let Some(settings) =
+            AppSettings::load_from_default_path().map_err(SettingsChangeError::Load)?
         {
             self.apply_loaded_settings(settings)?;
         } else {
