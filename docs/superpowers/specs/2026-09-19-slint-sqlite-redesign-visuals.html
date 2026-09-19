@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Tree Creator — インタラクティブ設計図</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f1eb;
+      --surface: #fffdf8;
+      --surface-2: #ebe6dc;
+      --ink: #252a31;
+      --muted: #66707c;
+      --line: #c7c0b5;
+      --brand: #155e75;
+      --brand-2: #0e7490;
+      --accent: #b45309;
+      --core: #dbeafe;
+      --relation: #dcfce7;
+      --future: #fef3c7;
+      --danger: #b91c1c;
+      --shadow: 0 14px 35px rgb(30 41 59 / 10%);
+      --radius: 16px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111820;
+        --surface: #19232d;
+        --surface-2: #24313d;
+        --ink: #e8edf2;
+        --muted: #aeb8c2;
+        --line: #43505c;
+        --brand: #67e8f9;
+        --brand-2: #22d3ee;
+        --accent: #fbbf24;
+        --core: #183653;
+        --relation: #163d32;
+        --future: #493719;
+        --danger: #fca5a5;
+        --shadow: 0 16px 40px rgb(0 0 0 / 28%);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--brand) 12%, transparent), transparent 30rem),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+      line-height: 1.65;
+    }
+    button { font: inherit; }
+    .shell { width: min(1480px, calc(100% - 32px)); margin: 0 auto; }
+    header { padding: 38px 0 22px; }
+    .eyebrow { color: var(--brand); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { margin: .2rem 0 .4rem; font-size: clamp(1.8rem, 4vw, 3.4rem); line-height: 1.15; }
+    .lede { max-width: 78ch; margin: 0; color: var(--muted); }
+    .tabs {
+      position: sticky; top: 0; z-index: 20; display: flex; gap: 8px; padding: 12px 0;
+      overflow-x: auto; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(14px);
+    }
+    .tab, .filter {
+      border: 1px solid var(--line); border-radius: 999px; padding: 9px 15px;
+      color: var(--ink); background: var(--surface); cursor: pointer; white-space: nowrap;
+    }
+    .tab[aria-selected="true"], .filter.active { color: white; border-color: var(--brand-2); background: var(--brand-2); }
+    .panel { display: none; padding: 20px 0 52px; }
+    .panel.active { display: block; }
+    .panel-heading { display: flex; justify-content: space-between; gap: 20px; align-items: end; margin-bottom: 16px; }
+    h2, h3 { line-height: 1.3; }
+    h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
+    .hint { color: var(--muted); font-size: .92rem; }
+    .diagram-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+    .canvas, .detail-card, .flow-card, details, .phase {
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+    }
+    .canvas { padding: 14px; overflow: auto; }
+    .detail-card { position: sticky; top: 78px; padding: 20px; min-height: 230px; }
+    .detail-card h3 { margin: 0 0 8px; color: var(--brand); }
+    .detail-card ul { padding-left: 1.2rem; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .78rem; font-weight: 750; background: var(--surface-2); }
+    .badge.future { background: var(--future); }
+    svg { display: block; min-width: 920px; width: 100%; height: auto; }
+    .node { cursor: pointer; outline: none; }
+    .node rect, .entity rect { fill: var(--surface); stroke: var(--line); stroke-width: 2; transition: .18s ease; }
+    .node:hover rect, .node:focus rect, .node.selected rect,
+    .entity:hover rect, .entity:focus rect, .entity.selected rect { stroke: var(--accent); stroke-width: 4; filter: drop-shadow(0 8px 10px rgb(0 0 0 / 14%)); }
+    .node .layer-fill { fill: var(--core); }
+    .node text, .entity text { fill: var(--ink); pointer-events: none; }
+    .node .sub, .entity .sub { fill: var(--muted); font-size: 13px; }
+    .connector { fill: none; stroke: var(--brand); stroke-width: 2.4; marker-end: url(#arrow); }
+    .erd-line { fill: none; stroke: var(--line); stroke-width: 2.1; }
+    .erd-line.future { stroke: var(--accent); stroke-dasharray: 8 6; }
+    .erd-label { fill: var(--muted); font-size: 12px; font-weight: 700; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+    .entity.core rect { fill: var(--core); }
+    .entity.relation rect { fill: var(--relation); }
+    .entity.future rect { fill: var(--future); stroke-dasharray: 6 4; }
+    .legend, .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .86rem; }
+    .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line); }
+    .swatch.core { background: var(--core); } .swatch.relation { background: var(--relation); } .swatch.future { background: var(--future); }
+    .hide-core [data-stage="core"], .hide-future [data-stage="future"] { display: none; }
+    .flow-layout { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 12px; align-items: stretch; }
+    .flow-step { position: relative; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); cursor: pointer; }
+    .flow-step:hover, .flow-step:focus { border-color: var(--accent); transform: translateY(-2px); }
+    .flow-step:not(:last-child)::after { content: "→"; position: absolute; right: -18px; top: 42%; z-index: 2; color: var(--brand); font-size: 1.5rem; font-weight: 900; }
+    .flow-step strong { display: block; color: var(--brand); }
+    .flow-note { grid-column: 1 / -1; padding: 14px 18px; border-left: 5px solid var(--accent); background: var(--surface-2); border-radius: 8px; }
+    .subtabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .subflow { display: none; } .subflow.active { display: block; }
+    .timeline { position: relative; display: grid; gap: 14px; margin-left: 18px; }
+    .timeline::before { content: ""; position: absolute; left: 20px; top: 18px; bottom: 18px; width: 3px; background: var(--line); }
+    details.phase { position: relative; margin-left: 38px; padding: 0; overflow: hidden; }
+    details.phase::before { content: attr(data-phase); position: absolute; left: -49px; top: 14px; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: white; background: var(--brand-2); font-weight: 800; z-index: 2; }
+    summary { padding: 16px 20px; cursor: pointer; font-weight: 800; }
+    details .phase-body { padding: 0 20px 18px; color: var(--muted); }
+    .phase-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .phase-meta > div { padding: 10px; background: var(--surface-2); border-radius: 9px; }
+    .matrix { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+    .matrix th, .matrix td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    .matrix th { background: var(--surface-2); }
+    .matrix tr:last-child td { border-bottom: 0; }
+    footer { padding: 22px 0 42px; color: var(--muted); border-top: 1px solid var(--line); }
+    @media (max-width: 980px) {
+      .diagram-grid { grid-template-columns: 1fr; }
+      .detail-card { position: static; }
+      .flow-layout { grid-template-columns: 1fr; }
+      .flow-step:not(:last-child)::after { content: "↓"; right: 50%; top: auto; bottom: -24px; }
+      .phase-meta { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell">
+    <div class="eyebrow">Design companion</div>
+    <h1>Family Tree Creator 再設計</h1>
+    <p class="lede">Slintへの段階移行、SQLite中心の永続化、歴史家系図向けの型付きデータモデルを、実装を読まずに理解するための図解です。図の要素を選ぶと、責務・制約・実装段階を確認できます。</p>
+  </header>
+
+  <main class="shell">
+    <nav class="tabs" role="tablist" aria-label="設計図の観点">
+      <button class="tab" role="tab" aria-selected="true" data-target="architecture">全体構成</button>
+      <button class="tab" role="tab" aria-selected="false" data-target="data-model">データモデル</button>
+      <button class="tab" role="tab" aria-selected="false" data-target="data-flow">データフロー</button>
+      <button class="tab" role="tab" aria-selected="false" data-target="migration">移行工程</button>
+    </nav>
+
+    <section id="architecture" class="panel active" role="tabpanel">
+      <div class="panel-heading"><div><h2>全体構成</h2><div class="hint">上位レイヤーから下位レイヤーへ依存します。各レイヤーを選択してください。</div></div></div>
+      <div class="diagram-grid">
+        <div class="canvas">
+          <svg viewBox="0 0 1060 770" role="img" aria-labelledby="arch-title arch-desc">
+            <title id="arch-title">アプリケーションのレイヤー構成</title>
+            <desc id="arch-desc">Slint UI、Presentation Adapter、Application Services、Domain、Infrastructureが上から順に接続される。</desc>
+            <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="var(--brand)"/></marker></defs>
+            <path class="connector" d="M530 132 V180"/><path class="connector" d="M530 272 V320"/><path class="connector" d="M530 412 V460"/><path class="connector" d="M530 552 V600"/>
+            <g class="node interactive" tabindex="0" data-key="slint"><rect class="layer-fill" x="210" y="40" width="640" height="92" rx="18"/><text x="530" y="76" text-anchor="middle" font-size="22" font-weight="800">Slint UI</text><text class="sub" x="530" y="105" text-anchor="middle">.slint components · ListView · Path · TouchArea · @tr()</text></g>
+            <g class="node interactive" tabindex="0" data-key="presentation"><rect x="250" y="180" width="560" height="92" rx="18"/><text x="530" y="216" text-anchor="middle" font-size="22" font-weight="800">Presentation Adapter</text><text class="sub" x="530" y="245" text-anchor="middle">Slint Model変換 · Callback接続 · 一時的な画面状態</text></g>
+            <g class="node interactive" tabindex="0" data-key="application"><rect x="290" y="320" width="480" height="92" rx="18"/><text x="530" y="356" text-anchor="middle" font-size="22" font-weight="800">Application Services</text><text class="sub" x="530" y="385" text-anchor="middle">Command · Query · ファイル操作 · 未保存状態</text></g>
+            <g class="node interactive" tabindex="0" data-key="domain"><rect class="layer-fill" x="250" y="460" width="560" height="92" rx="18"/><text x="530" y="496" text-anchor="middle" font-size="22" font-weight="800">Domain</text><text class="sub" x="530" y="525" text-anchor="middle">系譜ルール · HistoricalDate · グラフ検証 · レイアウト</text></g>
+            <g class="node interactive" tabindex="0" data-key="infrastructure"><rect x="170" y="600" width="720" height="104" rx="18"/><text x="530" y="638" text-anchor="middle" font-size="22" font-weight="800">Infrastructure</text><text class="sub" x="530" y="667" text-anchor="middle">SQLite Repository · Migration · Backup · Media · TOML Settings</text></g>
+            <text x="86" y="92" fill="var(--muted)" font-size="14">表示</text><text x="86" y="232" fill="var(--muted)" font-size="14">接続</text><text x="86" y="372" fill="var(--muted)" font-size="14">ユースケース</text><text x="86" y="512" fill="var(--muted)" font-size="14">業務規則</text><text x="86" y="654" fill="var(--muted)" font-size="14">技術詳細</text>
+          </svg>
+        </div>
+        <aside class="detail-card" aria-live="polite"><span class="badge">選択内容</span><h3 id="arch-detail-title">構成図の見方</h3><div id="arch-detail-body">各レイヤーをクリックすると、責務、入力、出力、依存制約を表示します。DomainはGUIとSQLiteへ依存しません。</div></aside>
+      </div>
+    </section>
+
+    <section id="data-model" class="panel" role="tabpanel">
+      <div class="panel-heading"><div><h2>データモデル</h2><div class="hint">青は主体、緑は関係、黄は将来拡張です。エンティティを選択すると制約を表示します。</div></div></div>
+      <div class="filters" aria-label="データモデルの表示範囲">
+        <button class="filter active" data-filter="all">すべて</button><button class="filter" data-filter="core">初期実装</button><button class="filter" data-filter="future">将来拡張</button>
+      </div>
+      <div class="legend"><span><i class="swatch core"></i>主体・記録</span><span><i class="swatch relation"></i>関連エンティティ</span><span><i class="swatch future"></i>将来拡張</span><span>実線：初期実装</span><span>破線：将来拡張</span></div>
+      <div class="diagram-grid">
+        <div class="canvas" id="erd-canvas">
+          <svg viewBox="0 0 1280 820" role="img" aria-labelledby="erd-title erd-desc">
+            <title id="erd-title">歴史家系図のエンティティ関連図</title><desc id="erd-desc">人物を中心に、親子、婚姻、表示グループ、イベント、画像、および将来の王朝、称号、継承が関連する。</desc>
+            <path class="erd-line" data-stage="core" d="M220 210 C330 210 300 82 430 82"/><path class="erd-line" data-stage="core" d="M220 210 C330 210 300 270 430 270"/>
+            <path class="erd-line" data-stage="core" d="M220 210 C360 210 335 430 500 430"/><path class="erd-line" data-stage="core" d="M220 210 C340 210 340 585 500 585"/>
+            <path class="erd-line" data-stage="core" d="M220 210 C330 210 300 725 500 725"/><path class="erd-line" data-stage="core" d="M220 210 C125 310 125 475 220 565"/>
+            <path class="erd-line" data-stage="core" d="M700 430 H840"/><path class="erd-line" data-stage="core" d="M700 585 H840"/>
+            <path class="erd-line" data-stage="core" d="M700 725 H840"/>
+            <path class="erd-line future" data-stage="future" d="M220 210 C370 210 420 190 900 190"/><path class="erd-line future" data-stage="future" d="M900 190 H1050"/>
+            <path class="erd-line future" data-stage="future" d="M220 210 C520 210 520 330 900 330"/><path class="erd-line future" data-stage="future" d="M1050 330 H1150"/><path class="erd-line future" data-stage="future" d="M1050 330 C1130 400 1090 485 1150 485"/>
+            <text class="erd-label" data-stage="core" x="295" y="122">親 1 対 N</text><text class="erd-label" data-stage="core" x="300" y="258">子 1 対 N</text>
+            <text class="erd-label" data-stage="core" x="350" y="401">参加 N</text><text class="erd-label" data-stage="core" x="340" y="552">所属 N</text><text class="erd-label" data-stage="core" x="345" y="687">参加 N</text>
+            <text class="erd-label" data-stage="core" x="690" y="417">N 対 1</text><text class="erd-label" data-stage="core" x="690" y="572">N 対 1</text><text class="erd-label" data-stage="core" x="690" y="712">N 対 1</text>
+            <text class="erd-label" data-stage="future" x="620" y="176">所属 N</text><text class="erd-label" data-stage="future" x="620" y="316">保持 N</text>
+
+            <g class="entity core interactive" tabindex="0" data-key="person" data-stage="core"><rect x="40" y="155" width="180" height="110" rx="14"/><text x="130" y="190" text-anchor="middle" font-size="20" font-weight="800">Person</text><text class="sub" x="130" y="218" text-anchor="middle">人物・座標・表示設定</text><text class="sub" x="130" y="242" text-anchor="middle">birth / death</text></g>
+            <g class="entity relation interactive" tabindex="0" data-key="parentage" data-stage="core"><rect x="430" y="35" width="220" height="95" rx="14"/><text x="540" y="70" text-anchor="middle" font-size="19" font-weight="800">Parentage</text><text class="sub" x="540" y="98" text-anchor="middle">親子・養子・後見</text></g>
+            <g class="entity relation interactive" tabindex="0" data-key="media" data-stage="core"><rect x="40" y="520" width="180" height="90" rx="14"/><text x="130" y="554" text-anchor="middle" font-size="19" font-weight="800">Media</text><text class="sub" x="130" y="582" text-anchor="middle">写真BLOB</text></g>
+            <g class="entity relation interactive" tabindex="0" data-key="union-participant" data-stage="core"><rect x="500" y="382" width="200" height="96" rx="14"/><text x="600" y="417" text-anchor="middle" font-size="18" font-weight="800">UnionParticipant</text><text class="sub" x="600" y="447" text-anchor="middle">人物とUnionの参加</text></g>
+            <g class="entity core interactive" tabindex="0" data-key="union" data-stage="core"><rect x="840" y="382" width="190" height="96" rx="14"/><text x="935" y="417" text-anchor="middle" font-size="19" font-weight="800">Union</text><text class="sub" x="935" y="447" text-anchor="middle">婚姻・パートナー関係</text></g>
+            <g class="entity relation interactive" tabindex="0" data-key="group-member" data-stage="core"><rect x="500" y="537" width="200" height="96" rx="14"/><text x="600" y="572" text-anchor="middle" font-size="17" font-weight="800">VisualGroupMember</text><text class="sub" x="600" y="602" text-anchor="middle">表示用の所属</text></g>
+            <g class="entity core interactive" tabindex="0" data-key="visual-group" data-stage="core"><rect x="840" y="537" width="190" height="96" rx="14"/><text x="935" y="572" text-anchor="middle" font-size="18" font-weight="800">VisualGroup</text><text class="sub" x="935" y="602" text-anchor="middle">色付き表示範囲</text></g>
+            <g class="entity relation interactive" tabindex="0" data-key="event-participation" data-stage="core"><rect x="500" y="677" width="200" height="96" rx="14"/><text x="600" y="712" text-anchor="middle" font-size="16" font-weight="800">EventParticipation</text><text class="sub" x="600" y="742" text-anchor="middle">人物とイベントの関連</text></g>
+            <g class="entity core interactive" tabindex="0" data-key="event" data-stage="core"><rect x="840" y="677" width="190" height="96" rx="14"/><text x="935" y="712" text-anchor="middle" font-size="19" font-weight="800">Event</text><text class="sub" x="935" y="742" text-anchor="middle">出来事・色・座標</text></g>
+            <g class="entity future interactive" tabindex="0" data-key="house-membership" data-stage="future"><rect x="760" y="145" width="190" height="90" rx="14"/><text x="855" y="178" text-anchor="middle" font-size="17" font-weight="800">HouseMembership</text><text class="sub" x="855" y="207" text-anchor="middle">期間・所属理由</text></g>
+            <g class="entity future interactive" tabindex="0" data-key="house" data-stage="future"><rect x="1050" y="145" width="170" height="90" rx="14"/><text x="1135" y="178" text-anchor="middle" font-size="19" font-weight="800">House</text><text class="sub" x="1135" y="207" text-anchor="middle">家・氏族・王朝</text></g>
+            <g class="entity future interactive" tabindex="0" data-key="title-holding" data-stage="future"><rect x="760" y="285" width="190" height="90" rx="14"/><text x="855" y="318" text-anchor="middle" font-size="18" font-weight="800">TitleHolding</text><text class="sub" x="855" y="347" text-anchor="middle">在位期間・状態</text></g>
+            <g class="entity future interactive" tabindex="0" data-key="title" data-stage="future"><rect x="1050" y="285" width="170" height="90" rx="14"/><text x="1135" y="318" text-anchor="middle" font-size="19" font-weight="800">Title</text><text class="sub" x="1135" y="347" text-anchor="middle">王位・爵位・役職</text></g>
+            <g class="entity future interactive" tabindex="0" data-key="succession" data-stage="future"><rect x="1050" y="440" width="170" height="90" rx="14"/><text x="1135" y="473" text-anchor="middle" font-size="18" font-weight="800">Succession</text><text class="sub" x="1135" y="502" text-anchor="middle">前任・後継・理由</text></g>
+          </svg>
+        </div>
+        <aside class="detail-card" aria-live="polite"><span class="badge" id="entity-stage">選択内容</span><h3 id="entity-detail-title">ER図の見方</h3><div id="entity-detail-body">エンティティを選択すると、役割、主要属性、整合性ルールを表示します。破線の黄色い要素は、初期移行の完了後に追加する拡張です。</div></aside>
+      </div>
+    </section>
+
+    <section id="data-flow" class="panel" role="tabpanel">
+      <div class="panel-heading"><div><h2>データフロー</h2><div class="hint">処理を切り替え、各ステップを選択すると失敗時の振る舞いを確認できます。</div></div></div>
+      <div class="subtabs"><button class="filter active" data-subflow="edit">編集</button><button class="filter" data-subflow="load">読込</button><button class="filter" data-subflow="save">保存</button></div>
+      <div id="flow-edit" class="subflow active">
+        <div class="flow-layout">
+          <div class="flow-step interactive" tabindex="0" data-key="flow-ui"><strong>1. UI操作</strong>フォーム入力・ドラッグ</div>
+          <div class="flow-step interactive" tabindex="0" data-key="flow-callback"><strong>2. Callback</strong>UI値をコマンドへ変換</div>
+          <div class="flow-step interactive" tabindex="0" data-key="flow-command"><strong>3. Command</strong>ユースケースを実行</div>
+          <div class="flow-step interactive" tabindex="0" data-key="flow-validation"><strong>4. Domain検証</strong>関係と日付を検証</div>
+          <div class="flow-step interactive" tabindex="0" data-key="flow-model"><strong>5. Model更新</strong>Slintへ部分通知</div>
+          <div class="flow-note">成功するとドキュメントを「未保存」にする。入力エラーや禁止関係はDBへ到達しない。</div>
+        </div>
+      </div>
+      <div id="flow-load" class="subflow">
+        <div class="flow-layout">
+          <div class="flow-step interactive" tabindex="0" data-key="load-open"><strong>1. SQLiteを開く</strong>形式と権限を確認</div>
+          <div class="flow-step interactive" tabindex="0" data-key="load-version"><strong>2. Version判定</strong>必要なら安全に移行</div>
+          <div class="flow-step interactive" tabindex="0" data-key="load-map"><strong>3. Repository</strong>行をドメイン型へ変換</div>
+          <div class="flow-step interactive" tabindex="0" data-key="load-validate"><strong>4. 全体検証</strong>参照・循環・制約</div>
+          <div class="flow-step interactive" tabindex="0" data-key="load-present"><strong>5. 表示構築</strong>索引と可視モデル</div>
+          <div class="flow-note">移行や検証に失敗した場合、元ファイルを変更せずエラーとバックアップ場所を示す。</div>
+        </div>
+      </div>
+      <div id="flow-save" class="subflow">
+        <div class="flow-layout">
+          <div class="flow-step interactive" tabindex="0" data-key="save-check"><strong>1. 保存前検証</strong>禁止事項と警告を分類</div>
+          <div class="flow-step interactive" tabindex="0" data-key="save-diff"><strong>2. 差分生成</strong>追加・更新・削除</div>
+          <div class="flow-step interactive" tabindex="0" data-key="save-tx"><strong>3. Transaction</strong>差分を原子的に反映</div>
+          <div class="flow-step interactive" tabindex="0" data-key="save-verify"><strong>4. 検証</strong>外部キーと件数を確認</div>
+          <div class="flow-step interactive" tabindex="0" data-key="save-clean"><strong>5. 保存済み</strong>未保存フラグを解除</div>
+          <div class="flow-note">失敗時はロールバックし、メモリ上の編集内容と未保存状態を維持する。</div>
+        </div>
+      </div>
+      <aside class="detail-card" style="position:static;margin-top:18px;min-height:150px" aria-live="polite"><h3 id="flow-detail-title">ステップ詳細</h3><div id="flow-detail-body">フロー内のステップを選択してください。</div></aside>
+    </section>
+
+    <section id="migration" class="panel" role="tabpanel">
+      <div class="panel-heading"><div><h2>段階的移行</h2><div class="hint">各フェーズを展開すると、成果物と完了条件を確認できます。</div></div></div>
+      <div class="timeline">
+        <details class="phase" data-phase="1" open><summary>現行動作を固定</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>55テスト、操作チェックリスト、旧DB fixture</div><div><strong>完了条件</strong><br>基準動作が再現可能</div><div><strong>依存</strong><br>なし</div></div></div></details>
+        <details class="phase" data-phase="2"><summary>ドメインをeguiから分離</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>独自座標型、HistoricalDate、型付き関係</div><div><strong>完了条件</strong><br>egui版が新ドメインで動作</div><div><strong>依存</strong><br>フェーズ1</div></div></div></details>
+        <details class="phase" data-phase="3"><summary>SQLite v2を導入</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>正規化スキーマ、差分保存、画像BLOB、旧DB変換</div><div><strong>完了条件</strong><br>往復・移行・障害テスト成功</div><div><strong>依存</strong><br>フェーズ2</div></div></div></details>
+        <details class="phase" data-phase="4"><summary>Slint基本画面とCRUD</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>3ペイン画面、フォーム、翻訳、メニュー</div><div><strong>完了条件</strong><br>キャンバス以外の機能一致</div><div><strong>依存</strong><br>フェーズ2・3</div></div></div></details>
+        <details class="phase" data-phase="5"><summary>Slintキャンバスと大規模対応</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>R-tree、LOD、関係線、全操作</div><div><strong>完了条件</strong><br>5,000人fixtureで30 FPS以上</div><div><strong>依存</strong><br>フェーズ4</div></div></div></details>
+        <details class="phase" data-phase="6"><summary>切り替えと旧依存の削除</summary><div class="phase-body"><div class="phase-meta"><div><strong>成果物</strong><br>Slint単独版、変換ツール、配布物</div><div><strong>完了条件</strong><br>機能一致・性能・移行を承認</div><div><strong>依存</strong><br>フェーズ5</div></div></div></details>
+      </div>
+      <h3>ゲート一覧</h3>
+      <table class="matrix"><thead><tr><th>ゲート</th><th>守るもの</th><th>失敗時</th></tr></thead><tbody><tr><td>ドメイン検証</td><td>系譜の意味と整合性</td><td>編集を適用せずフィールドへ表示</td></tr><tr><td>DBトランザクション</td><td>ファイルの原子性</td><td>ロールバックして未保存を維持</td></tr><tr><td>旧DB変換検証</td><td>既存データ</td><td>元ファイルとバックアップを保持</td></tr><tr><td>性能fixture</td><td>5,000人での操作性</td><td>旧UI削除と切り替えを延期</td></tr></tbody></table>
+    </section>
+  </main>
+
+  <footer class="shell">設計本文：<a href="./2026-09-19-slint-sqlite-redesign-design.md">2026-09-19-slint-sqlite-redesign-design.md</a></footer>
+
+  <script>
+    const details = {
+      slint: ["Slint UI", "表示と入力だけを担当します。3ペイン画面、ListView、キャンバス部品、翻訳を宣言し、SQLや系譜ルールは持ちません。", ["入力: Presentation Model", "出力: Callback", "技術: Slint 1.18系"]],
+      presentation: ["Presentation Adapter", "ドメイン型とSlint型を相互変換し、選択・ズーム・パン・入力途中の値を管理します。", ["DomainをSlintから隔離", "可視範囲だけをモデル化", "変更行だけを通知"]],
+      application: ["Application Services", "人物追加、関係変更、読込、保存をコマンド／クエリとして提供します。Undo/Redoを後から挿入できる境界です。", ["入力: UIコマンド", "出力: 結果・警告", "未保存状態を管理"]],
+      domain: ["Domain", "系譜の意味を保持する正本です。GUIとSQLiteには依存せず、循環、重複、歴史日付を検証します。", ["petgraphで経路・循環検査", "独自Point / Rect", "近親婚は警告であり禁止しない"]],
+      infrastructure: ["Infrastructure", "SQLite、マイグレーション、バックアップ、画像BLOB、TOML設定を扱います。", ["rusqlite + rusqlite_migration", "1ファイル = 1プロジェクト", "失敗時はトランザクションをロールバック"]],
+      person: ["Person", "家系図上の人物。氏名、性別、生没日、メモ、座標、表示設定、写真参照を持ちます。", ["UUIDで永続識別", "同一人物の重複候補は将来警告", "削除時は関連をカスケード削除"]],
+      parentage: ["Parentage", "2人の人物間の親子関係。生物学的親、養親、里親、継親、後見などを区別します。", ["parent_id ≠ child_id", "有向循環は禁止", "同じ祖先への複数経路は許容"]],
+      media: ["Media", "人物写真をSQLite内へ格納する自己完結型メディアです。", ["MIME型・元ファイル名・BLOB", "削除時はphoto_idをNULL", "読込失敗時は代替画像"]],
+      "union-participant": ["UnionParticipant", "人物と婚姻・パートナー関係を結ぶ関連です。", ["同じ人物の重複参加を禁止", "2人以上の異なる参加者をDomainで検証", "将来の複雑な関係にも拡張可能"]],
+      union: ["Union", "婚姻やパートナー関係そのもの。開始・終了日、種類、終了理由、メモを持ちます。", ["人物間の単純な線として保存しない", "親子関係とは独立", "子を必要に応じてUnionへ関連付け可能"]],
+      "group-member": ["VisualGroupMember", "人物を表示用グループへ所属させます。歴史上の家・王朝とは別概念です。", ["複合一意制約", "1人は複数グループへ所属可能"]],
+      "visual-group": ["VisualGroup", "キャンバス上の色付き範囲を管理する表示専用グループです。", ["名前・色", "歴史的所属を表さない"]],
+      "event-participation": ["EventParticipation", "人物とイベントを関連付け、線・矢印の向きとメモを保持します。", ["人物とイベントの重複関係を禁止", "表示線種を保持"]],
+      event: ["Event", "出来事、日付、説明、色、キャンバス座標を持ちます。", ["HistoricalDateを内包", "人物削除時は参加関係のみ削除"]],
+      "house-membership": ["HouseMembership", "人物の家・氏族・王朝への所属期間と理由を表す将来機能です。", ["出生家と婚姻先を区別", "同時期の複数所属を表現可能"]],
+      house: ["House", "歴史的な家、氏族、王朝、分家です。表示グループとは分離します。", ["名称・種別・親House", "後続マイグレーションで追加"]],
+      "title-holding": ["TitleHolding", "人物が称号を保持した期間と状態を表します。", ["正統・摂政・対立王・僭称", "同時在位や争いを許容"]],
+      title: ["Title", "王位、爵位、役職と対象領域を表す将来エンティティです。", ["人物の文字列属性にしない", "複数の保持履歴を持つ"]],
+      succession: ["Succession", "称号の前任者と後継者、順序、継承理由を表します。", ["世襲・選挙・征服・指名", "血縁線とは別レイヤーで表示"]],
+      "flow-ui": ["UI操作", "Slintが入力値やポインター操作を受け取ります。まだドメインは変更しません。", []],
+      "flow-callback": ["Callback", "Presentation AdapterがUI固有値を型付きコマンドへ変換します。", []],
+      "flow-command": ["Command", "Application Serviceが1つの利用者操作として処理を開始します。", ["将来のUndo/Redo単位"]],
+      "flow-validation": ["Domain検証", "循環・自己関係・重複は拒否し、年齢差・近親婚は警告へ分類します。", []],
+      "flow-model": ["表示モデル更新", "変更された項目と可視範囲だけをSlintへ通知します。", ["全件再生成を避ける"]],
+      "load-open": ["SQLiteを開く", "ファイル形式、アクセス権、application_idを確認します。", []],
+      "load-version": ["Version判定", "user_versionを読み、必要ならバックアップ後に順次移行します。", []],
+      "load-map": ["Repository変換", "SQLiteの行をGUI非依存のドメイン型へ復元します。", []],
+      "load-validate": ["全体検証", "外部キーだけでなく、グラフ循環や必須参加者などを検証します。", []],
+      "load-present": ["表示構築", "R-treeとSlintモデルを構築し、表示範囲だけを公開します。", []],
+      "save-check": ["保存前検証", "エラーがあれば中止し、警告だけなら利用者へ示して続行できます。", []],
+      "save-diff": ["差分生成", "メモリ上の正本と保存済みスナップショットから追加・更新・削除を求めます。", []],
+      "save-tx": ["Transaction", "すべての差分を1トランザクションで反映します。", ["全削除・全挿入は行わない"]],
+      "save-verify": ["保存後検証", "foreign_key_checkと件数を確認してからコミットします。", []],
+      "save-clean": ["保存済み状態", "成功した場合だけ未保存フラグと基準スナップショットを更新します。", []]
+    };
+
+    const activate = (el, titleId, bodyId, stageId) => {
+      const value = details[el.dataset.key]; if (!value) return;
+      document.querySelectorAll(".interactive.selected").forEach(x => x.classList.remove("selected"));
+      el.classList.add("selected"); document.getElementById(titleId).textContent = value[0];
+      document.getElementById(bodyId).innerHTML = `<p>${value[1]}</p>${value[2].length ? `<ul>${value[2].map(x => `<li>${x}</li>`).join("")}</ul>` : ""}`;
+      if (stageId) { const future = el.dataset.stage === "future"; const badge = document.getElementById(stageId); badge.textContent = future ? "将来拡張" : "初期実装"; badge.className = future ? "badge future" : "badge"; }
+    };
+    document.querySelectorAll(".node").forEach(el => { el.addEventListener("click", () => activate(el, "arch-detail-title", "arch-detail-body")); el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") activate(el, "arch-detail-title", "arch-detail-body"); }); });
+    document.querySelectorAll(".entity").forEach(el => { el.addEventListener("click", () => activate(el, "entity-detail-title", "entity-detail-body", "entity-stage")); el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") activate(el, "entity-detail-title", "entity-detail-body", "entity-stage"); }); });
+    document.querySelectorAll(".flow-step").forEach(el => { el.addEventListener("click", () => activate(el, "flow-detail-title", "flow-detail-body")); el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") activate(el, "flow-detail-title", "flow-detail-body"); }); });
+
+    const showPanel = id => {
+      document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === id));
+      document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.target === id)));
+      history.replaceState(null, "", `#${id}`);
+    };
+    document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showPanel(t.dataset.target)));
+    document.querySelectorAll("[data-filter]").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-filter]").forEach(x => x.classList.remove("active")); btn.classList.add("active");
+      const canvas = document.getElementById("erd-canvas"); canvas.classList.remove("hide-core", "hide-future");
+      if (btn.dataset.filter === "core") canvas.classList.add("hide-future");
+      if (btn.dataset.filter === "future") canvas.classList.add("hide-core");
+    }));
+    document.querySelectorAll("[data-subflow]").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-subflow]").forEach(x => x.classList.remove("active")); btn.classList.add("active");
+      document.querySelectorAll(".subflow").forEach(x => x.classList.toggle("active", x.id === `flow-${btn.dataset.subflow}`));
+    }));
+    const initial = location.hash.slice(1); if (["architecture", "data-model", "data-flow", "migration"].includes(initial)) showPanel(initial);
+  </script>
+</body>
+</html>
