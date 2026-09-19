@@ -19,7 +19,7 @@ pub use event::{Event, EventDraft, EventLineDirection, EventParticipation, Event
 pub use group::{RgbColor, VisualGroup, VisualGroupDraft, VisualGroupMember};
 pub use ids::*;
 pub use legacy::{ConversionError, ConversionIssue, LegacyConversion};
-pub use person::{Gender, Person, PersonDraft};
+pub use person::{Gender, LegacyDisplayMode, Person, PersonDraft};
 pub use relationship::{
     Parentage, ParentageDraft, ParentageKind, Union, UnionDraft, UnionKind, UnionParticipant,
 };

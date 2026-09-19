@@ -246,6 +246,8 @@ impl TreeDocument {
                 ],
                 issues,
             );
+            if person.birth.is_some() && person.legacy_birth_date_raw.is_some() { issues.push(error("conflicting_legacy_date", vec![*id], format!("person {id} has both typed and raw birth dates"))); }
+            if person.death.is_some() && person.legacy_death_date_raw.is_some() { issues.push(error("conflicting_legacy_date", vec![*id], format!("person {id} has both typed and raw death dates"))); }
         }
         for (id, parentage) in &self.parentages {
             validate_key(*id, parentage.id, "parentage", issues);

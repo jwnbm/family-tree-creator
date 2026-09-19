@@ -6,9 +6,9 @@ use uuid::Uuid;
 use crate::{
     application::RepositoryError,
     domain::{
-        Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender,
-        IssueSeverity, Media, Parentage, ParentageKind, Person, RgbColor, TreeDocument, Union,
-        UnionKind, UnionParticipant, VisualGroup, VisualGroupMember, geometry::Point,
+        geometry::Point, Event, EventLineDirection, EventParticipation, EventParticipationKey,
+        Gender, IssueSeverity, LegacyDisplayMode, Media, Parentage, ParentageKind, Person,
+        RgbColor, TreeDocument, Union, UnionKind, UnionParticipant, VisualGroup, VisualGroupMember,
     },
 };
 
@@ -82,7 +82,7 @@ fn load_persons(
     path: &Path,
     document: &mut TreeDocument,
 ) -> Result<(), RepositoryError> {
-    let sql = "SELECT id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id FROM persons ORDER BY id";
+    let sql = "SELECT id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id, legacy_display_mode, legacy_photo_scale, legacy_parent_edge_bend_percent, legacy_birth_date_raw, legacy_death_date_raw FROM persons ORDER BY id";
     let mut statement = connection
         .prepare(sql)
         .map_err(|source| database(path, "prepare persons query", source))?;
@@ -132,6 +132,33 @@ fn load_persons(
                 y: field(row.get(26), path, "persons", &key, "position y")?,
             },
             photo_id,
+            legacy_display_mode: parse_legacy_display_mode(
+                path,
+                &key,
+                &field::<String>(row.get(28), path, "persons", &key, "legacy display mode")?,
+            )?,
+            legacy_photo_scale: field(row.get(29), path, "persons", &key, "legacy photo scale")?,
+            legacy_parent_edge_bend_percent: field(
+                row.get(30),
+                path,
+                "persons",
+                &key,
+                "legacy parent edge bend percent",
+            )?,
+            legacy_birth_date_raw: field(
+                row.get(31),
+                path,
+                "persons",
+                &key,
+                "legacy raw birth date",
+            )?,
+            legacy_death_date_raw: field(
+                row.get(32),
+                path,
+                "persons",
+                &key,
+                "legacy raw death date",
+            )?,
         };
         if document.persons.insert(id, person).is_some() {
             return Err(corrupt(path, "persons", key, "duplicate person ID"));
@@ -566,6 +593,17 @@ fn parse_gender(path: &Path, key: &str, value: &str) -> Result<Gender, Repositor
         "non_binary" => Ok(Gender::NonBinary),
         "unknown" => Ok(Gender::Unknown),
         _ => Err(corrupt(path, "persons", key, "invalid gender")),
+    }
+}
+fn parse_legacy_display_mode(
+    path: &Path,
+    key: &str,
+    value: &str,
+) -> Result<LegacyDisplayMode, RepositoryError> {
+    match value {
+        "name_only" => Ok(LegacyDisplayMode::NameOnly),
+        "name_and_photo" => Ok(LegacyDisplayMode::NameAndPhoto),
+        _ => Err(corrupt(path, "persons", key, "invalid legacy display mode")),
     }
 }
 fn parse_union_kind(

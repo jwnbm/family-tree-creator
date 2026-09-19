@@ -506,6 +506,11 @@ fn person(id: PersonId, draft: PersonDraft) -> Person {
         memo: draft.memo,
         position: draft.position,
         photo_id: draft.photo_id,
+        legacy_display_mode: draft.legacy_display_mode,
+        legacy_photo_scale: draft.legacy_photo_scale,
+        legacy_parent_edge_bend_percent: draft.legacy_parent_edge_bend_percent,
+        legacy_birth_date_raw: draft.legacy_birth_date_raw,
+        legacy_death_date_raw: draft.legacy_death_date_raw,
     }
 }
 fn union(id: UnionId, draft: UnionDraft) -> Union {

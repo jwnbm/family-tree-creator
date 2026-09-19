@@ -1,10 +1,13 @@
 use std::path::Path;
 
-use rusqlite::{Connection, Transaction, params_from_iter, types::Value};
+use rusqlite::{params_from_iter, types::Value, Connection, Transaction};
 
 use crate::{
     application::RepositoryError,
-    domain::{EventLineDirection, Gender, IssueSeverity, ParentageKind, TreeDocument, UnionKind},
+    domain::{
+        EventLineDirection, Gender, IssueSeverity, LegacyDisplayMode, ParentageKind, TreeDocument,
+        UnionKind,
+    },
 };
 
 use super::{date_columns::bind_date, reconcile};
@@ -86,7 +89,7 @@ pub(crate) fn insert_persons(
     path: &Path,
     document: &TreeDocument,
 ) -> Result<(), RepositoryError> {
-    const SQL: &str = "INSERT INTO persons (id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28) ON CONFLICT(id) DO UPDATE SET name=excluded.name, gender=excluded.gender, birth_present=excluded.birth_present, birth_qualifier=excluded.birth_qualifier, birth_precision=excluded.birth_precision, birth_start_year=excluded.birth_start_year, birth_start_month=excluded.birth_start_month, birth_start_day=excluded.birth_start_day, birth_end_year=excluded.birth_end_year, birth_end_month=excluded.birth_end_month, birth_end_day=excluded.birth_end_day, birth_calendar=excluded.birth_calendar, death_present=excluded.death_present, death_qualifier=excluded.death_qualifier, death_precision=excluded.death_precision, death_start_year=excluded.death_start_year, death_start_month=excluded.death_start_month, death_start_day=excluded.death_start_day, death_end_year=excluded.death_end_year, death_end_month=excluded.death_end_month, death_end_day=excluded.death_end_day, death_calendar=excluded.death_calendar, deceased=excluded.deceased, memo=excluded.memo, position_x=excluded.position_x, position_y=excluded.position_y, photo_id=excluded.photo_id";
+    const SQL: &str = "INSERT INTO persons (id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id, legacy_display_mode, legacy_photo_scale, legacy_parent_edge_bend_percent, legacy_birth_date_raw, legacy_death_date_raw) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33) ON CONFLICT(id) DO UPDATE SET name=excluded.name, gender=excluded.gender, birth_present=excluded.birth_present, birth_qualifier=excluded.birth_qualifier, birth_precision=excluded.birth_precision, birth_start_year=excluded.birth_start_year, birth_start_month=excluded.birth_start_month, birth_start_day=excluded.birth_start_day, birth_end_year=excluded.birth_end_year, birth_end_month=excluded.birth_end_month, birth_end_day=excluded.birth_end_day, birth_calendar=excluded.birth_calendar, death_present=excluded.death_present, death_qualifier=excluded.death_qualifier, death_precision=excluded.death_precision, death_start_year=excluded.death_start_year, death_start_month=excluded.death_start_month, death_start_day=excluded.death_start_day, death_end_year=excluded.death_end_year, death_end_month=excluded.death_end_month, death_end_day=excluded.death_end_day, death_calendar=excluded.death_calendar, deceased=excluded.deceased, memo=excluded.memo, position_x=excluded.position_x, position_y=excluded.position_y, photo_id=excluded.photo_id, legacy_display_mode=excluded.legacy_display_mode, legacy_photo_scale=excluded.legacy_photo_scale, legacy_parent_edge_bend_percent=excluded.legacy_parent_edge_bend_percent, legacy_birth_date_raw=excluded.legacy_birth_date_raw, legacy_death_date_raw=excluded.legacy_death_date_raw";
     for person in document.persons.values() {
         let mut values = vec![
             text(person.id),
@@ -101,6 +104,11 @@ pub(crate) fn insert_persons(
             real(person.position.x),
             real(person.position.y),
             optional_id(person.photo_id),
+            text(legacy_display_mode(person.legacy_display_mode)),
+            real(person.legacy_photo_scale),
+            real(person.legacy_parent_edge_bend_percent),
+            optional_text(person.legacy_birth_date_raw.as_deref()),
+            optional_text(person.legacy_death_date_raw.as_deref()),
         ]);
         execute(transaction, path, "upsert person", SQL, values)?;
     }
@@ -297,6 +305,12 @@ fn gender_name(value: Gender) -> &'static str {
         Gender::Female => "female",
         Gender::NonBinary => "non_binary",
         Gender::Unknown => "unknown",
+    }
+}
+fn legacy_display_mode(value: LegacyDisplayMode) -> &'static str {
+    match value {
+        LegacyDisplayMode::NameOnly => "name_only",
+        LegacyDisplayMode::NameAndPhoto => "name_and_photo",
     }
 }
 fn union_kind(value: &UnionKind) -> (&str, Option<&str>) {

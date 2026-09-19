@@ -11,6 +11,13 @@ pub enum Gender {
     Unknown,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LegacyDisplayMode {
+    #[default]
+    NameOnly,
+    NameAndPhoto,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Person {
     pub id: PersonId,
@@ -23,6 +30,16 @@ pub struct Person {
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
+    #[serde(default)]
+    pub legacy_display_mode: LegacyDisplayMode,
+    #[serde(default = "default_photo_scale")]
+    pub legacy_photo_scale: f32,
+    #[serde(default = "default_parent_edge_bend_percent")]
+    pub legacy_parent_edge_bend_percent: f32,
+    #[serde(default)]
+    pub legacy_birth_date_raw: Option<String>,
+    #[serde(default)]
+    pub legacy_death_date_raw: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -36,6 +53,22 @@ pub struct PersonDraft {
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
+    #[serde(default)]
+    pub legacy_display_mode: LegacyDisplayMode,
+    #[serde(default = "default_photo_scale")]
+    pub legacy_photo_scale: f32,
+    #[serde(default = "default_parent_edge_bend_percent")]
+    pub legacy_parent_edge_bend_percent: f32,
+    #[serde(default)]
+    pub legacy_birth_date_raw: Option<String>,
+    #[serde(default)]
+    pub legacy_death_date_raw: Option<String>,
+}
+fn default_photo_scale() -> f32 {
+    1.0
+}
+fn default_parent_edge_bend_percent() -> f32 {
+    50.0
 }
 
 impl PersonDraft {
@@ -49,6 +82,11 @@ impl PersonDraft {
             memo: String::new(),
             position: Point::default(),
             photo_id: None,
+            legacy_display_mode: LegacyDisplayMode::NameOnly,
+            legacy_photo_scale: 1.0,
+            legacy_parent_edge_bend_percent: 50.0,
+            legacy_birth_date_raw: None,
+            legacy_death_date_raw: None,
         }
     }
 }

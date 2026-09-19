@@ -67,8 +67,18 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     let document = SqliteDocumentRepository::new().load(&destination).unwrap();
     assert_eq!(document.persons[&ADA].position.x, 11.5);
     assert!(document.persons[&ADA].deceased);
+    assert_eq!(
+        document.persons[&ADA].legacy_display_mode,
+        family_tree_creator::domain::LegacyDisplayMode::NameAndPhoto
+    );
+    assert_eq!(document.persons[&ADA].legacy_photo_scale, 1.25);
+    assert_eq!(document.persons[&ADA].legacy_parent_edge_bend_percent, 40.0);
     assert!(document.persons[&ADA].photo_id.is_some());
     assert_eq!(document.persons[&BABBAGE].photo_id, None);
+    assert_eq!(
+        document.persons[&CHILD].legacy_birth_date_raw.as_deref(),
+        Some("not-a-date")
+    );
     assert_eq!(
         document.parentages.values().next().unwrap().kind,
         ParentageKind::Adoptive
@@ -107,7 +117,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        1
+        2
     );
     assert!(connection
         .prepare("PRAGMA foreign_key_check")

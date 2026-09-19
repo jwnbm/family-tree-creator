@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use family_tree_creator::{
     application::{DocumentRepository, RepositoryError},
     domain::{
-        Event, EventLineDirection, EventParticipation, EventParticipationKey, Gender, Parentage,
-        ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind, UnionParticipant,
-        VisualGroup, VisualGroupMember, geometry::Point,
+        geometry::Point, Event, EventLineDirection, EventParticipation, EventParticipationKey,
+        Gender, Parentage, ParentageKind, Person, RgbColor, TreeDocument, Union, UnionKind,
+        UnionParticipant, VisualGroup, VisualGroupMember,
     },
     infrastructure::sqlite_v2::SqliteDocumentRepository,
 };
@@ -318,6 +318,11 @@ fn person(id: Uuid, name: &str) -> Person {
         memo: String::new(),
         position: Point { x: 0.0, y: 0.0 },
         photo_id: None,
+        legacy_display_mode: Default::default(),
+        legacy_photo_scale: 1.0,
+        legacy_parent_edge_bend_percent: 50.0,
+        legacy_birth_date_raw: None,
+        legacy_death_date_raw: None,
     }
 }
 

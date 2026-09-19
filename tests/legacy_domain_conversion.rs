@@ -4,9 +4,9 @@ use family_tree_creator::{
         ParentChild, Person as LegacyPerson, PersonDisplayMode, Spouse,
     },
     domain::{
+        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
         ConversionError, EventLineDirection, LegacyConversion, Media, Person, TreeDocument, Union,
         UnionKind, UnionParticipant, VisualGroupMember,
-        date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
     },
 };
 use uuid::Uuid;
@@ -119,11 +119,9 @@ fn converts_full_legacy_fixture_without_losing_representable_values() {
     let (document, issues) = LegacyConversion::from_tree(&legacy);
     assert_eq!(document.persons.len(), legacy.persons.len());
     assert_eq!(document.unions.len(), legacy.spouses.len());
-    assert!(
-        issues
-            .iter()
-            .any(|issue| issue.code == "invalid_legacy_date")
-    );
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code == "invalid_legacy_date"));
 
     assert_eq!(document.persons[&first].id, first);
     assert_eq!(document.persons[&first].position.x, 12.5);
@@ -230,6 +228,11 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
             memo: String::new(),
             position: Default::default(),
             photo_id: None,
+            legacy_display_mode: Default::default(),
+            legacy_photo_scale: 1.0,
+            legacy_parent_edge_bend_percent: 50.0,
+            legacy_birth_date_raw: None,
+            legacy_death_date_raw: None,
         },
     );
     assert!(LegacyConversion::to_tree(&document).is_err());
@@ -252,6 +255,11 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
             memo: String::new(),
             position: Default::default(),
             photo_id: None,
+            legacy_display_mode: Default::default(),
+            legacy_photo_scale: 1.0,
+            legacy_parent_edge_bend_percent: 50.0,
+            legacy_birth_date_raw: None,
+            legacy_death_date_raw: None,
         },
     );
     document.unions.insert(
@@ -310,16 +318,12 @@ fn import_reports_malformed_legacy_map_identities_in_stable_order() {
     assert_eq!(document.persons.len(), 1);
     assert_eq!(document.persons[&first].name, "second");
     assert_eq!(document.events.len(), 1);
-    assert!(
-        issues
-            .iter()
-            .any(|issue| issue.code == "legacy_map_key_id_mismatch")
-    );
-    assert!(
-        issues
-            .iter()
-            .any(|issue| issue.code == "duplicate_legacy_embedded_id")
-    );
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code == "legacy_map_key_id_mismatch"));
+    assert!(issues
+        .iter()
+        .any(|issue| issue.code == "duplicate_legacy_embedded_id"));
     assert!(issues.windows(2).all(|pair| {
         (
             pair[0].entity,

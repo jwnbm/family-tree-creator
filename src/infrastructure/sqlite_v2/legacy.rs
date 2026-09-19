@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io,
     path::{Path, PathBuf},
 };
@@ -177,16 +177,25 @@ fn import_photos(
     warnings: &mut Vec<ConversionIssue>,
 ) {
     let mut people: Vec<_> = legacy.persons.values().collect();
+    let mut imported = HashMap::new();
     people.sort_unstable_by_key(|person| person.id);
     for person in people {
         let Some(photo_path) = person.photo_path.as_deref().filter(|path| !path.is_empty()) else {
             continue;
         };
         let resolved = resolve_photo_path(source, photo_path);
+        let cache_key = resolved.canonicalize().unwrap_or_else(|_| resolved.clone());
+        if let Some(id) = imported.get(&cache_key) {
+            if let Some(converted) = document.persons.get_mut(&person.id) {
+                converted.photo_id = Some(*id);
+            }
+            continue;
+        }
         match import_media(&resolved) {
             Ok(media) => {
                 let id = media.id;
                 document.media.insert(id, media);
+                imported.insert(cache_key, id);
                 if let Some(converted) = document.persons.get_mut(&person.id) {
                     converted.photo_id = Some(id);
                 }
@@ -247,13 +256,15 @@ fn sort_issues(issues: &mut [ConversionIssue]) {
 }
 
 fn load_legacy_read_only(path: &Path) -> Result<FamilyTree, RepositoryError> {
-    let connection =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|source| {
-            RepositoryError::Open {
-                path: path.into(),
-                source,
-            }
-        })?;
+    let uri = immutable_read_uri(path)?;
+    let connection = Connection::open_with_flags(
+        &uri,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(|source| RepositoryError::Open {
+        path: path.into(),
+        source,
+    })?;
     let metadata: Option<i64> = connection
         .query_row(
             "SELECT schema_version FROM tree_metadata WHERE id = 1",
@@ -262,12 +273,12 @@ fn load_legacy_read_only(path: &Path) -> Result<FamilyTree, RepositoryError> {
         )
         .optional()
         .map_err(|source| database(path, "read legacy metadata", source))?;
-    if metadata.is_none() {
+    if metadata != Some(1) {
         return Err(corrupt(
             path,
             "tree_metadata",
             "1",
-            "no saved legacy tree metadata",
+            format!("expected legacy schema version 1, found {:?}", metadata),
         ));
     }
     let persons = load_persons(&connection, path)?;
@@ -276,6 +287,7 @@ fn load_legacy_read_only(path: &Path) -> Result<FamilyTree, RepositoryError> {
     let families = load_families(&connection, path)?;
     let events = load_events(&connection, path)?;
     let event_relations = load_event_relations(&connection, path)?;
+    reject_duplicate_relations(path, &spouses, &event_relations)?;
     drop(connection);
     Ok(FamilyTree {
         persons,
@@ -285,6 +297,41 @@ fn load_legacy_read_only(path: &Path) -> Result<FamilyTree, RepositoryError> {
         events,
         event_relations,
     })
+}
+
+fn reject_duplicate_relations(path: &Path, spouses: &[Spouse], relations: &[EventRelation]) -> Result<(), RepositoryError> {
+    let mut spouse_pairs = BTreeSet::new();
+    for spouse in spouses { let pair = if spouse.person1 <= spouse.person2 { (spouse.person1, spouse.person2) } else { (spouse.person2, spouse.person1) }; if !spouse_pairs.insert(pair) { return Err(corrupt(path, "spouses", format!("{}:{}", pair.0, pair.1), "duplicate legacy spouse relation")); } }
+    let mut event_people = BTreeSet::new();
+    for relation in relations { if !event_people.insert((relation.event, relation.person)) { return Err(corrupt(path, "event_relations", format!("{}:{}", relation.event, relation.person), "duplicate legacy event relation")); } }
+    Ok(())
+}
+
+fn immutable_read_uri(path: &Path) -> Result<String, RepositoryError> {
+    let absolute = path.canonicalize().map_err(|source| RepositoryError::Io {
+        path: path.into(),
+        source,
+    })?;
+    let displayed = absolute.to_string_lossy();
+    let text = displayed
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&displayed)
+        .replace('\\', "/");
+    let path = if text.starts_with('/') {
+        text
+    } else {
+        format!("/{text}")
+    };
+    let mut encoded = String::new();
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b':' | b'.' | b'-' | b'_' => {
+                encoded.push(byte as char)
+            }
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    Ok(format!("file:{encoded}?mode=ro&immutable=1"))
 }
 
 fn load_persons(
