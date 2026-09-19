@@ -39,8 +39,14 @@ impl<R: DocumentRepository> DocumentSession<R> {
     }
 
     /// Applies a domain command and records a successful change as unsaved.
+    ///
+    /// Commands run against a clone so a future fallible command cannot partially mutate this
+    /// session. The copy is a deliberate correctness trade-off for documents with roughly
+    /// 1,000–5,000 people; a later optimization can introduce transactional domain commands.
     pub fn apply(&mut self, command: DomainCommand) -> Result<ChangeSet, SessionError> {
-        let change = self.document.apply(command)?;
+        let mut candidate = self.document.clone();
+        let change = candidate.apply(command)?;
+        self.document = candidate;
         self.dirty = true;
         Ok(change)
     }

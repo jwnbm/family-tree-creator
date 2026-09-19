@@ -7,7 +7,7 @@ use std::{
 
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession, RepositoryError, SessionError},
-    domain::{DomainCommand, DomainError, PersonDraft, TreeDocument},
+    domain::{DomainCommand, DomainError, ParentageKind, PersonDraft, TreeDocument},
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +111,24 @@ fn add_person(name: &str) -> DomainCommand {
     DomainCommand::AddPerson(PersonDraft::named(name))
 }
 
+fn add_parentage(parent: uuid::Uuid, child: uuid::Uuid) -> DomainCommand {
+    DomainCommand::AddParentage {
+        parent,
+        child,
+        kind: ParentageKind::Biological,
+        note: "verified relationship".to_owned(),
+        union: None,
+    }
+}
+
+fn document_with_parentage() -> (TreeDocument, uuid::Uuid, uuid::Uuid) {
+    let mut document = TreeDocument::default();
+    let parent = document.apply(add_person("Parent")).unwrap().created[0];
+    let child = document.apply(add_person("Child")).unwrap().created[0];
+    document.apply(add_parentage(parent, child)).unwrap();
+    (document, parent, child)
+}
+
 #[test]
 fn open_loads_document_records_path_and_starts_clean() {
     let repository = FakeRepository::default();
@@ -182,6 +200,51 @@ fn failed_apply_preserves_document_path_and_dirty_state() {
 }
 
 #[test]
+fn failed_apply_is_atomic_for_clean_and_dirty_sessions_after_relation_validation() {
+    let repository = FakeRepository::default();
+    let path = PathBuf::from("opened.sqlite");
+    let (loaded, parent, child) = document_with_parentage();
+    repository.state.borrow_mut().document_to_load = loaded;
+    let mut clean_session = DocumentSession::open(repository, &path).unwrap();
+    let clean_before = clean_session.document().clone();
+
+    let clean_error = clean_session
+        .apply(add_parentage(parent, child))
+        .unwrap_err();
+
+    assert!(matches!(
+        clean_error,
+        SessionError::Domain(DomainError::DuplicateRelation {
+            relation: "parentage"
+        })
+    ));
+    assert_eq!(clean_session.document(), &clean_before);
+    assert_eq!(clean_session.path(), Some(path.as_path()));
+    assert!(!clean_session.is_dirty());
+
+    let repository = FakeRepository::default();
+    let mut dirty_session = DocumentSession::new(repository);
+    let parent = dirty_session.apply(add_person("Parent")).unwrap().created[0];
+    let child = dirty_session.apply(add_person("Child")).unwrap().created[0];
+    dirty_session.apply(add_parentage(parent, child)).unwrap();
+    let dirty_before = dirty_session.document().clone();
+
+    let dirty_error = dirty_session
+        .apply(add_parentage(parent, child))
+        .unwrap_err();
+
+    assert!(matches!(
+        dirty_error,
+        SessionError::Domain(DomainError::DuplicateRelation {
+            relation: "parentage"
+        })
+    ));
+    assert_eq!(dirty_session.document(), &dirty_before);
+    assert_eq!(dirty_session.path(), None);
+    assert!(dirty_session.is_dirty());
+}
+
+#[test]
 fn save_without_a_path_returns_an_explicit_error_without_changing_the_session() {
     let repository = FakeRepository::default();
     let mut session = DocumentSession::new(repository.clone());
@@ -209,10 +272,16 @@ fn failed_save_preserves_the_dirty_document_and_current_path() {
 
     let error = session.save().unwrap_err();
 
-    assert!(matches!(error, SessionError::Repository(_)));
-    assert!(error
-        .source()
-        .is_some_and(|source| source.is::<RepositoryError>()));
+    match error {
+        SessionError::Repository(RepositoryError::InvalidPath {
+            path: error_path,
+            detail,
+        }) => {
+            assert_eq!(error_path, path);
+            assert_eq!(detail, "fake repository failure");
+        }
+        other => panic!("expected the fake repository's InvalidPath error, got {other:?}"),
+    }
     assert_eq!(session.document(), &before);
     assert_eq!(session.path(), Some(path.as_path()));
     assert!(session.is_dirty());
@@ -226,6 +295,22 @@ fn failed_save_preserves_the_dirty_document_and_current_path() {
             },
         ]
     );
+}
+
+#[test]
+fn failed_save_from_a_clean_session_preserves_clean_state() {
+    let repository = FakeRepository::default();
+    let path = PathBuf::from("current.sqlite");
+    let mut session = DocumentSession::open(repository.clone(), &path).unwrap();
+    let before = session.document().clone();
+    repository.fail_next_save();
+
+    let error = session.save().unwrap_err();
+
+    assert!(matches!(error, SessionError::Repository(_)));
+    assert_eq!(session.document(), &before);
+    assert_eq!(session.path(), Some(path.as_path()));
+    assert!(!session.is_dirty());
 }
 
 #[test]
@@ -270,7 +355,16 @@ fn failed_save_as_preserves_source_path_and_dirty_document() {
 
     let error = session.save_as(&destination).unwrap_err();
 
-    assert!(matches!(error, SessionError::Repository(_)));
+    match error {
+        SessionError::Repository(RepositoryError::InvalidPath {
+            path: error_path,
+            detail,
+        }) => {
+            assert_eq!(error_path, destination);
+            assert_eq!(detail, "fake repository failure");
+        }
+        other => panic!("expected the fake repository's InvalidPath error, got {other:?}"),
+    }
     assert_eq!(session.document(), &before);
     assert_eq!(session.path(), Some(source.as_path()));
     assert!(session.is_dirty());
@@ -285,6 +379,23 @@ fn failed_save_as_preserves_source_path_and_dirty_document() {
             },
         ]
     );
+}
+
+#[test]
+fn failed_save_as_from_a_clean_session_preserves_clean_state() {
+    let repository = FakeRepository::default();
+    let source = PathBuf::from("current.sqlite");
+    let destination = PathBuf::from("copy.sqlite");
+    let mut session = DocumentSession::open(repository.clone(), &source).unwrap();
+    let before = session.document().clone();
+    repository.fail_next_save_as();
+
+    let error = session.save_as(&destination).unwrap_err();
+
+    assert!(matches!(error, SessionError::Repository(_)));
+    assert_eq!(session.document(), &before);
+    assert_eq!(session.path(), Some(source.as_path()));
+    assert!(!session.is_dirty());
 }
 
 #[test]
@@ -307,5 +418,32 @@ fn successful_save_as_uses_unsaved_edits_then_updates_path_and_clears_dirty_stat
             destination,
             document: current,
         }]
+    );
+}
+
+#[test]
+fn successful_save_as_from_an_open_session_allows_the_same_source_and_destination() {
+    let repository = FakeRepository::default();
+    let path = PathBuf::from("current.sqlite");
+    let mut loaded = TreeDocument::default();
+    loaded.apply(add_person("Loaded Ada")).unwrap();
+    repository.state.borrow_mut().document_to_load = loaded.clone();
+    let mut session = DocumentSession::open(repository.clone(), &path).unwrap();
+
+    session.save_as(&path).unwrap();
+
+    assert_eq!(session.document(), &loaded);
+    assert_eq!(session.path(), Some(path.as_path()));
+    assert!(!session.is_dirty());
+    assert_eq!(
+        repository.operations(),
+        vec![
+            Operation::Load(path.clone()),
+            Operation::SaveAs {
+                source: Some(path.clone()),
+                destination: path,
+                document: loaded,
+            },
+        ]
     );
 }
