@@ -7,7 +7,7 @@ use crate::{
     domain::{EventLineDirection, Gender, IssueSeverity, ParentageKind, TreeDocument, UnionKind},
 };
 
-use super::date_columns::bind_date;
+use super::{date_columns::bind_date, reconcile};
 
 pub(crate) fn save(
     connection: &mut Connection,
@@ -18,16 +18,7 @@ pub(crate) fn save(
     let transaction = connection
         .transaction()
         .map_err(|source| database(path, "begin save transaction", source))?;
-    insert_metadata(&transaction, path)?;
-    insert_media(&transaction, path, document)?;
-    insert_persons(&transaction, path, document)?;
-    insert_unions(&transaction, path, document)?;
-    insert_groups(&transaction, path, document)?;
-    insert_events(&transaction, path, document)?;
-    insert_parentages(&transaction, path, document)?;
-    insert_union_participants(&transaction, path, document)?;
-    insert_group_members(&transaction, path, document)?;
-    insert_event_participations(&transaction, path, document)?;
+    reconcile::sync(&transaction, path, document)?;
     transaction
         .commit()
         .map_err(|source| database(path, "commit save transaction", source))
@@ -54,17 +45,20 @@ fn validate_document(path: &Path, document: &TreeDocument) -> Result<(), Reposit
     Ok(())
 }
 
-fn insert_metadata(transaction: &Transaction<'_>, path: &Path) -> Result<(), RepositoryError> {
-    transaction
-        .execute(
-            "INSERT INTO project_metadata (singleton) VALUES (1) ON CONFLICT(singleton) DO NOTHING",
-            [],
-        )
-        .map_err(|source| database(path, "upsert project metadata", source))?;
-    Ok(())
+pub(crate) fn insert_metadata(
+    transaction: &Transaction<'_>,
+    path: &Path,
+) -> Result<(), RepositoryError> {
+    execute(
+        transaction,
+        path,
+        "upsert project metadata",
+        "INSERT INTO project_metadata (singleton) VALUES (1) ON CONFLICT(singleton) DO NOTHING",
+        vec![],
+    )
 }
 
-fn insert_media(
+pub(crate) fn insert_media(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -87,7 +81,7 @@ fn insert_media(
     Ok(())
 }
 
-fn insert_persons(
+pub(crate) fn insert_persons(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -113,7 +107,7 @@ fn insert_persons(
     Ok(())
 }
 
-fn insert_unions(
+pub(crate) fn insert_unions(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -130,7 +124,7 @@ fn insert_unions(
     Ok(())
 }
 
-fn insert_groups(
+pub(crate) fn insert_groups(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -155,7 +149,7 @@ fn insert_groups(
     Ok(())
 }
 
-fn insert_events(
+pub(crate) fn insert_events(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -177,7 +171,7 @@ fn insert_events(
     Ok(())
 }
 
-fn insert_parentages(
+pub(crate) fn insert_parentages(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -200,7 +194,7 @@ fn insert_parentages(
     Ok(())
 }
 
-fn insert_union_participants(
+pub(crate) fn insert_union_participants(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -216,7 +210,7 @@ fn insert_union_participants(
     }
     Ok(())
 }
-fn insert_group_members(
+pub(crate) fn insert_group_members(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -232,7 +226,7 @@ fn insert_group_members(
     }
     Ok(())
 }
-fn insert_event_participations(
+pub(crate) fn insert_event_participations(
     transaction: &Transaction<'_>,
     path: &Path,
     document: &TreeDocument,
@@ -262,11 +256,17 @@ fn execute(
     values: Vec<Value>,
 ) -> Result<(), RepositoryError> {
     transaction
-        .execute(sql, params_from_iter(values))
+        .prepare_cached(sql)
+        .map_err(|source| database(path, "prepare upsert statement", source))?
+        .execute(params_from_iter(values))
         .map(|_| ())
         .map_err(|source| database(path, operation, source))
 }
-fn database(path: &Path, operation: &'static str, source: rusqlite::Error) -> RepositoryError {
+pub(crate) fn database(
+    path: &Path,
+    operation: &'static str,
+    source: rusqlite::Error,
+) -> RepositoryError {
     RepositoryError::Database {
         path: path.to_path_buf(),
         operation,

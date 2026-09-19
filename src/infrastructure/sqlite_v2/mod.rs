@@ -1,5 +1,6 @@
 mod date_columns;
 mod load;
+mod reconcile;
 mod save;
 mod schema;
 
@@ -19,6 +20,12 @@ pub struct SqliteDocumentRepository;
 impl SqliteDocumentRepository {
     pub fn new() -> Self {
         Self
+    }
+
+    /// Test-only failure seam for proving that an in-progress save rolls back.
+    #[doc(hidden)]
+    pub fn inject_save_failure_after_relation_upserts(enabled: bool) {
+        reconcile::inject_failure_after_upserts(enabled);
     }
 
     /// Opens a connection configured for the v2 persistence contract.
