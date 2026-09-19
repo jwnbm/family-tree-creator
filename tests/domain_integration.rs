@@ -39,6 +39,52 @@ fn malformed_dates_are_rejected_at_serde_boundary() {
 }
 
 #[test]
+fn julian_dates_are_accepted_and_rejected_at_command_and_document_boundaries() {
+    let valid_julian = HistoricalDate::new(
+        DateQualifier::Exact,
+        DateValue {
+            year: 1700,
+            month: Some(2),
+            day: Some(29),
+        },
+        None,
+        Calendar::Julian,
+    )
+    .unwrap();
+    let invalid_julian = HistoricalDate {
+        start: Some(DateValue {
+            year: 1701,
+            month: Some(2),
+            day: Some(29),
+        }),
+        ..valid_julian
+    };
+
+    let mut document = TreeDocument::default();
+    let mut draft = PersonDraft::named("Julian");
+    draft.birth = Some(valid_julian);
+    let id = document
+        .apply(DomainCommand::AddPerson(draft))
+        .unwrap()
+        .created[0];
+    assert!(document.validate().is_empty());
+
+    let mut invalid_draft = PersonDraft::named("Invalid Julian");
+    invalid_draft.birth = Some(invalid_julian);
+    assert!(matches!(
+        document.apply(DomainCommand::AddPerson(invalid_draft)),
+        Err(DomainError::InvalidDate { .. })
+    ));
+    document.persons.get_mut(&id).unwrap().birth = Some(invalid_julian);
+    assert!(
+        document
+            .validate()
+            .iter()
+            .any(|issue| issue.code == "invalid_date")
+    );
+}
+
+#[test]
 fn date_bearing_commands_reject_invalid_dates_atomically() {
     let mut doc = TreeDocument::default();
     let p = person(&mut doc);

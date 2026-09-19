@@ -589,3 +589,27 @@ fn export_rejects_all_unrepresentable_domain_branches_and_malformed_dates() {
         assert!(LegacyConversion::to_tree(&document).is_err(), "{name}");
     }
 }
+
+#[test]
+fn legacy_export_rejects_julian_dates_without_relabeling_them() {
+    let first = Uuid::from_u128(1);
+    let mut document = representable_document();
+    document.persons.get_mut(&first).unwrap().birth = Some(
+        HistoricalDate::new(
+            DateQualifier::Exact,
+            DateValue {
+                year: 1700,
+                month: Some(2),
+                day: Some(29),
+            },
+            None,
+            Calendar::Julian,
+        )
+        .unwrap(),
+    );
+
+    assert!(matches!(
+        LegacyConversion::to_tree(&document),
+        Err(ConversionError::Unsupported { field: "birth", .. })
+    ));
+}

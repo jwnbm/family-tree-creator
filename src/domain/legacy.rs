@@ -584,8 +584,19 @@ fn export_date(
     if date.qualifier != DateQualifier::Exact || date.end.is_some() {
         return Err(unsupported(entity, id, field, "qualified or ranged dates"));
     }
-    if date.calendar != Calendar::Unspecified {
-        return Err(unsupported(entity, id, field, "calendar identifiers"));
+    match date.calendar {
+        Calendar::Unspecified => {}
+        Calendar::ProlepticGregorian => {
+            return Err(unsupported(entity, id, field, "calendar identifiers"));
+        }
+        Calendar::Julian => {
+            return Err(unsupported(
+                entity,
+                id,
+                field,
+                "Julian calendar identifiers",
+            ));
+        }
     }
     let (Some(month), Some(day)) = (value.month, value.day) else {
         return Err(unsupported(entity, id, field, "partial dates"));

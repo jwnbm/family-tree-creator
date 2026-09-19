@@ -34,9 +34,10 @@ fn save_and_load_round_trip_every_document_field() {
 }
 
 #[test]
-fn round_trips_unknown_and_range_dates() {
-    assert_eq!(round_trip_date(unknown_date()), unknown_date());
-    assert_eq!(round_trip_date(range(-44, -40)), range(-44, -40));
+fn round_trips_the_complete_date_matrix_and_repeated_upserts() {
+    for date in date_matrix() {
+        assert_eq!(round_trip_date(date), date);
+    }
 }
 
 #[test]
@@ -92,6 +93,8 @@ fn round_trip_date(date: HistoricalDate) -> HistoricalDate {
     let file = NamedTempFile::new().unwrap();
     let repository = SqliteDocumentRepository::new();
     repository.save(file.path(), &document).unwrap();
+    repository.save(file.path(), &document).unwrap();
+    assert_eq!(repository.load(file.path()).unwrap(), document);
     repository.load(file.path()).unwrap().events[&id(7)]
         .occurred
         .unwrap()
@@ -325,6 +328,63 @@ fn range(start: i32, end: i32) -> HistoricalDate {
         Calendar::ProlepticGregorian,
     )
     .unwrap()
+}
+
+fn date_matrix() -> Vec<HistoricalDate> {
+    vec![
+        HistoricalDate::new(
+            DateQualifier::Exact,
+            DateValue::year(-44),
+            None,
+            Calendar::Unspecified,
+        )
+        .unwrap(),
+        HistoricalDate::new(
+            DateQualifier::About,
+            DateValue::year_month(-44, 3).unwrap(),
+            None,
+            Calendar::ProlepticGregorian,
+        )
+        .unwrap(),
+        HistoricalDate::new(
+            DateQualifier::Before,
+            DateValue::year_month_day(1900, 1, 2).unwrap(),
+            None,
+            Calendar::Unspecified,
+        )
+        .unwrap(),
+        HistoricalDate::new(
+            DateQualifier::After,
+            DateValue {
+                year: 1700,
+                month: Some(2),
+                day: Some(29),
+            },
+            None,
+            Calendar::Julian,
+        )
+        .unwrap(),
+        HistoricalDate::new(
+            DateQualifier::Range,
+            DateValue::year(-44),
+            Some(DateValue::year_month(-43, 3).unwrap()),
+            Calendar::Julian,
+        )
+        .unwrap(),
+        HistoricalDate::new(
+            DateQualifier::Range,
+            DateValue::year_month(1900, 1).unwrap(),
+            Some(DateValue::year_month_day(1900, 1, 2).unwrap()),
+            Calendar::ProlepticGregorian,
+        )
+        .unwrap(),
+        unknown_date(),
+        HistoricalDate {
+            calendar: Calendar::Julian,
+            ..unknown_date()
+        },
+        range(-44, -40),
+    ]
 }
 
 fn id(value: u128) -> Uuid {

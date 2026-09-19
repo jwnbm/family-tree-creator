@@ -158,7 +158,6 @@ fn decode_endpoint(
         };
     };
     let value = DateValue { year, month, day };
-    value.validate().map_err(|detail| invalid(offset, detail))?;
     Ok(Some(value))
 }
 
@@ -184,6 +183,7 @@ fn parse_calendar(offset: usize, value: &str) -> Result<Calendar, rusqlite::Erro
     match value {
         "unspecified" => Ok(Calendar::Unspecified),
         "proleptic_gregorian" => Ok(Calendar::ProlepticGregorian),
+        "julian" => Ok(Calendar::Julian),
         _ => Err(invalid(offset, "invalid or unsupported calendar")),
     }
 }
@@ -207,6 +207,7 @@ fn calendar_name(value: Calendar) -> &'static str {
     match value {
         Calendar::Unspecified => "unspecified",
         Calendar::ProlepticGregorian => "proleptic_gregorian",
+        Calendar::Julian => "julian",
     }
 }
 fn endpoint_year(value: Option<DateValue>) -> Value {

@@ -4,6 +4,7 @@ use chrono::NaiveDate;
 pub enum Calendar {
     Unspecified,
     ProlepticGregorian,
+    Julian,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -66,6 +67,10 @@ impl DateValue {
     }
 
     pub fn validate(self) -> Result<(), &'static str> {
+        self.validate_for_calendar(Calendar::Unspecified)
+    }
+
+    pub fn validate_for_calendar(self, calendar: Calendar) -> Result<(), &'static str> {
         let Some(month) = self.month else {
             return if self.day.is_some() {
                 Err("a day requires a month")
@@ -77,8 +82,14 @@ impl DateValue {
             return Err("month must be between 1 and 12");
         }
         if let Some(day) = self.day {
-            NaiveDate::from_ymd_opt(self.year, month, day)
-                .ok_or("invalid proleptic Gregorian date")?;
+            match calendar {
+                Calendar::Unspecified | Calendar::ProlepticGregorian => {
+                    NaiveDate::from_ymd_opt(self.year, month, day)
+                        .ok_or("invalid proleptic Gregorian date")?;
+                }
+                Calendar::Julian if day <= julian_days_in_month(self.year, month) => {}
+                Calendar::Julian => return Err("invalid Julian date"),
+            }
         }
         Ok(())
     }
@@ -134,10 +145,10 @@ impl HistoricalDate {
                 Err("unknown dates require Exact, Year precision, and no end")
             };
         };
-        start.validate()?;
+        start.validate_for_calendar(self.calendar)?;
         let precision = match (self.qualifier, self.end) {
             (DateQualifier::Range, Some(end)) => {
-                end.validate()?;
+                end.validate_for_calendar(self.calendar)?;
                 if end < start {
                     return Err("a date range end must not precede its start");
                 }
@@ -197,8 +208,8 @@ impl TryFrom<RawDateValue> for DateValue {
 struct RawHistoricalDate {
     qualifier: DateQualifier,
     precision: DatePrecision,
-    start: Option<DateValue>,
-    end: Option<DateValue>,
+    start: Option<RawHistoricalDateValue>,
+    end: Option<RawHistoricalDateValue>,
     calendar: Calendar,
 }
 
@@ -208,11 +219,37 @@ impl TryFrom<RawHistoricalDate> for HistoricalDate {
         let date = Self {
             qualifier: raw.qualifier,
             precision: raw.precision,
-            start: raw.start,
-            end: raw.end,
+            start: raw.start.map(RawHistoricalDateValue::into_date_value),
+            end: raw.end.map(RawHistoricalDateValue::into_date_value),
             calendar: raw.calendar,
         };
         date.validate()?;
         Ok(date)
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RawHistoricalDateValue {
+    year: i32,
+    month: Option<u32>,
+    day: Option<u32>,
+}
+
+impl RawHistoricalDateValue {
+    fn into_date_value(self) -> DateValue {
+        DateValue {
+            year: self.year,
+            month: self.month,
+            day: self.day,
+        }
+    }
+}
+
+fn julian_days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        2 if year.rem_euclid(4) == 0 => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
     }
 }

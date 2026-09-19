@@ -39,6 +39,57 @@ fn invalid_gregorian_day_is_rejected() {
 }
 
 #[test]
+fn julian_days_are_validated_by_the_historical_date_calendar() {
+    let julian_leap_day = HistoricalDate::new(
+        DateQualifier::Exact,
+        DateValue {
+            year: 1700,
+            month: Some(2),
+            day: Some(29),
+        },
+        None,
+        Calendar::Julian,
+    )
+    .unwrap();
+    for calendar in [Calendar::Unspecified, Calendar::ProlepticGregorian] {
+        assert!(
+            HistoricalDate::new(
+                DateQualifier::Exact,
+                DateValue {
+                    year: 1700,
+                    month: Some(2),
+                    day: Some(29),
+                },
+                None,
+                calendar,
+            )
+            .is_err()
+        );
+    }
+    assert_eq!(
+        serde_json::from_str::<HistoricalDate>(&serde_json::to_string(&julian_leap_day).unwrap())
+            .unwrap(),
+        julian_leap_day
+    );
+
+    let invalid_julian_day = HistoricalDate {
+        start: Some(DateValue {
+            year: 1701,
+            month: Some(2),
+            day: Some(29),
+        }),
+        ..julian_leap_day
+    };
+    assert!(invalid_julian_day.validate().is_err());
+    assert!(
+        serde_json::from_str::<HistoricalDate>(
+            &serde_json::to_string(&invalid_julian_day).unwrap()
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn historical_date_shapes_round_trip_without_losing_qualifiers_or_bce() {
     let mut dates = vec![
         HistoricalDate::exact(DateValue::year_month_day(0, 2, 29).unwrap()),
