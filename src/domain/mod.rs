@@ -4,10 +4,12 @@ pub mod document;
 pub mod error;
 pub mod event;
 pub mod geometry;
+pub mod graph;
 pub mod group;
 pub mod ids;
 pub mod person;
 pub mod relationship;
+pub mod validation;
 
 pub use command::{DomainCommand, Media, MediaDraft};
 pub use document::{ChangeSet, TreeDocument};
@@ -19,3 +21,4 @@ pub use person::{Gender, Person, PersonDraft};
 pub use relationship::{
     Parentage, ParentageDraft, ParentageKind, Union, UnionDraft, UnionKind, UnionParticipant,
 };
+pub use validation::{IssueSeverity, ValidationIssue};

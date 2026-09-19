@@ -2,9 +2,21 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainError {
-    MissingEntity { entity: &'static str, id: Uuid },
-    DuplicateRelation { relation: &'static str },
-    SelfParentage { person: Uuid },
+    MissingEntity {
+        entity: &'static str,
+        id: Uuid,
+    },
+    DuplicateRelation {
+        relation: &'static str,
+    },
+    SelfParentage {
+        person: Uuid,
+    },
+    AncestryCycle {
+        parent: Uuid,
+        child: Uuid,
+        path: Vec<Uuid>,
+    },
 }
 
 impl std::fmt::Display for DomainError {
@@ -15,6 +27,18 @@ impl std::fmt::Display for DomainError {
             Self::SelfParentage { person } => {
                 write!(formatter, "a person cannot parent themselves: {person}")
             }
+            Self::AncestryCycle {
+                parent,
+                child,
+                path,
+            } => write!(
+                formatter,
+                "parentage {parent} -> {child} creates an ancestry cycle through {}",
+                path.iter()
+                    .map(Uuid::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" -> ")
+            ),
         }
     }
 }

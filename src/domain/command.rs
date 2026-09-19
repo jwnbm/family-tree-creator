@@ -440,11 +440,7 @@ fn validate_parentage(
     union: Option<UnionId>,
     ignored: Option<ParentageId>,
 ) -> Result<(), DomainError> {
-    require_person(document, parent)?;
-    require_person(document, child)?;
-    if parent == child {
-        return Err(DomainError::SelfParentage { person: parent });
-    }
+    document.check_parentage(parent, child)?;
     if let Some(union) = union {
         require_union(document, union)?;
     }
