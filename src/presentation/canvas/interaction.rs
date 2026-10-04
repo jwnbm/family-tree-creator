@@ -18,6 +18,7 @@ pub struct CanvasInteraction {
     people: Vec<Uuid>,
     target: Option<CanvasTarget>,
     pan_pointer: Option<Point>,
+    drag: Option<crate::application::move_entities::EntityDrag>,
     pub show_grid: bool,
     pub snap: bool,
     grid_size: f32,
@@ -28,6 +29,7 @@ impl Default for CanvasInteraction {
             people: vec![],
             target: None,
             pan_pointer: None,
+            drag: None,
             show_grid: true,
             snap: false,
             grid_size: 50.0,
@@ -35,6 +37,32 @@ impl Default for CanvasInteraction {
     }
 }
 impl CanvasInteraction {
+    pub fn begin_drag(
+        &mut self,
+        anchor: Uuid,
+        pointer: Point,
+        zoom: f32,
+        positions: std::collections::BTreeMap<Uuid, Point>,
+    ) -> bool {
+        self.drag =
+            crate::application::move_entities::EntityDrag::new(anchor, pointer, zoom, positions);
+        self.pan_pointer = None;
+        self.drag.is_some()
+    }
+    pub fn preview_drag(
+        &mut self,
+        pointer: Point,
+    ) -> Option<std::collections::BTreeMap<Uuid, Point>> {
+        self.drag.as_mut()?.preview(pointer)
+    }
+    pub fn finish_drag(&mut self) -> Option<crate::domain::DomainCommand> {
+        self.drag
+            .take()?
+            .finish(self.snap.then_some(self.grid_size))
+    }
+    pub fn cancel_drag(&mut self) -> Option<std::collections::BTreeMap<Uuid, Point>> {
+        self.drag.take().map(|drag| drag.original())
+    }
     pub fn selected_people(&self) -> &[Uuid] {
         &self.people
     }
@@ -59,6 +87,7 @@ impl CanvasInteraction {
         }
     }
     pub fn begin_pan(&mut self, pointer: Point) {
+        self.drag = None;
         self.pan_pointer = Some(pointer);
     }
     pub fn is_panning(&self) -> bool {
@@ -78,6 +107,7 @@ impl CanvasInteraction {
     }
     pub fn cancel(&mut self) {
         self.pan_pointer = None;
+        self.drag = None;
     }
     pub fn grid_size(&self) -> f32 {
         self.grid_size

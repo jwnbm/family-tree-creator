@@ -1,6 +1,7 @@
 pub mod app_settings;
 pub mod document_repository;
 pub mod document_session;
+pub mod move_entities;
 pub mod tree_file_service;
 pub mod tree_repository;
 

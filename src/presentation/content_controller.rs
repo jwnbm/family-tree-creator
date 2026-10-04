@@ -30,6 +30,8 @@ impl From<SessionError> for ContentError {
             SessionError::Domain(DomainError::MissingEntity { .. }) => Code::Missing,
             SessionError::Domain(DomainError::DuplicateRelation { .. }) => Code::Duplicate,
             SessionError::Domain(DomainError::InvalidDate { .. }) => Code::InvalidDate,
+            SessionError::Domain(DomainError::InvalidPosition { .. }) => Code::InvalidPosition,
+            SessionError::Domain(DomainError::AmbiguousEntityId { .. }) => Code::Command,
             _ => Code::Command,
         };
         Self::new(code, e.to_string())
@@ -92,6 +94,20 @@ fn reconcile<T: Clone + PartialEq + 'static>(
     }
 }
 impl<R: DocumentRepository> AppController<R> {
+    pub(super) fn record_canvas_move_error(&self, error: SessionError) {
+        let _ = self.result::<()>(Err(error.into()));
+    }
+    pub(super) fn rebase_moved_event_editor(
+        &self,
+        positions: &std::collections::BTreeMap<Uuid, crate::domain::geometry::Point>,
+    ) {
+        if let Some(editor) = self.content_state.borrow_mut().event.as_mut()
+            && let Some(position) = editor.id.and_then(|id| positions.get(&id))
+        {
+            editor.moved_to(*position);
+        }
+        self.sync_content_status(true);
+    }
     pub(super) fn content_pending(&self) -> bool {
         self.content_state.borrow().pending.is_some()
     }

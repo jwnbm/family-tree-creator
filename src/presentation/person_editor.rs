@@ -347,6 +347,12 @@ impl PersonEditorVm {
         // Compare text too: malformed input and explicit edits remain dirty even if not convertible.
         self != &Self::from_draft(self.id, self.original.clone())
     }
+    /// A canvas move changes the position baseline without discarding other draft fields.
+    pub(super) fn moved_to(&mut self, position: crate::domain::geometry::Point) {
+        self.original.position = position;
+        self.position_x = position.x.to_string();
+        self.position_y = position.y.to_string();
+    }
     pub fn to_draft(&self) -> Result<PersonDraft, Vec<FieldError>> {
         let mut errors = Vec::new();
         let mut result = self.original.clone();

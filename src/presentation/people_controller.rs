@@ -57,6 +57,8 @@ impl PeopleError {
             Self::DeleteNotConfirmed => issue(Field::None, Code::DeleteNotConfirmed),
             Self::MissingPerson => issue(Field::None, Code::MissingPerson),
             Self::Command(SessionError::Domain(error)) => match error {
+                DomainError::AmbiguousEntityId { .. } => issue(Field::None, Code::Unknown),
+                DomainError::InvalidPosition { .. } => issue(Field::PositionX, Code::FiniteNumber),
                 DomainError::InvalidDate { field, .. } => issue(
                     match *field {
                         "person.birth" => Field::Birth,
@@ -110,6 +112,16 @@ pub(super) struct PeopleState {
     error: Option<Rc<PeopleError>>,
 }
 impl<R: DocumentRepository> AppController<R> {
+    pub(super) fn rebase_moved_person_editor(
+        &self,
+        positions: &std::collections::BTreeMap<uuid::Uuid, crate::domain::geometry::Point>,
+    ) {
+        if let Some(editor) = self.people_state.borrow_mut().editor.as_mut()
+            && let Some(position) = editor.id.and_then(|id| positions.get(&id))
+        {
+            editor.moved_to(*position);
+        }
+    }
     pub(super) fn people_pending(&self) -> bool {
         let state = self.people_state.borrow();
         state.pending_selection.is_some() || state.pending_delete.is_some()

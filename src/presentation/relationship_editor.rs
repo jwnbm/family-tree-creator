@@ -143,6 +143,8 @@ impl From<DomainError> for RelationshipError {
                 DomainError::MissingEntity { .. } => Code::Missing,
                 DomainError::DuplicateRelation { .. } => Code::Duplicate,
                 DomainError::InvalidDate { .. } => Code::InvalidDate,
+                DomainError::InvalidPosition { .. } => Code::InvalidDocument,
+                DomainError::AmbiguousEntityId { .. } => Code::InvalidDocument,
             },
             e.to_string(),
         )

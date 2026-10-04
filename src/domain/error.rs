@@ -2,6 +2,12 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DomainError {
+    AmbiguousEntityId {
+        id: Uuid,
+    },
+    InvalidPosition {
+        id: Uuid,
+    },
     InvalidDate {
         field: &'static str,
         detail: &'static str,
@@ -26,6 +32,8 @@ pub enum DomainError {
 impl std::fmt::Display for DomainError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::AmbiguousEntityId { id } => write!(formatter, "ambiguous person/event ID {id}"),
+            Self::InvalidPosition { id } => write!(formatter, "non-finite position for {id}"),
             Self::InvalidDate { field, detail } => write!(formatter, "invalid {field}: {detail}"),
             Self::MissingEntity { entity, id } => write!(formatter, "missing {entity} {id}"),
             Self::DuplicateRelation { relation } => write!(formatter, "duplicate {relation}"),

@@ -36,6 +36,9 @@ impl MediaDraft {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum DomainCommand {
+    MoveEntities {
+        positions: std::collections::BTreeMap<uuid::Uuid, crate::domain::geometry::Point>,
+    },
     AddPerson(PersonDraft),
     UpdatePerson {
         id: PersonId,
@@ -117,6 +120,36 @@ pub fn apply(
     command: DomainCommand,
 ) -> Result<ChangeSet, DomainError> {
     match command {
+        DomainCommand::MoveEntities { positions } => {
+            for (&id, position) in &positions {
+                if document.persons.contains_key(&id) && document.events.contains_key(&id) {
+                    return Err(DomainError::AmbiguousEntityId { id });
+                }
+                if !document.persons.contains_key(&id) && !document.events.contains_key(&id) {
+                    return Err(missing("movable entity", id));
+                }
+                if !position.x.is_finite() || !position.y.is_finite() {
+                    return Err(DomainError::InvalidPosition { id });
+                }
+            }
+            let mut changes = ChangeSet::default();
+            for (id, position) in positions {
+                let target = if let Some(person) = document.persons.get_mut(&id) {
+                    &mut person.position
+                } else {
+                    &mut document
+                        .events
+                        .get_mut(&id)
+                        .expect("validated event")
+                        .position
+                };
+                if *target != position {
+                    *target = position;
+                    changes.updated.push(id);
+                }
+            }
+            Ok(changes)
+        }
         DomainCommand::AddPerson(draft) => {
             validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
             require_optional_media(document, draft.photo_id)?;

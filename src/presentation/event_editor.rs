@@ -45,6 +45,15 @@ impl EventEditorVm {
     pub fn is_dirty(&self) -> bool {
         self != &Self::from_draft(self.id, self.original.clone())
     }
+    pub(super) fn moved_to(&mut self, position: crate::domain::geometry::Point) {
+        self.original.position = position;
+        self.position_x = position.x.to_string();
+        self.position_y = position.y.to_string();
+        if let Some((form, _)) = &mut self.invalid_form {
+            form.position_x = self.position_x.clone().into();
+            form.position_y = self.position_y.clone().into();
+        }
+    }
     pub fn to_draft(&self) -> Result<EventDraft, ContentError> {
         if let Some((_, error)) = &self.invalid_form {
             return Err(error.clone());

@@ -11,11 +11,12 @@ use crate::presentation::{
 use crate::{
     application::DocumentRepository,
     domain::{
-        geometry::{Point, Size},
-        layout::{EdgeKind, LayoutEngine},
+        geometry::{Point, Rect, Size},
+        layout::{EdgeKind, LayoutEngine, NodeId},
     },
 };
 use slint::{ComponentHandle, Model, VecModel, Weak};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Default)]
@@ -30,6 +31,11 @@ pub(in crate::presentation) struct CanvasState {
     selected: Vec<uuid::Uuid>,
     target: Option<CanvasTarget>,
     builds: usize,
+    index_builds: usize,
+    drag_rects: BTreeMap<uuid::Uuid, Rect>,
+    drag_event: bool,
+    suppress_click: bool,
+    down_pointer: Option<Point>,
     photos: PhotoCache,
     people: Rc<VecModel<CanvasPerson>>,
     events: Rc<VecModel<CanvasEvent>>,
@@ -51,6 +57,157 @@ impl<R: DocumentRepository> AppController<R> {
     /// Number of culling passes, for navigation performance diagnostics.
     pub fn canvas_scene_builds(&self) -> usize {
         self.canvas_state.borrow().builds
+    }
+    pub fn canvas_index_builds(&self) -> usize {
+        self.canvas_state.borrow().index_builds
+    }
+    fn preview_canvas_move(&self, positions: &BTreeMap<uuid::Uuid, Point>) {
+        let mut state = self.canvas_state.borrow_mut();
+        for (&id, position) in positions {
+            let Some(original) = state.drag_rects.get(&id).copied() else {
+                continue;
+            };
+            let rect = Rect {
+                min: *position,
+                max: Point {
+                    x: position.x + original.max.x - original.min.x,
+                    y: position.y + original.max.y - original.min.y,
+                },
+            };
+            let node = if state.drag_event {
+                NodeId::Event(id)
+            } else {
+                NodeId::Person(id)
+            };
+            if let Some(builder) = state.builder.as_mut() {
+                builder.update_node(node, rect);
+            }
+        }
+        state.visible = None;
+    }
+    fn cancel_canvas_drag(&self) {
+        let original = self.canvas_state.borrow_mut().interaction.cancel_drag();
+        if let Some(positions) = original {
+            self.preview_canvas_move(&positions);
+        }
+        let mut state = self.canvas_state.borrow_mut();
+        state.drag_rects.clear();
+        state.suppress_click = false;
+        state.down_pointer = None;
+        state.interaction.cancel();
+        drop(state);
+        self.sync_canvas();
+    }
+    fn begin_canvas_drag(&self, target: CanvasTarget, pointer: Point) {
+        if self.content_pending() || self.people_pending() {
+            return;
+        }
+        let retained = {
+            let state = self.canvas_state.borrow();
+            match target {
+                CanvasTarget::Person(id) => state.interaction.selected_people().contains(&id),
+                CanvasTarget::Event(_) => state.interaction.target() == Some(target),
+                _ => false,
+            }
+        };
+        if !retained && self.request_canvas_selection(Some(target), false).is_err() {
+            return;
+        }
+        let session = self.session.borrow();
+        let document = session.document();
+        let mut state = self.canvas_state.borrow_mut();
+        let (anchor, positions) = match target {
+            CanvasTarget::Person(id) => (
+                id,
+                state
+                    .interaction
+                    .selected_people()
+                    .iter()
+                    .filter_map(|id| document.persons.get(id).map(|p| (*id, p.position)))
+                    .collect(),
+            ),
+            CanvasTarget::Event(id) => (
+                id,
+                document
+                    .events
+                    .get(&id)
+                    .map(|e| BTreeMap::from([(id, e.position)]))
+                    .unwrap_or_default(),
+            ),
+            _ => return,
+        };
+        let zoom = state.viewport.zoom;
+        let rects = state
+            .visible
+            .as_ref()
+            .map(|scene| {
+                if matches!(target, CanvasTarget::Event(_)) {
+                    scene
+                        .events
+                        .iter()
+                        .filter(|n| positions.contains_key(&n.id))
+                        .map(|n| (n.id, n.rect))
+                        .collect()
+                } else {
+                    scene
+                        .nodes
+                        .iter()
+                        .filter(|n| positions.contains_key(&n.id))
+                        .map(|n| (n.id, n.rect))
+                        .collect()
+                }
+            })
+            .unwrap_or_default();
+        if state
+            .interaction
+            .begin_drag(anchor, pointer, zoom, positions)
+        {
+            state.drag_rects = rects;
+            state.drag_event = matches!(target, CanvasTarget::Event(_));
+        }
+    }
+    fn finish_canvas_drag(&self, pointer: Point) {
+        if self.canvas_state.borrow().drag_rects.is_empty() {
+            return;
+        }
+        let preview = self
+            .canvas_state
+            .borrow_mut()
+            .interaction
+            .preview_drag(pointer);
+        if let Some(positions) = preview {
+            self.preview_canvas_move(&positions);
+        }
+        let command = self.canvas_state.borrow_mut().interaction.finish_drag();
+        if let Some(crate::domain::DomainCommand::MoveEntities { positions }) = command {
+            let result =
+                self.session
+                    .borrow_mut()
+                    .apply(crate::domain::DomainCommand::MoveEntities {
+                        positions: positions.clone(),
+                    });
+            if result.is_ok() {
+                self.preview_canvas_move(&positions);
+                self.canvas_state.borrow_mut().revision = Some(self.session.borrow().revision());
+                self.rebase_moved_person_editor(&positions);
+                self.rebase_moved_event_editor(&positions);
+                self.sync_people_window(true);
+            } else {
+                // The atomic command failed; discard the preview and reproject current state.
+                self.canvas_state.borrow_mut().revision = None;
+                self.record_canvas_move_error(result.unwrap_err());
+            }
+        } else {
+            let positions = self
+                .canvas_state
+                .borrow()
+                .drag_rects
+                .iter()
+                .map(|(&id, rect)| (id, rect.min))
+                .collect();
+            self.preview_canvas_move(&positions);
+        }
+        self.canvas_state.borrow_mut().drag_rects.clear();
     }
     pub fn set_canvas_grid(&self, show: bool, size: f32, snap: bool) {
         let mut state = self.canvas_state.borrow_mut();
@@ -185,37 +342,76 @@ impl<R: DocumentRepository> AppController<R> {
         let controller = self.clone();
         window.on_canvas_pointer(move |event, x, y| {
             use slint::language::{PointerEventButton as Button, PointerEventKind as Kind};
+            // Cancellation does not require a meaningful pointer location.
+            if event.kind == Kind::Cancel {
+                controller.cancel_canvas_drag();
+                return;
+            }
             let pointer = Point { x, y };
             if !x.is_finite() || !y.is_finite() {
                 return;
             }
-            let mut state = controller.canvas_state.borrow_mut();
             match event.kind {
                 Kind::Down => {
-                    let background = state
+                    controller.cancel_canvas_drag();
+                    let mut state = controller.canvas_state.borrow_mut();
+                    state.suppress_click = false;
+                    state.down_pointer = Some(pointer);
+                    let target = state
                         .visible
                         .as_ref()
-                        .is_none_or(|scene| hit_test(scene, &state.viewport, pointer).is_none());
+                        .and_then(|scene| hit_test(scene, &state.viewport, pointer));
                     if event.button == Button::Middle
-                        || (event.button == Button::Left && background)
+                        || (event.button == Button::Left && target.is_none())
                     {
                         state.interaction.begin_pan(pointer);
+                    } else if event.button == Button::Left
+                        && !event.modifiers.control
+                        && let Some(target @ (CanvasTarget::Person(_) | CanvasTarget::Event(_))) =
+                            target
+                    {
+                        state.suppress_click = true;
+                        drop(state);
+                        controller.begin_canvas_drag(target, pointer);
                     }
                 }
                 Kind::Move => {
-                    let state = &mut *state;
-                    state.interaction.move_pointer(pointer, &mut state.viewport);
+                    let preview = {
+                        let mut state = controller.canvas_state.borrow_mut();
+                        let state = &mut *state;
+                        state.interaction.move_pointer(pointer, &mut state.viewport);
+                        state.interaction.preview_drag(pointer)
+                    };
+                    if let Some(positions) = preview {
+                        controller.preview_canvas_move(&positions);
+                    }
                 }
-                Kind::Up | Kind::Cancel => state.interaction.cancel(),
+                Kind::Up => {
+                    {
+                        let mut state = controller.canvas_state.borrow_mut();
+                        if state.down_pointer.take().is_some_and(|down| {
+                            (pointer.x - down.x).abs() > 3.0 || (pointer.y - down.y).abs() > 3.0
+                        }) {
+                            state.suppress_click = false;
+                        }
+                    }
+                    if event.button == Button::Left {
+                        controller.finish_canvas_drag(pointer);
+                    }
+                    controller.canvas_state.borrow_mut().interaction.cancel();
+                }
+                Kind::Cancel => controller.cancel_canvas_drag(),
                 _ => {}
             }
-            drop(state);
             controller.sync_canvas();
         });
         let controller = self.clone();
         window.on_canvas_clicked(move |x, y, control, count| {
             if count == 2 {
                 controller.fit_canvas();
+                return;
+            }
+            if std::mem::take(&mut controller.canvas_state.borrow_mut().suppress_click) {
                 return;
             }
             let state = controller.canvas_state.borrow();
@@ -245,7 +441,7 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let controller = self.clone();
         window.on_canvas_cancelled(move || {
-            controller.canvas_state.borrow_mut().interaction.cancel();
+            controller.cancel_canvas_drag();
         });
         let controller = self.clone();
         window.on_canvas_fit(move || controller.fit_canvas());
@@ -304,6 +500,9 @@ impl<R: DocumentRepository> AppController<R> {
         selected.sort();
         selected.dedup();
         if state.revision != Some(session.revision()) {
+            state.interaction.cancel();
+            state.drag_rects.clear();
+            state.index_builds += 1;
             state.revision = Some(session.revision());
             state.photos.clear();
             state.visible = None;
