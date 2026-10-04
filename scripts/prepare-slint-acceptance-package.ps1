@@ -74,11 +74,14 @@ foreach ($package in $metadata.packages | Sort-Object name, version) {
     if (-not $package.source) {
         $supplied = @([pscustomobject]@{Source=(Join-Path $crate 'LICENSE'); RelativePath='LICENSE'})
     } else { $supplied = @(Get-CrateNoticeFiles $crate | Sort-Object RelativePath) }
+    $declaredLicensePaths = @()
     if ($package.license_file) {
         $explicit = [IO.Path]::GetFullPath((Join-Path $crate $package.license_file))
         if (-not $explicit.StartsWith($crate + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw ('license_file escapes crate: ' + $key) }
+        $declaredRelative = $explicit.Substring($crate.Length + 1).Replace('\', '/')
+        $declaredLicensePaths = @($declaredRelative, (($vcs.path_in_vcs + '/' + $declaredRelative).TrimStart('/')))
         if (Test-Path -LiteralPath $explicit) {
-            $supplied += [pscustomobject]@{Source=$explicit; RelativePath=$explicit.Substring($crate.Length + 1).Replace('\', '/')}
+            $supplied += [pscustomobject]@{Source=$explicit; RelativePath=$declaredRelative}
         }
     }
     foreach ($file in $supplied | Sort-Object RelativePath -Unique) {
@@ -86,7 +89,11 @@ foreach ($package in $metadata.packages | Sort-Object name, version) {
         Copy-PackageFile $file.Source $destination
         $notices += [pscustomobject]@{origin='cached-crate'; source_relative=$file.RelativePath; source_url=$null; packaged_path=$destination; sha256=(Get-FileHash -LiteralPath $file.Source).Hash}
     }
-    $ownText = @($supplied | Where-Object { $_.RelativePath -match '(?i)^(LICENSES?/|LICENCE|LICENSE|COPYING|NOTICE|COPYRIGHT)' }).Count -gt 0
+    $ownText = @($supplied | Where-Object {
+        $declared = $declaredLicensePaths -contains $_.RelativePath
+        ($declared -or $_.RelativePath -match '(?i)^(LICENSES?/|LICENCE|LICENSE|COPYING|NOTICE|COPYRIGHT)') -and
+            (Test-LicenseNoticeCandidate $_.RelativePath -DeclaredLicenseFile:$declared)
+    }).Count -gt 0
     $fallbackError = $null
     $priorLookupExhausted = $false
     if (-not $ownText -and $cacheInventory.ContainsKey($key)) {
@@ -99,7 +106,10 @@ foreach ($package in $metadata.packages | Sort-Object name, version) {
             Copy-VerifiedNotice $source (Join-Path $output $relative) $notice.sha256
             $notices += [pscustomobject]@{origin=$notice.origin; source_relative=$notice.source_relative; source_url=$notice.source_url; packaged_path=$relative; sha256=$notice.sha256}
         }
-        $ownText = $cached.notice_status -ne 'unresolved' -and @($notices | Where-Object origin -eq 'exact-publish-commit').Count -gt 0
+        $ownText = $cached.notice_status -ne 'unresolved' -and @($notices | Where-Object {
+            $_.origin -eq 'exact-publish-commit' -and
+                (Test-LicenseNoticeCandidate $_.source_relative -DeclaredLicenseFile:($declaredLicensePaths -contains $_.source_relative))
+        }).Count -gt 0
         if (-not $ownText -and $cacheIssues.ContainsKey($key) -and (-not $cacheIssues[$key].detail -or $cacheIssues[$key].detail -like 'Exact publish-commit Git tree*')) {
             $priorLookupExhausted = $true
             $fallbackError = 'Exact publish-commit Git tree had no separate license/NOTICE text; prior bounded lookup retained, not retried.'
@@ -125,8 +135,9 @@ foreach ($package in $metadata.packages | Sort-Object name, version) {
                     if ($_.type -ne 'blob') { return $false }
                     $path = $_.path
                     $base = ($path -split '/')[-1]
-                    $isNotice = $base -match '(?i)licen[cs]e|^(COPYING|NOTICE|COPYRIGHT|AUTHORS)([._-]|$)|^REUSE\.toml$|^dep5$|^(OFL|UFL)\.txt$' -or $path -match '(?i)(^|/)LICENSES/|(^|/)fonts/[^/]+\.txt$'
-                    $relevant = $path -notmatch '/' -or $path -match '(?i)^(LICENSES|licenses|\.reuse)/' -or ($subpath -and $path.StartsWith($subpath + '/'))
+                    $declared = $declaredLicensePaths -contains $path
+                    $isNotice = $declared -or $base -match '(?i)licen[cs]e|^(COPYING|NOTICE|COPYRIGHT|AUTHORS)([._-]|$)|^REUSE\.toml$|^dep5$|^(OFL|UFL)\.txt$' -or $path -match '(?i)(^|/)LICENSES/|(^|/)fonts/[^/]+\.txt$'
+                    $relevant = $declared -or $path -notmatch '/' -or $path -match '(?i)^(LICENSES|licenses|\.reuse)/' -or ($subpath -and $path.StartsWith($subpath + '/'))
                     return $isNotice -and $relevant
                 })
                 foreach ($entry in $entries | Sort-Object path) {
@@ -138,7 +149,9 @@ foreach ($package in $metadata.packages | Sort-Object name, version) {
                     else { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $destination -TimeoutSec 30; $downloads[$url] = $destination }
                     $notices += [pscustomobject]@{origin='exact-publish-commit'; source_relative=$entry.path; source_url=$url; packaged_path=$relative; sha256=(Get-FileHash -LiteralPath $destination).Hash}
                 }
-                $ownText = $entries.Count -gt 0
+                $ownText = @($entries | Where-Object {
+                    Test-LicenseNoticeCandidate $_.path -DeclaredLicenseFile:($declaredLicensePaths -contains $_.path)
+                }).Count -gt 0
                 if (-not $ownText) { $fallbackError = 'Exact publish-commit Git tree contains no separate license/NOTICE text.' }
             } catch { $fallbackError = $_.Exception.Message.Replace($output, '<package>') }
         } else { $fallbackError = 'No supported official GitHub repository/exact publish commit; no guessed version or generic license substituted.' }

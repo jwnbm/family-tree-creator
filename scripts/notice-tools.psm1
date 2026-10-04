@@ -16,6 +16,17 @@ function Get-CrateNoticeFiles {
     }
 }
 
+function Test-LicenseNoticeCandidate {
+    param([string]$RelativePath, [switch]$DeclaredLicenseFile)
+    $path = $RelativePath.Replace('\', '/')
+    $base = ($path -split '/')[-1]
+    # Attribution/SPDX metadata is retained, but does not supply permission text.
+    if ($base -match '(?i)^AUTHORS([._-]|$)|^REUSE\.toml$|^dep5$') { return $false }
+    if ($DeclaredLicenseFile) { return $true }
+    return $base -match '(?i)licen[cs]e|^(COPYING|NOTICE|COPYRIGHT)([._-]|$)' -or
+        $path -match '(?i)(^|/)LICENSES/|(^|/)fonts/[^/]+\.txt$|^sqlite3/sqlite3\.h$'
+}
+
 function Resolve-NewPackagePath {
     param([string]$ProjectRoot, [string]$Name)
     if ($Name -notmatch '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') {
@@ -26,6 +37,23 @@ function Resolve-NewPackagePath {
     $target = [IO.Path]::GetFullPath((Join-Path $parent $Name))
     if (-not $target.StartsWith($parent + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Package target escapes the acceptance workspace.'
+    }
+    # Inspect existing ancestors top-down: never step through a redirected parent.
+    $ancestors = @()
+    $ancestor = $parent
+    while ($ancestor) {
+        $ancestors = @($ancestor) + $ancestors
+        $next = Split-Path -Path $ancestor -Parent
+        if ($next -eq $ancestor) { break }
+        $ancestor = $next
+    }
+    foreach ($ancestor in $ancestors) {
+        if (Test-Path -LiteralPath $ancestor) {
+            $item = Get-Item -LiteralPath $ancestor -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw ('Package ancestor is a reparse point; refusing redirected output: ' + $ancestor)
+            }
+        }
     }
     if (Test-Path -LiteralPath $target) { throw ('Refusing to overwrite existing package: ' + $target) }
     return $target

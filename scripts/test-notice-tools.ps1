@@ -26,6 +26,15 @@ Check 'nested native notices and font permission texts are discovered' {
 Check 'missing supplied notices remain missing, never replaced by SPDX labels' {
     Equal (@(Get-CrateNoticeFiles (Join-Path $fixture 'missing')).Count) 0
 }
+Check 'metadata evidence cannot stand in for actual license notice candidates' {
+    foreach ($path in @('AUTHORS', 'REUSE.toml', '.reuse/dep5', 'LICENSES/AUTHORS', 'licenses/REUSE.toml')) {
+        Equal (Test-LicenseNoticeCandidate $path) $false
+    }
+    foreach ($path in @('LICENSE-MIT', 'COPYING', 'COPYRIGHT', 'native/NOTICE', 'LICENSES/Unicode-3.0.txt', 'fonts/Hack-Regular.txt', 'sqlite3/sqlite3.h')) {
+        Equal (Test-LicenseNoticeCandidate $path) $true
+    }
+    Equal (Test-LicenseNoticeCandidate 'TERMS.txt' -DeclaredLicenseFile) $true
+}
 Check 'safe new output stays under workspace acceptance-package' {
     $path = Resolve-NewPackagePath $fixture 'new-candidate'
     Equal $path ([IO.Path]::GetFullPath((Join-Path $fixture 'workspace/acceptance-package/new-candidate')))
@@ -41,6 +50,26 @@ Check 'existing package cannot be overwritten' {
     $rejected = $false
     try { $null = Resolve-NewPackagePath $fixture 'existing' } catch { $rejected = $true }
     Equal $rejected $true
+}
+foreach ($junctionPosition in @('workspace', 'acceptance-package')) {
+    Check ('output rejects ' + $junctionPosition + ' junction ancestor before writing') {
+        $project = Split-Path -Parent $PSScriptRoot
+        $junctionFixtureRoot = Join-Path $project ('target/notice-tool-tests/' + [guid]::NewGuid().ToString('N'))
+        $fixtureProject = Join-Path $junctionFixtureRoot 'project'
+        $redirected = Join-Path $junctionFixtureRoot 'redirected'
+        $null = New-Item -ItemType Directory -Path $fixtureProject, $redirected -Force
+        if ($junctionPosition -eq 'workspace') { $junction = Join-Path $fixtureProject 'workspace' }
+        else {
+            $null = New-Item -ItemType Directory -Path (Join-Path $fixtureProject 'workspace')
+            $junction = Join-Path $fixtureProject 'workspace/acceptance-package'
+        }
+        $null = New-Item -ItemType Junction -Path $junction -Value $redirected
+        $rejected = $false
+        try { $null = Resolve-NewPackagePath $fixtureProject 'candidate' } catch { $rejected = $true }
+        # Inspect only the real destination, never enumerate or clean up the junction.
+        Equal (@(Get-ChildItem -LiteralPath $redirected -Force)).Count 0
+        Equal $rejected $true
+    }
 }
 Check 'notice links resolve relative to each document and report missing targets' {
     $missing = @(Get-MissingNoticeLinks (Join-Path $fixture 'links'))
@@ -88,6 +117,52 @@ Check 'cached success cannot hide absent source notices when no upstream text is
     & (Join-Path $PSScriptRoot 'prepare-slint-acceptance-package.ps1') -MetadataPath $metadataPath -CandidateExe (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -PackageName $packageName -NoticeCachePackage $script:cacheFixtureOutput
     $manifest = Get-Content (Join-Path $project ('workspace/acceptance-package/' + $packageName + '/MANIFEST.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
     Equal $manifest.unresolved.Count 2
+}
+Check 'metadata-only pinned upstream fallback is retained as evidence but remains unresolved' {
+    $project = Split-Path -Parent $PSScriptRoot
+    $metadataOnlyRoot = Join-Path $fixture 'metadata-only'
+    $cache = Join-Path $project ('target/notice-tool-tests/metadata-cache-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path (Join-Path $cache 'docs/dependency-notices') -Force
+    $cacheManifest = @{cargo_lock_sha256=(Get-FileHash (Join-Path $project 'Cargo.lock')).Hash; unresolved=@()}
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Join-Path $cache 'MANIFEST.json'), ($cacheManifest | ConvertTo-Json), $utf8)
+    $notices = foreach ($path in @('AUTHORS', 'REUSE.toml', '.reuse/dep5')) {
+        $relative = 'evidence/' + $path
+        $destination = Join-Path $cache $relative
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
+        Copy-Item -LiteralPath (Join-Path $metadataOnlyRoot $path) -Destination $destination
+        @{origin='exact-publish-commit'; source_relative=$path; source_url=('https://example.invalid/pinned-fixture/' + $path); packaged_path=$relative; sha256=(Get-FileHash $destination).Hash}
+    }
+    $entry = @{crate='fixture-metadata-only@1.0.0'; license_original='MIT'; manifest_sha256=(Get-FileHash (Join-Path $metadataOnlyRoot 'Cargo.toml')).Hash; notice_status='texts-collected-not-legal-signoff'; notices=@($notices)}
+    [IO.File]::WriteAllText((Join-Path $cache 'docs/dependency-notices/inventory.json'), (ConvertTo-Json -InputObject @($entry) -Depth 10), $utf8)
+    $metadataPath = Join-Path $cache 'metadata.json'
+    $metadata = @{packages=@(@{name='fixture-metadata-only'; version='1.0.0'; source='registry+fixture'; license='MIT'; repository=$null; license_file=$null; manifest_path=(Resolve-Path (Join-Path $metadataOnlyRoot 'Cargo.toml')).Path})}
+    [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 10), $utf8)
+    $packageName = 'metadata-only-' + [guid]::NewGuid().ToString('N')
+    & (Join-Path $PSScriptRoot 'prepare-slint-acceptance-package.ps1') -MetadataPath $metadataPath -CandidateExe (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -NoticeCachePackage $cache -PackageName $packageName
+    $output = Join-Path $project ('workspace/acceptance-package/' + $packageName)
+    $manifest = Get-Content (Join-Path $output 'MANIFEST.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $inventory = @(Get-Content (Join-Path $output 'docs/dependency-notices/inventory.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+    Equal $inventory[0].notices.Count 6
+    Equal (Get-FileHash (Join-Path $output 'docs/dependency-notices/crates/fixture-metadata-only-1.0.0/upstream/AUTHORS')).Hash (Get-FileHash (Join-Path $metadataOnlyRoot 'AUTHORS')).Hash
+    Equal $manifest.unresolved.Count 1
+    Equal $manifest.unresolved[0].crate 'fixture-metadata-only@1.0.0'
+    Equal $inventory[0].notice_status 'unresolved'
+}
+Check 'supplied metadata under LICENSES cannot clear a missing-text gap' {
+    $project = Split-Path -Parent $PSScriptRoot
+    $source = Join-Path $project ('target/notice-tool-tests/supplied-metadata-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path (Join-Path $source 'LICENSES') -Force
+    Copy-Item -LiteralPath (Join-Path $fixture 'metadata-only/Cargo.toml') -Destination (Join-Path $source 'Cargo.toml')
+    Copy-Item -LiteralPath (Join-Path $fixture 'metadata-only/AUTHORS') -Destination (Join-Path $source 'LICENSES/AUTHORS')
+    $metadataPath = Join-Path $source 'metadata.json'
+    $metadata = @{packages=@(@{name='fixture-metadata-only'; version='1.0.0'; source='registry+fixture'; license='MIT'; repository=$null; license_file=$null; manifest_path=(Join-Path $source 'Cargo.toml')})}
+    [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
+    $packageName = 'supplied-metadata-' + [guid]::NewGuid().ToString('N')
+    & (Join-Path $PSScriptRoot 'prepare-slint-acceptance-package.ps1') -MetadataPath $metadataPath -CandidateExe (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -PackageName $packageName
+    $manifest = Get-Content (Join-Path $project ('workspace/acceptance-package/' + $packageName + '/MANIFEST.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
+    Equal $manifest.notice_count 1
+    Equal $manifest.unresolved.Count 1
 }
 Write-Host ('Notice tool tests: ' + $passed + ' passed, ' + $failures + ' failed')
 if ($failures) { exit 1 }
