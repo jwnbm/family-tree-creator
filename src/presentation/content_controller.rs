@@ -467,6 +467,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.content_command(DomainCommand::RemoveEventParticipation { event, person })
     }
     pub(super) fn sync_content_models(&self) {
+        self.sync_canvas();
         let session = self.session.borrow();
         let doc = session.document();
         let state = self.content_state.borrow();
@@ -560,6 +561,7 @@ impl<R: DocumentRepository> AppController<R> {
         );
     }
     fn sync_content_status(&self, replace: bool) {
+        self.sync_canvas();
         let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
             return;
         };

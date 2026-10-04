@@ -1,0 +1,31 @@
+import { AppSettings } from "../globals/app-settings.slint";
+import { RelationshipUi } from "../globals/relationship-ui.slint";
+
+export struct CanvasEdge {
+    x: float, y: float, w: float, h: float,
+    commands: string, kind: int, label-kind: int, label: string, label-x: float, label-y: float,
+    detail: int, selected: bool,
+}
+
+export component RelationEdge inherits Rectangle {
+    in property <CanvasEdge> data;
+    in property <bool> selection-overlay: false;
+    x: root.data.x * 1px; y: root.data.y * 1px;
+    width: root.data.w * 1px; height: root.data.h * 1px;
+    Path {
+        width: parent.width; height: parent.height;
+        viewbox-width: root.data.w; viewbox-height: root.data.h;
+        commands: root.data.commands;
+        fill: transparent;
+        stroke: root.selection-overlay ? AppSettings.accent : (root.data.kind == 2 ? AppSettings.accent : AppSettings.foreground);
+        stroke-width: root.selection-overlay ? 4px : (root.data.kind == 0 ? 2px : 1px);
+        stroke-line-cap: round; stroke-line-join: round;
+    }
+    if !root.selection-overlay && root.data.detail == 2 : Text {
+        x: (root.data.label-x - root.data.x) * 1px;
+        y: (root.data.label-y - root.data.y) * 1px;
+        text: root.data.kind == 0 ? RelationshipUi.kind-label(root.data.label-kind, root.data.label) :
+            (root.data.kind == 1 ? (root.data.label-kind == 0 ? @tr("Marriage") : (root.data.label-kind == 1 ? @tr("Partnership") : root.data.label)) : root.data.label);
+        color: AppSettings.foreground; font-size: 11px;
+    }
+}

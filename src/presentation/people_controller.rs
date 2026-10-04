@@ -217,6 +217,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_people_window(true);
     }
     pub(super) fn sync_people_window(&self, replace_form: bool) {
+        self.sync_canvas();
         let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
             return;
         };

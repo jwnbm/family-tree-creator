@@ -17,12 +17,20 @@ import { PersonList, PersonRowVm } from "components/person-list.slint";
 import { PersonEditor, PersonForm } from "components/person-editor.slint";
 export { PersonForm, DateForm } from "components/person-editor.slint";
 export { AppSettings } from "globals/app-settings.slint";
+import { FamilyTreeCanvas, CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup } from "canvas/family-tree-canvas.slint";
+export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup } from "canvas/family-tree-canvas.slint";
 import { RelationshipUi } from "globals/relationship-ui.slint";
 export { RelationshipUi, RelationshipErrorCode, RelationshipRow, ParentageForm, UnionForm } from "globals/relationship-ui.slint";
 import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
 
 export component MainWindow inherits Window {
+    in property <[CanvasPerson]> canvas-people;
+    in property <[CanvasEvent]> canvas-events;
+    in property <[CanvasEdge]> canvas-edges;
+    in property <[CanvasGroup]> canvas-groups;
+    in property <bool> canvas-scene-error;
+    callback canvas-resized(float, float);
     in-out property <bool> file-confirmation;
     in-out property <int> notice-code;
     in-out property <int> notice-warnings;
@@ -243,15 +251,13 @@ export component MainWindow inherits Window {
                         }
                     }
                     if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
-                    if root.selected-section != 4 && root.selected-section != 5 : VerticalLayout {
-                        spacing: 10px;
-                        Text { text: @tr("Workspace summary"); color: AppSettings.foreground; font-size: 18px; }
-                        Text {
-                            text: @tr("This area will show the selected workbench content.");
-                            color: AppSettings.foreground;
-                            wrap: word-wrap;
-                        }
-                    }
+                }
+                if root.selected-section != 4 && root.selected-section != 5 : FamilyTreeCanvas {
+                    width: parent.width; height: parent.height;
+                    people: root.canvas-people; events: root.canvas-events;
+                    edges: root.canvas-edges; groups: root.canvas-groups;
+                    scene-error: root.canvas-scene-error;
+                    resized(w, h) => { root.canvas-resized(w, h); }
                 }
             }
 

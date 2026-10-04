@@ -150,6 +150,7 @@ pub struct AppController<R> {
     pub(super) people_model: super::PersonListModel,
     pub(super) relationship_state: Rc<RefCell<super::relationship_editor::RelationshipState>>,
     pub(super) content_state: Rc<RefCell<super::content_controller::ContentState>>,
+    pub(super) canvas_state: Rc<RefCell<super::canvas::bindings::CanvasState>>,
     active_section: Rc<Cell<Section>>,
     settings: Rc<RefCell<AppSettings>>,
     pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
@@ -165,6 +166,7 @@ impl<R> Clone for AppController<R> {
             people_model: self.people_model.clone(),
             relationship_state: self.relationship_state.clone(),
             content_state: self.content_state.clone(),
+            canvas_state: self.canvas_state.clone(),
             active_section: self.active_section.clone(),
             settings: self.settings.clone(),
             window: self.window.clone(),
@@ -183,6 +185,7 @@ impl<R: DocumentRepository> AppController<R> {
             people_model,
             relationship_state: Default::default(),
             content_state: Default::default(),
+            canvas_state: Default::default(),
             active_section: Rc::new(Cell::new(Section::People)),
             settings: Rc::new(RefCell::new(AppSettings::default())),
             window: Rc::new(RefCell::new(None)),
@@ -243,6 +246,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.bind_relationships(window);
         self.bind_content(window);
         self.bind_files(window);
+        self.bind_canvas(window);
 
         let controller = self.clone();
         window.on_navigation_selected(move |index| {

@@ -272,6 +272,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.parentage_navigation_dirty() || self.union_navigation_dirty()
     }
     pub(in crate::presentation) fn sync_relationships(&self) {
+        self.sync_canvas();
         let selected = self.selected_person();
         let session = self.session.borrow();
         let doc = session.document();
@@ -397,6 +398,7 @@ impl<R: DocumentRepository> AppController<R> {
                 ..Default::default()
             });
             ui.set_parentage_editing(true);
+            self.sync_canvas();
         }
     }
     pub(in crate::presentation) fn show_parentage(&self, id: Uuid) {
@@ -413,6 +415,7 @@ impl<R: DocumentRepository> AppController<R> {
             let ui = window.global::<RelationshipUi>();
             ui.set_parentage_form(parentage_form(&ParentageEditorVm::from_parentage(p)));
             ui.set_parentage_editing(true);
+            self.sync_canvas();
         }
     }
     pub(in crate::presentation) fn show_new_union(&self) {
@@ -426,6 +429,7 @@ impl<R: DocumentRepository> AppController<R> {
             let ui = window.global::<RelationshipUi>();
             ui.set_union_form(union_form(self.session.borrow().document(), vm));
             ui.set_union_editing(true);
+            self.sync_canvas();
         }
     }
     fn finish_relationship_ui(&self, op: &Operation, outcome: RelationshipOutcome) {

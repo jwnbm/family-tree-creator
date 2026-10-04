@@ -1,0 +1,22 @@
+import { AppSettings } from "../globals/app-settings.slint";
+
+export struct CanvasGroup {
+    id: string, x: float, y: float, w: float, h: float,
+    label-x: float, label-y: float, label-w: float, label-h: float,
+    name: string, detail: int, selected: bool, tint: color,
+}
+
+export component GroupRegion inherits Rectangle {
+    in property <CanvasGroup> data;
+    x: root.data.x * 1px; y: root.data.y * 1px;
+    width: root.data.w * 1px; height: root.data.h * 1px;
+    background: root.data.tint.with-alpha(0.12);
+    border-color: AppSettings.foreground; border-width: 1px; border-radius: 6px;
+    if root.data.detail > 0 : Text {
+        x: (root.data.label-x - root.data.x) * 1px;
+        y: (root.data.label-y - root.data.y) * 1px;
+        width: root.data.label-w * 1px; height: root.data.label-h * 1px;
+        text: root.data.name == "" ? @tr("Unnamed group") : root.data.name;
+        color: AppSettings.foreground; font-size: 12px; overflow: elide;
+    }
+}

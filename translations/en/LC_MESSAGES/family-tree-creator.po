@@ -621,3 +621,6 @@ msgstr "View"
 
 msgid "Workspace summary"
 msgstr "Workspace summary"
+
+msgid "Could not display the tree geometry."
+msgstr "Could not display the tree geometry."

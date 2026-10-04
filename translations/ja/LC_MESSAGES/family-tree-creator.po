@@ -621,3 +621,6 @@ msgstr "表示"
 
 msgid "Workspace summary"
 msgstr "ワークスペースの概要"
+
+msgid "Could not display the tree geometry."
+msgstr "家系図の配置を表示できませんでした。"

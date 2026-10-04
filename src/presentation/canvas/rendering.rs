@@ -1,0 +1,276 @@
+//! Converts the culled world scene to the concrete Slint repeater rows.
+use std::{collections::BTreeMap, io::Cursor};
+
+use super::{
+    SceneDetail, Viewport, VisibleScene,
+    view_model::{PhotoSource, edge_paths, photo_source, screen_rect},
+};
+use crate::domain::{
+    Gender, ParentageKind, RgbColor, TreeDocument, UnionKind,
+    date::{DateQualifier, HistoricalDate},
+    layout::{EdgeKind, LayoutHints},
+};
+use crate::presentation::{CanvasEdge, CanvasEvent, CanvasGroup, CanvasPerson};
+
+#[derive(Default)]
+pub(super) struct PhotoCache(BTreeMap<uuid::Uuid, (PhotoSource, slint::Image)>);
+
+impl PhotoCache {
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    fn person_photo(
+        &mut self,
+        person: &crate::domain::Person,
+        document: &TreeDocument,
+        detail: SceneDetail,
+    ) -> (PhotoSource, slint::Image) {
+        if detail != SceneDetail::Near
+            || person.legacy_display_mode == crate::domain::LegacyDisplayMode::NameOnly
+        {
+            return (PhotoSource::Hidden, slint::Image::default());
+        }
+        self.0
+            .entry(person.id)
+            .or_insert_with(|| {
+                let source = photo_source(person, document, detail);
+                if let PhotoSource::Embedded(id) = source
+                    && let Some(media) = document.media.get(&id)
+                    && let Ok(image) = image::load_from_memory(&media.bytes)
+                {
+                    let rgba = image.into_rgba8();
+                    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                        rgba.as_raw(),
+                        rgba.width(),
+                        rgba.height(),
+                    );
+                    return (source, slint::Image::from_rgba8(buffer));
+                }
+                (
+                    PhotoSource::Placeholder(person.gender),
+                    slint::Image::default(),
+                )
+            })
+            .clone()
+    }
+}
+
+/// Read image dimensions without decoding offscreen photos into pixel buffers.
+pub(super) fn layout_hints(document: &TreeDocument) -> LayoutHints {
+    let mut hints = LayoutHints::default();
+    for person in document.persons.values() {
+        if let Some(media) = person.photo_id.and_then(|id| document.media.get(&id))
+            && let Ok(reader) =
+                image::ImageReader::new(Cursor::new(media.bytes.as_ref())).with_guessed_format()
+            && let Ok(dimensions) = reader.into_dimensions()
+        {
+            hints.photo_dimensions.insert(person.id, dimensions);
+        }
+    }
+    hints
+}
+
+pub(super) struct RenderedScene {
+    pub people: Vec<CanvasPerson>,
+    pub events: Vec<CanvasEvent>,
+    pub edges: Vec<CanvasEdge>,
+    pub groups: Vec<CanvasGroup>,
+}
+
+fn detail(detail: SceneDetail) -> i32 {
+    match detail {
+        SceneDetail::Distant => 0,
+        SceneDetail::Medium => 1,
+        SceneDetail::Near => 2,
+    }
+}
+
+fn color(color: RgbColor) -> slint::Color {
+    slint::Color::from_rgb_u8(color.red, color.green, color.blue)
+}
+
+fn date(date: Option<HistoricalDate>, legacy: &Option<String>) -> String {
+    let Some(date) = date else {
+        return legacy.clone().unwrap_or_default();
+    };
+    let Some(start) = date.start else {
+        return String::new();
+    };
+    let value = |value: crate::domain::date::DateValue| {
+        let mut text = value.year.to_string();
+        if let Some(month) = value.month {
+            text.push_str(&format!("-{month:02}"));
+        }
+        if let Some(day) = value.day {
+            text.push_str(&format!("-{day:02}"));
+        }
+        text
+    };
+    let prefix = match date.qualifier {
+        DateQualifier::About => "~",
+        DateQualifier::Before => "<",
+        DateQualifier::After => ">",
+        _ => "",
+    };
+    let mut text = format!("{prefix}{}", value(start));
+    if let Some(end) = date.end {
+        text.push_str(&format!(" – {}", value(end)));
+    }
+    text
+}
+
+pub(super) fn render(
+    scene: &VisibleScene,
+    viewport: &Viewport,
+    document: &TreeDocument,
+    photos: &mut PhotoCache,
+) -> RenderedScene {
+    RenderedScene {
+        people: scene
+            .nodes
+            .iter()
+            .filter_map(|node| {
+                let person = document.persons.get(&node.id)?;
+                let rect = screen_rect(node.rect, viewport);
+                let (source, photo) = photos.person_photo(person, document, node.detail);
+                let gender = match person.gender {
+                    Gender::Male => 0,
+                    Gender::Female => 1,
+                    _ => 2,
+                };
+                let birth = date(person.birth, &person.legacy_birth_date_raw);
+                let death = date(person.death, &person.legacy_death_date_raw);
+                let dates = if node.detail == SceneDetail::Distant {
+                    String::new()
+                } else if death.is_empty() {
+                    birth
+                } else {
+                    format!("{birth} – {death}")
+                };
+                Some(CanvasPerson {
+                    id: node.id.to_string().into(),
+                    x: rect.min.x,
+                    y: rect.min.y,
+                    w: rect.max.x - rect.min.x,
+                    h: rect.max.y - rect.min.y,
+                    name: person.name.clone().into(),
+                    dates: dates.into(),
+                    detail: detail(node.detail),
+                    selected: node.selected,
+                    photo,
+                    show_photo: source != PhotoSource::Hidden,
+                    has_photo: matches!(source, PhotoSource::Embedded(_)),
+                    placeholder: gender,
+                })
+            })
+            .collect(),
+        events: scene
+            .events
+            .iter()
+            .filter_map(|node| {
+                let event = document.events.get(&node.id)?;
+                let rect = screen_rect(node.rect, viewport);
+                Some(CanvasEvent {
+                    id: node.id.to_string().into(),
+                    x: rect.min.x,
+                    y: rect.min.y,
+                    w: rect.max.x - rect.min.x,
+                    h: rect.max.y - rect.min.y,
+                    name: event.name.clone().into(),
+                    date: if node.detail == SceneDetail::Distant {
+                        String::new()
+                    } else {
+                        date(event.occurred, &event.legacy_date_raw)
+                    }
+                    .into(),
+                    detail: detail(node.detail),
+                    selected: node.selected,
+                    tint: color(event.color),
+                })
+            })
+            .collect(),
+        groups: scene
+            .groups
+            .iter()
+            .filter_map(|group| {
+                let record = document.visual_groups.get(&group.id)?;
+                let rect = screen_rect(group.rect, viewport);
+                let label = screen_rect(group.label_rect, viewport);
+                Some(CanvasGroup {
+                    id: group.id.to_string().into(),
+                    x: rect.min.x,
+                    y: rect.min.y,
+                    w: rect.max.x - rect.min.x,
+                    h: rect.max.y - rect.min.y,
+                    label_x: label.min.x,
+                    label_y: label.min.y,
+                    label_w: label.max.x - label.min.x,
+                    label_h: label.max.y - label.min.y,
+                    name: record.name.clone().into(),
+                    detail: detail(group.detail),
+                    selected: group.selected,
+                    tint: color(record.color.unwrap_or(RgbColor {
+                        red: 90,
+                        green: 130,
+                        blue: 180,
+                    })),
+                })
+            })
+            .collect(),
+        edges: scene
+            .edges
+            .iter()
+            .filter_map(|edge| {
+                let paths = edge_paths(edge, viewport);
+                let bounds = paths.bounds()?;
+                let middle = paths.lines.first()?.get(edge.points.len() / 2)?;
+                let (kind, label_kind, label) = match &edge.kind {
+                    EdgeKind::Parentage { kind, .. } => {
+                        let (label_kind, label) = match kind {
+                            ParentageKind::Biological => (0, ""),
+                            ParentageKind::Adoptive => (1, ""),
+                            ParentageKind::Foster => (2, ""),
+                            ParentageKind::Step => (3, ""),
+                            ParentageKind::Guardian => (4, ""),
+                            ParentageKind::Unknown => (5, ""),
+                            ParentageKind::Custom(label) => (6, label.as_str()),
+                        };
+                        (0, label_kind, label)
+                    }
+                    EdgeKind::Union { kind, .. } => match kind {
+                        UnionKind::Marriage => (1, 0, ""),
+                        UnionKind::Partnership => (1, 1, ""),
+                        UnionKind::Custom(label) => (1, 2, label.as_str()),
+                    },
+                    EdgeKind::EventParticipation { event, person, .. } => (
+                        2,
+                        0,
+                        document
+                            .event_participations
+                            .get(&crate::domain::EventParticipationKey {
+                                event: *event,
+                                person: *person,
+                            })
+                            .map(|p| p.note.as_str())
+                            .unwrap_or(""),
+                    ),
+                };
+                Some(CanvasEdge {
+                    x: bounds.min.x,
+                    y: bounds.min.y,
+                    w: bounds.max.x - bounds.min.x,
+                    h: bounds.max.y - bounds.min.y,
+                    commands: paths.commands(bounds.min).into(),
+                    kind,
+                    label_kind,
+                    label: label.into(),
+                    label_x: middle.x + 4.0,
+                    label_y: middle.y + 4.0,
+                    detail: detail(edge.detail),
+                    selected: edge.selected,
+                })
+            })
+            .collect(),
+    }
+}

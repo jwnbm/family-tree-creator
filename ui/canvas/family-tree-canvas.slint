@@ -1,0 +1,46 @@
+import { AppSettings } from "../globals/app-settings.slint";
+import { PersonNode, CanvasPerson } from "person-node.slint";
+import { EventNode, CanvasEvent } from "event-node.slint";
+import { RelationEdge, CanvasEdge } from "relation-edge.slint";
+import { GroupRegion, CanvasGroup } from "group-region.slint";
+export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup }
+
+export component FamilyTreeCanvas inherits Rectangle {
+    in property <[CanvasPerson]> people;
+    in property <[CanvasEvent]> events;
+    in property <[CanvasEdge]> edges;
+    in property <[CanvasGroup]> groups;
+    in property <bool> scene-error;
+    callback resized(float, float);
+    // Input is exposed for the following interaction task, without domain commands.
+    callback pointer-event(PointerEvent, float, float);
+    background: AppSettings.canvas-background;
+    clip: true;
+    changed width => { root.resized(root.width / 1px, root.height / 1px); }
+    changed height => { root.resized(root.width / 1px, root.height / 1px); }
+    for group in root.groups : GroupRegion { data: group; }
+    for edge in root.edges : RelationEdge { data: edge; }
+    for person in root.people : PersonNode { data: person; }
+    for event in root.events : EventNode { data: event; }
+    // The final layer holds selection decorations above every node and edge.
+    for edge in root.edges : RelationEdge { data: edge; selection-overlay: true; visible: edge.selected; }
+    for group in root.groups : Rectangle {
+        visible: group.selected;
+        x: group.x * 1px; y: group.y * 1px; width: group.w * 1px; height: group.h * 1px;
+        border-color: AppSettings.accent; border-width: 3px; border-radius: 6px;
+    }
+    for person in root.people : Rectangle {
+        visible: person.selected;
+        x: person.x * 1px - 2px; y: person.y * 1px - 2px;
+        width: person.w * 1px + 4px; height: person.h * 1px + 4px;
+        border-color: AppSettings.accent; border-width: 3px; border-radius: 6px;
+    }
+    for event in root.events : Rectangle {
+        visible: event.selected;
+        x: event.x * 1px - 2px; y: event.y * 1px - 2px;
+        width: event.w * 1px + 4px; height: event.h * 1px + 4px;
+        border-color: AppSettings.accent; border-width: 3px; border-radius: 12px;
+    }
+    if root.scene-error : Text { text: @tr("Could not display the tree geometry."); color: AppSettings.foreground; }
+    TouchArea { pointer-event(event) => { root.pointer-event(event, self.mouse-x / 1px, self.mouse-y / 1px); } }
+}

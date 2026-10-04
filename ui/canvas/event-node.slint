@@ -1,0 +1,27 @@
+import { AppSettings } from "../globals/app-settings.slint";
+
+export struct CanvasEvent {
+    id: string, x: float, y: float, w: float, h: float,
+    name: string, date: string, detail: int, selected: bool, tint: color,
+}
+
+export component EventNode inherits Rectangle {
+    in property <CanvasEvent> data;
+    x: root.data.x * 1px; y: root.data.y * 1px;
+    width: root.data.w * 1px; height: root.data.h * 1px;
+    background: AppSettings.canvas-background;
+    border-color: AppSettings.foreground; border-width: 1px; border-radius: 12px;
+    clip: true;
+    Rectangle { x: 5px; y: 5px; width: 4px; height: parent.height - 10px; background: root.data.tint; }
+    Text {
+        x: 12px; width: parent.width - 16px;
+        height: root.data.detail > 0 && root.data.date != "" ? 17px : parent.height;
+        text: root.data.name == "" ? @tr("Unnamed event") : root.data.name;
+        color: AppSettings.foreground; font-size: root.data.detail == 0 ? 10px : 13px;
+        vertical-alignment: center; overflow: elide;
+    }
+    if root.data.detail > 0 && root.data.date != "" : Text {
+        x: 12px; y: 17px; width: parent.width - 16px; height: 12px;
+        text: root.data.date; color: AppSettings.foreground; font-size: 10px; overflow: elide;
+    }
+}
