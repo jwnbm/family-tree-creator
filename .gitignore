@@ -1,3 +1,4 @@
 /target
 /logs
 /.worktrees/
+/workspace/acceptance-package/

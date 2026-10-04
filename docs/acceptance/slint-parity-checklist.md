@@ -146,7 +146,7 @@ Application code remains MIT. Slint desktop distribution uses **LicenseRef-Slint
 | Every manual row F1–S1 | PENDING |
 | Representative-PC agreement and performance qualification (pan and measured zoom) | PENDING |
 | ZP1 ≥30 FPS zoom measurement harness + agreed-machine execution | PENDING — harness implemented; provisional release **37.45 PASS**, dev **16.79 FAIL**; agreed-machine qualification missing |
-| Packaged dependency notices + actual Help/About inspection | PENDING |
+| Packaged dependency notices + actual Help/About inspection | PENDING — local 460-package/859-text candidate assembled; four exact missing texts and manual inspection remain; see [inventory summary](../dependency-notice-inventory.md) |
 | Replace entry point/delete listed obsolete modules/dependencies | DEFERRED until all above pass |
 | Post-deletion fmt/strict Clippy/full suite and inverse dependencies | DEFERRED; egui/eframe/runtime serde_json still intentionally present |
 | Final cutover commit | DEFERRED; preparation commit is not cutover |

@@ -1,0 +1,6 @@
+{
+  "packages": [
+    { "name": "fixture-notices", "version": "1.0.0", "source": "registry+fixture", "license": "MIT/Apache-2.0", "repository": null, "manifest_path": "supplied/Cargo.toml", "license_file": null },
+    { "name": "fixture-missing", "version": "1.0.0", "source": "registry+fixture", "license": "MIT", "repository": null, "manifest_path": "missing/Cargo.toml", "license_file": null }
+  ]
+}

@@ -1,0 +1,93 @@
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'notice-tools.psm1') -Force -DisableNameChecking
+$fixture = Join-Path $PSScriptRoot '../tests/fixtures/package-notices'
+$failures = 0
+$passed = 0
+function Check([string]$Name, [scriptblock]$Body) {
+    try { & $Body; Write-Host ('PASS ' + $Name); $script:passed++ }
+    catch { Write-Host ('FAIL ' + $Name + ': ' + $_.Exception.Message); $script:failures++ }
+}
+function Equal($Actual, $Expected) {
+    if ($Actual -ne $Expected) { throw ('expected [' + $Expected + '], got [' + $Actual + ']') }
+}
+Check 'legacy slash means OR, not an AND requirement' {
+    Equal (ConvertTo-NormalizedLicense ' Apache-2.0 / MIT ') 'Apache-2.0 OR MIT'
+}
+Check 'conjunction and parentheses are preserved' {
+    Equal (ConvertTo-NormalizedLicense '(MIT OR Apache-2.0) AND Unicode-3.0') '(MIT OR Apache-2.0) AND Unicode-3.0'
+}
+Check 'custom Slint alternatives are not silently mapped to GPL' {
+    Equal (ConvertTo-NormalizedLicense 'GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0') 'GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0'
+}
+Check 'nested native notices and font permission texts are discovered' {
+    $paths = @(Get-CrateNoticeFiles (Join-Path $fixture 'supplied') | ForEach-Object RelativePath)
+    Equal ($paths -join ',') 'fonts/Hack-Regular.txt,LICENSES/Unicode-3.0.txt,native/NOTICE,sqlite3/sqlite3.h'
+}
+Check 'missing supplied notices remain missing, never replaced by SPDX labels' {
+    Equal (@(Get-CrateNoticeFiles (Join-Path $fixture 'missing')).Count) 0
+}
+Check 'safe new output stays under workspace acceptance-package' {
+    $path = Resolve-NewPackagePath $fixture 'new-candidate'
+    Equal $path ([IO.Path]::GetFullPath((Join-Path $fixture 'workspace/acceptance-package/new-candidate')))
+}
+Check 'traversal and absolute package names are rejected' {
+    foreach ($name in @('../escape', 'C:/escape', 'nested/candidate')) {
+        $rejected = $false
+        try { $null = Resolve-NewPackagePath $fixture $name } catch { $rejected = $true }
+        Equal $rejected $true
+    }
+}
+Check 'existing package cannot be overwritten' {
+    $rejected = $false
+    try { $null = Resolve-NewPackagePath $fixture 'existing' } catch { $rejected = $true }
+    Equal $rejected $true
+}
+Check 'notice links resolve relative to each document and report missing targets' {
+    $missing = @(Get-MissingNoticeLinks (Join-Path $fixture 'links'))
+    Equal $missing.Count 1
+    Equal $missing[0].Target 'absent.txt'
+}
+Check 'upstream destination is crate-relative without losing repository provenance' {
+    Equal (Get-UpstreamNoticePath 'crates/epaint_default_fonts/fonts/emoji-icon-font-mit-license.txt' 'crates/epaint_default_fonts') 'upstream-crate/fonts/emoji-icon-font-mit-license.txt'
+    Equal (Get-UpstreamNoticePath 'LICENSE-MIT' 'crates/epaint_default_fonts') 'upstream/LICENSE-MIT'
+}
+Check 'cached notice with wrong checksum is rejected before copying' {
+    $destination = Join-Path (Split-Path -Parent $PSScriptRoot) ('workspace/acceptance-package/rejected-' + [guid]::NewGuid().ToString('N') + '/NOTICE')
+    $rejected = $false
+    try { Copy-VerifiedNotice (Join-Path $fixture 'supplied/native/NOTICE') $destination ('0' * 64) } catch { $rejected = $true }
+    Equal $rejected $true
+    Equal (Test-Path -LiteralPath $destination) $false
+}
+Check 'assembled package preserves notice bytes, reports unresolved crate and hashes executable' {
+    $packageName = 'fixture-' + [guid]::NewGuid().ToString('N')
+    $project = Split-Path -Parent $PSScriptRoot
+    $output = Join-Path $project ('workspace/acceptance-package/' + $packageName)
+    & (Join-Path $PSScriptRoot 'prepare-slint-acceptance-package.ps1') -MetadataPath (Join-Path $fixture 'metadata.json') -CandidateExe (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -PackageName $packageName
+    Equal (Test-Path -LiteralPath (Join-Path $output 'MANIFEST.json')) $true
+    $manifest = Get-Content (Join-Path $output 'MANIFEST.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    Equal $manifest.package_count 2
+    Equal $manifest.unresolved.Count 1
+    Equal $manifest.unresolved[0].crate 'fixture-missing@1.0.0'
+    Equal $manifest.executable_sha256 (Get-FileHash (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -Algorithm SHA256).Hash
+    Equal (Get-FileHash (Join-Path $output 'docs/dependency-notices/crates/fixture-notices-1.0.0/fonts/Hack-Regular.txt')).Hash (Get-FileHash (Join-Path $fixture 'supplied/fonts/Hack-Regular.txt')).Hash
+    Equal (@(Get-MissingNoticeLinks $output)).Count 0
+    Equal (Select-String -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Pattern 'MANIFEST.json' -Quiet) $true
+    $script:cacheFixtureOutput = $output
+}
+Check 'cached success cannot hide absent source notices when no upstream text is reused' {
+    $project = Split-Path -Parent $PSScriptRoot
+    $fixtureInputRoot = Join-Path $project ('workspace/acceptance-package/input-' + [guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $fixtureInputRoot
+    Copy-Item -LiteralPath (Join-Path $fixture 'supplied/Cargo.toml') -Destination (Join-Path $fixtureInputRoot 'Cargo.toml')
+    $metadata = Get-Content (Join-Path $fixture 'metadata.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $metadata.packages[0].manifest_path = Join-Path $fixtureInputRoot 'Cargo.toml'
+    $metadata.packages[1].manifest_path = (Resolve-Path (Join-Path $fixture 'missing/Cargo.toml')).Path
+    $metadataPath = Join-Path $fixtureInputRoot 'metadata.json'
+    [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
+    $packageName = 'cache-fixture-' + [guid]::NewGuid().ToString('N')
+    & (Join-Path $PSScriptRoot 'prepare-slint-acceptance-package.ps1') -MetadataPath $metadataPath -CandidateExe (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -PackageName $packageName -NoticeCachePackage $script:cacheFixtureOutput
+    $manifest = Get-Content (Join-Path $project ('workspace/acceptance-package/' + $packageName + '/MANIFEST.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
+    Equal $manifest.unresolved.Count 2
+}
+Write-Host ('Notice tool tests: ' + $passed + ' passed, ' + $failures + ' failed')
+if ($failures) { exit 1 }

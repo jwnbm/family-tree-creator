@@ -31,9 +31,9 @@ cargo test --release -j 1 --test canvas_render_performance rendered_zoom_5000 --
 
 For dev-build runtime diagnostics, set `FAMILY_TREE_FRAME_TELEMETRY=1` before running `slint_app`. Only debug builds install this opt-in notifier. It reports median/p95 intervals for batches of 120 rendered callbacks; idle periods may appear in the intervals. These rolling diagnostics do not count a complete ten-second zoom workload or establish its FPS. Release builds contain no runtime telemetry module.
 
-### Zoom performance qualification — PENDING
+### Historical pre-zoom-review qualification status
 
-All native FPS results below are **pan-only**, not a pan-and-zoom pass. No measured zoom FPS or existing zoom-performance run command is available. Before deletion, implement and execute the separate measurement specified in [acceptance ZP1](acceptance/slint-parity-checklist.md#zp1--measured-zoom-qualification-pending): on the agreed Windows machine, use 5,000 people / 10,000 relationships and actual 1920×1080 canvas; drive timed Ctrl+wheel-equivalent 0.3→3.0→0.3 sweeps through all LOD bands, warm up, then count rendering notifications over ten measured seconds and require ≥30 completed rendered callbacks/sec. Record size/profile/renderer, source/command, FPS/frame p95 and workload validation. The existing pan commands and functional zoom/LOD tests cannot satisfy this pending gate; no all-zoom ≤400 node requirement is implied.
+At the earlier documentation-review checkpoint, only pan FPS had been measured and the zoom harness was not yet available. This historical gap is now superseded by the release zoom harness and evidence recorded in the final zoom section below; the reproduction commands above include `rendered_zoom_5000`. Agreed-machine pan/zoom acceptance remains pending under [acceptance ZP1](acceptance/slint-parity-checklist.md#zp1--measured-zoom-qualification-pending). The pan-only results in the historical sections do not substitute for measured zoom; neither workload implies an unconditional all-zoom ≤400 node bound.
 
 ## Evidence
 

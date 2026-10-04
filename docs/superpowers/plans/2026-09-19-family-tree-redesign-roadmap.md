@@ -10,6 +10,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-09-19-slint-sqlite-redesign-design.md`
 
+## Implementation checkpoint — 2026-10-04
+
+There are **24 tasks: 17 in Plans 1–3 plus 7 in Plan 4**. Domain foundation (5), SQLite v2 (6), and Slint workbench (6) are implemented/reviewed. Canvas Tasks 1–5 (overall 18–22) are implemented/reviewed. Task 6 (overall 23) engineering and separate release pan/zoom measurements are reviewed; user-agreed representative-machine qualification remains pending. Task 7 (overall 24) reversible acceptance/license/local-package preparation is implemented; manual parity, four concrete package-notice gaps/final inspection and representative acceptance still gate deletion/default-entrypoint cutover. Legacy code/dependencies remain. Existing checkbox steps below remain requirements, not retroactive claims of final acceptance. Durable status/evidence is in the [acceptance checklist](../../acceptance/slint-parity-checklist.md), [performance baseline](../../performance-baseline.md) and [notice inventory](../../dependency-notice-inventory.md); ignored session records are supplemental only.
+
 ## Global Constraints
 
 - The application remains local-only, single-user, and Windows-first.
