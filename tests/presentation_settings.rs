@@ -150,9 +150,11 @@ fn valid_legacy_settings_migrate_to_the_canonical_location() {
     assert_eq!(settings.grid_size, 200.0);
     assert_eq!(settings.node_color_theme, ThemePreset::HighContrast);
     assert!(locations.settings_path().exists());
-    assert!(fs::read_to_string(locations.settings_path())
-        .unwrap()
-        .contains("English"));
+    assert!(
+        fs::read_to_string(locations.settings_path())
+            .unwrap()
+            .contains("English")
+    );
 }
 
 #[test]

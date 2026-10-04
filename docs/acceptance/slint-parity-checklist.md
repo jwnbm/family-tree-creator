@@ -1,0 +1,118 @@
+# Slint parity acceptance — preparation checkpoint
+
+Status on 2026-10-04: **CUTOVER BLOCKED**. No manual parity item has been accepted. The representative performance PC has not been agreed with the user. The legacy entry point, modules, and dependencies must remain until every required gate passes. This is Task 7 Step 1/2 preparation, not Step 3/4/5 cutover completion.
+
+Record manual evidence per row as `PASS/FAIL`, tester, date, commit, steps/observations, and screenshot or recording path. All rows currently have manual status **PENDING**. Ordinary automated status means code-level assertions only, never visual inspection, native file-dialog acceptance, or manual sign-off. The separately recorded native pan harness exercises real rendering but does not approve manual feature parity. Fresh command evidence is committed below; the ignored local `.superpowers/sdd/2026-09-19-slint-canvas-cutover/task-7-report.md` is only an additional session record.
+
+## Start an isolated acceptance session
+
+Build/run from the redesign worktree (an interactive desktop launch requires execution approval in Codex):
+
+```powershell
+Set-Location 'D:\work\Rust\family-tree-creator\.worktrees\slint-sqlite-redesign'
+cargo run -j 1 --bin slint_app
+```
+
+Create an empty temporary acceptance folder with `New-Item -ItemType Directory`, and use copies of existing projects. Do not open the only copy of a real family tree. Settings normally persist to `%APPDATA%\FamilyTreeCreator\settings.toml`; retain a copy of existing settings before testing persisted language/theme/grid changes. In a fresh terminal you can instead set `$env:APPDATA` to an absolute acceptance folder before launch; this applies only to that process and its children.
+
+Create three people named `Parent 日本語`, `Partner`, `Child`; record their UUIDs from the editor. Use them throughout; save as `acceptance.sqlite` and Save as `acceptance-copy.sqlite`. Import a local PNG/JPEG you can move out of the way later. Keep one extra person/group/event for deletion checks. Use Apply after each intended change. Switch Settings to English for the labels below; repeat specified checks in Japanese.
+
+Use repeatable field values: person memo `acceptance 日本語` followed by a newline and `line 2`; photo scale `1.25`, parent bend `40`; set Parent's position to `-120,80`, Partner's to `280,80`, Child's to `80,400` so nodes do not overlap. For dates use Exact/Gregorian `1980,5,20`, then year-only `1980`, year-month `1980,5`, and BCE `0,1,1` (1 BCE); About/Before/After use year `1980`; Range uses start `1980` and end `1985`; Unknown clears the typed date. Try invalid month `13`, day `32`, and reversed range `1985` to `1980`. Set Death to `2000,6,21` and toggle Deceased independently. Use union start `1990,1,1`, end `1995,1,1`, end reason `test reason`, note `union 日本語`; group name `Acceptance group`, RGB `7,8,9`; event name `Acceptance event`, date `1843,1,1`, description `event 日本語`, RGB `1,2,3`, position `12,13`. Use a separate spare parent/child pair born in `2010`/`2000` for the age-gap warning, so the main saved fixture stays stable. Record the final values before restart checks.
+
+## Manual parity rows and automated coverage
+
+| ID | Manual reproduction and required observation | Automated coverage (fresh full-suite result below) | Manual |
+| --- | --- | --- | --- |
+| F1 | File > New and Ctrl+N create a clean empty project. With dirty person/group/event/relation drafts, repeat New; Cancel keeps all edits, Discard creates empty document, Save writes them before creating empty document. | `presentation_file_actions`: new/close dirty matrix, atomic all-editor save | PENDING |
+| F2 | File > Open and Ctrl+O load `acceptance.sqlite`. Cancel the native dialog; current project and selection remain. Try an invalid/non-SQLite file: concise notice, no project replacement. Repeat while dirty, exercising Save/Discard/Cancel. | `presentation_file_actions`, `presentation_file_diagnostics`, `presentation_file_review` | PENDING |
+| F3 | File > Save and Ctrl+S on untitled document choose `acceptance.sqlite`; edit each editor type, Save, reopen and check values. Cancel first Save leaves untitled document dirty. On a copied destination made read-only, failed Save keeps edits/dirty state; restore writability. | save/path failure tests, `sqlite_v2_transactions` | PENDING |
+| F4 | File > Save as and Ctrl+Shift+S create `acceptance-copy.sqlite`; verify new destination becomes current, original remains readable. Cancel leaves current path unchanged. Repeat uppercase/shifted shortcuts with editor focused and verify one action each. | `presentation_file_review::uppercase_and_shifted_shortcuts_dispatch_each_action_exactly_once` | PENDING |
+| F5 | File > Close and window X: clean close works; dirty drafts prompt. Cancel stays open; Save writes then closes; Discard closes. Reopen saved file after process restart. | `presentation_file_actions`: close matrix and reopening current file | PENDING |
+| P1 | Add/select/rename person; gender Unknown/Male/Female/Non-binary; memo with Japanese/newline. Apply, change selection, return and reopen saved DB; all values remain. | `presentation_people::person_editor_round_trips_every_field_and_rejects_nonfinite_or_out_of_range_floats` | PENDING |
+| P2 | Birth/death editor: exact/approximate/before/after/range/unknown, year-only/year-month/full date, BCE and Gregorian/Julian. Toggle Deceased; check death marker/date. Try invalid month/day/range; visible issue, original data retained. | `presentation_people`: historical-date round trips, `domain_date` | PENDING |
+| P3 | Import photo; verify Photo media UUID, Name only/Name and photo, scales 1 and 1.25, bend 0/50/100, X/Y positive and negative. Try zero/negative/nonfinite scale, bend outside 0–100, nonfinite positions; rejected with preserved draft. Apply/reopen. | all-field person test, photo-import BLOB test, `canvas_view_models` | PENDING |
+| P4 | Edit then select another person: Apply/Discard/Cancel each behaves correctly. Delete extra linked person: inspect impact counts, Cancel preserves, Confirm removes person and references while keeping shared group/event/media appropriately. | dirty-selection and delete-impact tests, `domain_commands` | PENDING |
+| R1 | Select Child > Add parent > Parent 日本語; apply each Biological/Adoptive/Foster/Step/Guardian/Unknown/Custom (custom label), note, Valid from/to. Edit existing row, save/reopen. Add child from the parent, delete from parent/child views. | `presentation_relationships`: all kinds, dates/edit, callbacks | PENDING |
+| R2 | Attempt self/duplicate/reverse-cycle parentages; each is rejected without mutation. Exercise age/ancestor warnings: Cancel preserves draft, Continue commits. Include a shared ancestor reached through two branches; valid pedigree collapse remains allowed. | cycle/duplicate, pedigree-collapse, warning-token tests | PENDING |
+| R3 | Add union Parent/Partner: Marriage/Partnership/Custom with custom label, start/end historical dates, end reason and note. Add third participant, remove one, edit/reopen; delete whole union. Remove participation from a two-person union and verify explanatory policy deletes union. Duplicate/reversed pair rejected. | union exact-roundtrip/participant policy and callback tests | PENDING |
+| R4 | Leave a relationship draft dirty; switch person/section or Save. Apply/Discard/Cancel and warning Continue/Cancel preserve all other drafts and reach the intended destination only after success. | dirty-switch/warning/atomic-save tests | PENDING |
+| G1 | Groups > Add visual group; name, color on/off and RGB 7/8/9. Apply; add/remove two members; put one person in two groups, rename, change color, save/reopen; bounds and membership visible. Delete extra group. Invalid RGB rejected. | `presentation_groups_events`: RGB, membership, deletion | PENDING |
+| E1 | Events > Add event; name, all historical-date modes incl. BCE, description/newline, RGB 1/2/3, X/Y. Apply/Discard, edit/save/reopen; delete extra event; invalid RGB/date/position retains draft. | event date, RGB and dirty-selection tests | PENDING |
+| E2 | Add Parent/Partner/Child as event participants. Set one each Person to event, Event to person, Plain line with distinct memos. Check the two arrowheads point to the named destination; plain line has none. Update each direction/memo; remove participant, save/reopen, verify no duplicate participation. | `presentation_groups_events::participation_direction_update_duplicate_and_deletion`, `canvas_view_models` | PENDING |
+| C1 | Drag background to pan; Ctrl+wheel at a person zooms around pointer, clamped limits behave. Fit and a double-click show all data. Grid on/off, size 10/50/200, Snap on/off are independent. Restart preserves grid visibility/size; Snap is session-only. | `canvas_interaction`, `visible_scene`, settings tests | PENDING |
+| C2 | Click person then drag it; Ctrl-click second person, drag selection and verify relative offsets. With snap use a non-grid initial offset; anchor snaps, relative offsets remain. During a drag move keyboard focus away from canvas (for example Tab to another control), then release: preview rolls back; pointer cancellation also rolls back. A click without drag makes no move. Save/reopen positions. | `canvas_drag::bound_node_drag_previews_commits_cancels_and_preserves_draft` | PENDING |
+| C3 | Drag event; save/reopen coordinates. Single-click nodes/relations opens the correct editor, group/event/person/edge hits remain distinguishable. Double-click fits the scene. Dirty editor resolution prevents accidental drag/selection mutation. | `canvas_drag`, typed-hit/cross-editor guard tests | PENDING |
+| C4 | Zoom distant/medium/near: labels/photos/relations follow LOD; parent/union/event edges and group bounds stay correct after pan, drag and Fit. Inspect text clipping at minimum 960×640 window size. | `canvas_view_models`, `visible_scene`; visual clipping untested | PENDING |
+| U1 | Settings > Japanese then English changes title, menus, every editor, errors, warnings, About and logs labels without restart; restart preserves language. | bundled translation/controller/content/file callback assertions, About test | PENDING |
+| U2 | Default/High contrast themes: verify text, buttons, focus ring, menus, grid and all canvas node/edge colors readable in both; tab to controls and apply keyboard activation. Restart retains theme. | `presentation_settings` palette/focus contrast; rendering remains manual | PENDING |
+| U3 | Logs: New/Open/Save and a deliberate safe failure appear in oldest-first order; no private paths/names/raw SQL disclosed by sanitized notices. Scroll many rows and verify UI usable. | log 500-row/notification/privacy tests | PENDING |
+| U4 | From top-level Help > About, verify application MIT notice and Slint Royalty-free 2.0 label, official Made with Slint badge/version/site; Close returns to same editor without data changes. Repeat in Japanese and high contrast. Inspect packaged notices using distribution instructions. | `presentation_about`; badge/menu rendering/package sign-off require manual inspection | PENDING |
+| M1 | Use copied legacy DB described below. Open it; choose converted-copy destination. Cancel leaves current project/source unchanged. Complete conversion: warning is concise, data appears, source/backups remain intact, converted DB reopens after restart. | `presentation_file_actions::real_legacy_conversion_keeps_source_bytes_and_only_opens_valid_v2`, `sqlite_v2_legacy_conversion` | PENDING |
+| M2 | Include valid, missing, unreadable photo paths; conversion warns for absent/corrupt images while persons remain usable. Verify valid imported photo survives moving original photo and process restart. Inspect the read-only preserved invalid legacy dates; editing other fields must not overwrite them. | read-only conversion, raw-date and shared-photo tests | PENDING |
+| S1 | Save final acceptance project, terminate app, move original imported PNG/JPEG, restart and open DB. Verify every field, Parentage/Union, group/event/membership, three directions, photo, manual coordinates and persisted settings. | `sqlite_v2_round_trip`, media backup, domain and presentation round trips | PENDING |
+
+## Legacy fixture reproduction
+
+Create `legacy.sqlite` only in the acceptance folder from `tests/fixtures/legacy_v1.sql` using the SQLite CLI (if installed):
+
+```powershell
+sqlite3 'D:/absolute/acceptance/legacy.sqlite' '.read tests/fixtures/legacy_v1.sql'
+Get-FileHash -Algorithm SHA256 'D:/absolute/acceptance/legacy.sqlite'
+```
+
+Beside that DB create a `photos` directory containing a valid image named `readable.png`, no `missing.png`, and a text file named `unreadable.png`. The fixture should convert three persons (Ada/Babbage/Child), one adoptive parentage, one union, Pioneers group, Invention event, and three event relations with preserved memos/directions. Ada has a BCE birth; Child's malformed raw dates remain read-only and preserved in the candidate UI. Inspect source hash again after conversion. If sqlite3 is absent, use the retained legacy executable to create a small project with these photo cases, or install SQLite CLI before this manual check; automated tests already create temporary fixture DBs but do not replace this check.
+
+## Automated and performance gates
+
+Run `./scripts/slint-pre-deletion-gate.ps1`; it fails immediately on any nonzero Cargo exit and never performs deletion. Single-job builds avoid linker memory exhaustion. The controller approved scoping the brief's broad release filter to `--test canvas_performance`: the full debug suite verifies all targets/features, while this release command executes the same named performance fixture and assertions without linking unrelated release integration targets. The deviation changes build breadth, not performance acceptance values. Other gate semantics are retained, with `-j 1` added to compile commands:
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy -j 1 --all-targets --all-features -- -D warnings
+cargo test -j 1 --all-targets --all-features
+cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture
+cargo build -j 1 --bin slint_app
+```
+
+### Final preparation command evidence
+
+Date: **2026-10-04**. Tested source revision: base **710e964** plus the frozen Task 7 preparation sources committed together with this checklist on `feat/slint-sqlite-redesign`. Source files stayed unchanged after the About-context fix throughout these final gates; subsequent changes only record evidence in documentation. Obtain the source checkpoint hash from repository history with `git log -1 --format=%H -- ui/main-window.slint`. Earlier superseded runs are not used for this table.
+
+| Command | Exit / automated status | Observed result |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | 0 / PASS | Repository-wide formatting clean |
+| `cargo clippy -j 1 --all-targets --all-features -- -D warnings` | 0 / PASS | No warnings; 1m51s |
+| `cargo test -j 1 --all-targets --all-features` | 0 / PASS | **284 passed, 0 failed, 3 ignored** (62 library + 222 integration); 12m03s compile |
+| `cargo test -j 1 --test presentation_about -- --nocapture` | 0 / PASS | **1 passed**: lifecycle preserves editor; Japanese app About and date qualifier distinct; English both About |
+| `cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture` | 0 / PASS | **1 passed**, 4.12s; scene p95 **0.087 ms**, max **255 nodes / 577 edges**, zero buffered-pan index rebuilds |
+| `cargo build -j 1 --bin slint_app` | 0 / PASS | Candidate dev executable builds; 0.34s |
+| `cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` | 0 / PASS, approved desktop execution | **1 passed**, 26.66s; **45.40 rendered callbacks/sec**; actual **1920×1080**, **456 validated ticks**, no workload failure; max **255 nodes**, 9 reculls, **0 index rebuilds** |
+
+The full-suite ignored tests are `performance_photo_cold_cache`, `performance_5000`, and `rendered_pan_5000`. Scene and native gates were explicitly run as shown; photo timing was not repeated because the photo implementation is unchanged and its prior release evidence remains in the baseline. Native final-source evidence: pid **28200**, winit/femtovg, NativeOpenGL, dev profile, scale **1**, window **2650×1202**, start/final canvas **1920×1080**, **454 completed render callbacks over ten seconds**, no overlapping Cargo workload. Render intervals n=453 median/p95 **22.075/25.060 ms**; BeforeRendering→AfterRendering n=454 **17.217/19.223 ms**, excluding buffer swap. This confirms the final UI's provisional native workload, not scanout FPS or representative-machine acceptance.
+
+Automated release observations without agreed thresholds: SQLite save/load **1292.307/893.530 ms**; layout/index construction **6.476/5.450 ms**; selection median/p95 **5.590/5.929 ms**; committed drag median/p95 **1.767/2.877 ms**. The gate script parses successfully and never deletes files; the equivalent commands were executed individually above. Its focused release-target deviation is explicitly approved and documented.
+
+The fixed workload is 5,000 people / 10,000 relationships, 1920×1080 actual canvas at zoom 1, buffer included, at most 400 published nodes, scene p95 at most 33 ms, no pan index rebuild, and at least 30 rendered callbacks/sec. [Performance baseline](../performance-baseline.md) records the prior size-qualified **45.20** result and the final UI's fresh **45.40 rendered callbacks/sec on the current provisional host**, not representative-machine approval, release rendering, or scanout FPS. The user must agree the representative Windows PC and load/save thresholds, then record performance and perceived selection/drag-start latency there. The fresh native gate checks the final UI's new top-level menu/conditional About overlay geometry; it remains automated provisional-host evidence, separate from manual parity.
+
+When a representative PC is agreed, run alone on its interactive desktop and capture printed actual canvas size/backend/renderer/profile:
+
+```powershell
+cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture
+cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1
+```
+
+## Distribution and final cutover gates
+
+Application code remains MIT. Slint desktop distribution uses **LicenseRef-Slint-Royalty-free-2.0**, selecting section 2(a) (official AboutSlint reachable from top-level Help/About). Full text, notice sources, package steps, and outstanding transitive-dependency notice verification are in [slint-distribution.md](../slint-distribution.md). Do not mark packaged notices confirmed before inspecting the actual release package and its dependency inventory.
+
+| Gate | Status |
+| --- | --- |
+| Automated pre-deletion commands | PASS — final command evidence above; focused release variant approved |
+| Every manual row F1–S1 | PENDING |
+| Representative-PC agreement and performance qualification | PENDING |
+| Packaged dependency notices + actual Help/About inspection | PENDING |
+| Replace entry point/delete listed obsolete modules/dependencies | DEFERRED until all above pass |
+| Post-deletion fmt/strict Clippy/full suite and inverse dependencies | DEFERRED; egui/eframe/runtime serde_json still intentionally present |
+| Final cutover commit | DEFERRED; preparation commit is not cutover |
+
+After approval, follow Task 7's exact deletion list and decide separately whether a feature-gated JSON converter remains. Run `cargo tree -i egui`, `cargo tree -i eframe`, `cargo tree -i serde_json`; absence is required except documented separately feature-gated converter serde_json. Update startup/file format/screenshots/dependency/migration docs at actual cutover. Never treat a preparation-only commit as `feat: switch Family Tree Creator to Slint`.

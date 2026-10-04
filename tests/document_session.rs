@@ -157,9 +157,11 @@ fn open_failure_keeps_repository_error_as_the_source() {
     };
 
     assert!(matches!(error, SessionError::Repository(_)));
-    assert!(error
-        .source()
-        .is_some_and(|source| source.is::<RepositoryError>()));
+    assert!(
+        error
+            .source()
+            .is_some_and(|source| source.is::<RepositoryError>())
+    );
     assert_eq!(repository.operations(), vec![Operation::Load(path)]);
 }
 
@@ -191,9 +193,11 @@ fn failed_apply_preserves_document_path_and_dirty_state() {
         error,
         SessionError::Domain(DomainError::MissingEntity { .. })
     ));
-    assert!(error
-        .source()
-        .is_some_and(|source| source.is::<DomainError>()));
+    assert!(
+        error
+            .source()
+            .is_some_and(|source| source.is::<DomainError>())
+    );
     assert_eq!(session.document(), &before);
     assert_eq!(session.path(), Some(path.as_path()));
     assert!(!session.is_dirty());

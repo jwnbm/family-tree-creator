@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use eframe::egui;
 use crate::app::App;
 use crate::core::tree::{Gender, Person, PersonDisplayMode, PersonId};
 use crate::ui::LogLevel;
+use eframe::egui;
 
 const DEFAULT_RELATION_KIND: &str = "biological";
 
@@ -49,11 +49,10 @@ impl App {
         self.person_editor.selected = Some(person_id);
         self.load_selected_person_into_form(person_id);
         self.file.status = t("new_person_added");
-        self.log
-            .add(
-                format!("{}: {}", t("log_person_added"), t("new_person")),
-                LogLevel::Debug,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_person_added"), t("new_person")),
+            LogLevel::Debug,
+        );
     }
 
     fn load_selected_person_into_form(&mut self, person_id: PersonId) {
@@ -81,14 +80,22 @@ impl App {
         }
     }
 
-    fn render_persons_tab_editor_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_persons_tab_editor_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.render_person_editor_heading(ui, t);
         self.render_person_basic_fields(ui, t);
         self.render_person_photo_fields(ui, t);
         self.render_person_display_fields(ui, t);
     }
 
-    fn render_persons_tab_actions_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_persons_tab_actions_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.render_person_action_buttons(ui, t);
     }
 
@@ -126,11 +133,20 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("birth"));
             ui.label(t("year"));
-            ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_birth_year).desired_width(64.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.person_editor.new_birth_year)
+                    .desired_width(64.0),
+            );
             ui.label(t("month"));
-            ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_birth_month).desired_width(40.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.person_editor.new_birth_month)
+                    .desired_width(40.0),
+            );
             ui.label(t("day"));
-            ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_birth_day).desired_width(40.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.person_editor.new_birth_day)
+                    .desired_width(40.0),
+            );
             ui.checkbox(&mut self.person_editor.new_birth_is_bc, t("bc"));
         });
         ui.checkbox(&mut self.person_editor.new_deceased, t("deceased"));
@@ -138,11 +154,20 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(t("death"));
                 ui.label(t("year"));
-                ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_death_year).desired_width(32.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.person_editor.new_death_year)
+                        .desired_width(32.0),
+                );
                 ui.label(t("month"));
-                ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_death_month).desired_width(20.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.person_editor.new_death_month)
+                        .desired_width(20.0),
+                );
                 ui.label(t("day"));
-                ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_death_day).desired_width(20.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.person_editor.new_death_day)
+                        .desired_width(20.0),
+                );
                 ui.checkbox(&mut self.person_editor.new_death_is_bc, t("bc"));
             });
         }
@@ -151,8 +176,11 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("parent_edge_bend_percent"));
             ui.add(
-                egui::Slider::new(&mut self.person_editor.new_parent_edge_bend_percent, 0.0..=100.0)
-                    .suffix("%"),
+                egui::Slider::new(
+                    &mut self.person_editor.new_parent_edge_bend_percent,
+                    0.0..=100.0,
+                )
+                .suffix("%"),
             );
         });
     }
@@ -160,15 +188,23 @@ impl App {
     fn render_person_photo_fields(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
         ui.horizontal(|ui| {
             ui.label(t("photo_path"));
-            ui.add(egui::TextEdit::singleline(&mut self.person_editor.new_photo_path).desired_width(100.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.person_editor.new_photo_path)
+                    .desired_width(100.0),
+            );
             if ui.button(t("choose_photo")).clicked()
                 && let Some(path) = rfd::FileDialog::new()
-                    .add_filter(t("file_filter_images"), &["png", "jpg", "jpeg", "bmp", "gif"])
+                    .add_filter(
+                        t("file_filter_images"),
+                        &["png", "jpg", "jpeg", "bmp", "gif"],
+                    )
                     .pick_file()
-                {
-                    self.person_editor.new_photo_path = path.display().to_string();
-                }
-            if !self.person_editor.new_photo_path.is_empty() && ui.button(t("clear_photo")).clicked() {
+            {
+                self.person_editor.new_photo_path = path.display().to_string();
+            }
+            if !self.person_editor.new_photo_path.is_empty()
+                && ui.button(t("clear_photo")).clicked()
+            {
                 self.person_editor.new_photo_path.clear();
             }
         });
@@ -192,7 +228,9 @@ impl App {
         if self.person_editor.new_display_mode == PersonDisplayMode::NameAndPhoto {
             ui.horizontal(|ui| {
                 ui.label(t("photo_scale"));
-                ui.add(egui::Slider::new(&mut self.person_editor.new_photo_scale, 0.1..=3.0).text("×"));
+                ui.add(
+                    egui::Slider::new(&mut self.person_editor.new_photo_scale, 0.1..=3.0).text("×"),
+                );
             });
         }
     }
@@ -235,14 +273,18 @@ impl App {
             );
             person.memo = self.person_editor.new_memo.clone();
             person.deceased = self.person_editor.new_deceased;
-            person.death = self.person_editor.new_deceased.then(|| {
-                App::iso_date_from_parts(
-                    &self.person_editor.new_death_year,
-                    &self.person_editor.new_death_month,
-                    &self.person_editor.new_death_day,
-                    self.person_editor.new_death_is_bc,
-                )
-            }).flatten();
+            person.death = self
+                .person_editor
+                .new_deceased
+                .then(|| {
+                    App::iso_date_from_parts(
+                        &self.person_editor.new_death_year,
+                        &self.person_editor.new_death_month,
+                        &self.person_editor.new_death_day,
+                        self.person_editor.new_death_is_bc,
+                    )
+                })
+                .flatten();
             person.photo_path = if self.person_editor.new_photo_path.trim().is_empty() {
                 None
             } else {
@@ -250,8 +292,10 @@ impl App {
             };
             person.display_mode = self.person_editor.new_display_mode;
             person.photo_scale = self.person_editor.new_photo_scale.clamp(0.1, 3.0);
-            person.parent_edge_bend_percent =
-                self.person_editor.new_parent_edge_bend_percent.clamp(0.0, 100.0);
+            person.parent_edge_bend_percent = self
+                .person_editor
+                .new_parent_edge_bend_percent
+                .clamp(0.0, 100.0);
             self.file.status = t("person_updated");
         }
     }
@@ -272,11 +316,10 @@ impl App {
         self.person_editor.selected_ids.clear();
         self.clear_person_form();
         self.file.status = t("deleted");
-        self.log
-            .add(
-                format!("{}: {}", t("log_person_deleted"), person_name),
-                LogLevel::Debug,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_person_deleted"), person_name),
+            LogLevel::Debug,
+        );
     }
 
     fn render_persons_tab_footer(&self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
@@ -328,7 +371,12 @@ impl App {
         }
     }
 
-    fn start_parent_kind_edit(&mut self, parent_id: PersonId, child_id: PersonId, current_kind: &str) {
+    fn start_parent_kind_edit(
+        &mut self,
+        parent_id: PersonId,
+        child_id: PersonId,
+        current_kind: &str,
+    ) {
         self.relation_editor.editing_parent_kind = Some((parent_id, child_id));
         self.relation_editor.temp_kind = current_kind.to_string();
     }
@@ -338,12 +386,22 @@ impl App {
         self.relation_editor.temp_kind.clear();
     }
 
-    fn remove_parent_relation(&mut self, parent_id: PersonId, child_id: PersonId, t: &impl Fn(&str) -> String) {
+    fn remove_parent_relation(
+        &mut self,
+        parent_id: PersonId,
+        child_id: PersonId,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.tree.remove_parent_child(parent_id, child_id);
         self.file.status = t("relation_removed");
     }
 
-    fn save_parent_relation_kind(&mut self, parent_id: PersonId, child_id: PersonId, t: &impl Fn(&str) -> String) {
+    fn save_parent_relation_kind(
+        &mut self,
+        parent_id: PersonId,
+        child_id: PersonId,
+        t: &impl Fn(&str) -> String,
+    ) {
         if let Some(edge) = self
             .tree
             .edges
@@ -370,21 +428,26 @@ impl App {
         self.relation_editor.temp_spouse_memo.clear();
     }
 
-    fn remove_spouse_relation(&mut self, person1: PersonId, person2: PersonId, t: &impl Fn(&str) -> String) {
+    fn remove_spouse_relation(
+        &mut self,
+        person1: PersonId,
+        person2: PersonId,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.tree.remove_spouse(person1, person2);
         self.file.status = t("relation_removed");
     }
 
-    fn save_spouse_relation_memo(&mut self, person1: PersonId, person2: PersonId, t: &impl Fn(&str) -> String) {
-        if let Some(spouse_relation) = self
-            .tree
-            .spouses
-            .iter_mut()
-            .find(|spouse_relation| {
-                (spouse_relation.person1 == person1 && spouse_relation.person2 == person2)
-                    || (spouse_relation.person1 == person2 && spouse_relation.person2 == person1)
-            })
-        {
+    fn save_spouse_relation_memo(
+        &mut self,
+        person1: PersonId,
+        person2: PersonId,
+        t: &impl Fn(&str) -> String,
+    ) {
+        if let Some(spouse_relation) = self.tree.spouses.iter_mut().find(|spouse_relation| {
+            (spouse_relation.person1 == person1 && spouse_relation.person2 == person2)
+                || (spouse_relation.person1 == person2 && spouse_relation.person2 == person1)
+        }) {
             spouse_relation.memo = self.relation_editor.temp_spouse_memo.clone();
             self.file.status = t("spouse_memo_updated");
         }
@@ -399,15 +462,15 @@ impl App {
     ) {
         ui.separator();
         ui.label(t("relations"));
-        
+
         let all_ids: Vec<PersonId> = self.tree.persons.keys().copied().collect();
-        
+
         // 親の分類
         let parents = self.tree.parents_of(sel);
         let mut fathers = Vec::new();
         let mut mothers = Vec::new();
         let mut other_parents = Vec::new();
-        
+
         for parent_id in &parents {
             if let Some(parent) = self.tree.persons.get(parent_id) {
                 match parent.gender {
@@ -417,16 +480,16 @@ impl App {
                 }
             }
         }
-        
+
         // 父親の表示
         self.render_parent_relations(ui, sel, &fathers, &t("father"), t);
-        
+
         // 母親の表示
         self.render_parent_relations(ui, sel, &mothers, &t("mother"), t);
-        
+
         // その他の親の表示
         self.render_parent_relations(ui, sel, &other_parents, &t("parent"), t);
-        
+
         // 配偶者の表示
         self.render_spouse_relations(ui, sel, t);
 
@@ -449,35 +512,46 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(label);
         });
-        
+
         for (parent_id, parent_name) in parents {
             // 関係の種類を取得
-            let kind = self.tree.edges.iter()
+            let kind = self
+                .tree
+                .edges
+                .iter()
                 .find(|e| e.parent == *parent_id && e.child == sel)
                 .map(|e| e.kind.clone())
                 .unwrap_or_default();
-            
+
             ui.horizontal(|ui| {
                 if ui.small_button(parent_name).clicked() {
                     self.person_editor.selected = Some(*parent_id);
                 }
-                
+
                 // 種類の表示
                 if !kind.is_empty() && kind != "biological" {
                     ui.label(format!("({})", kind));
                 }
-                
+
                 // 編集ボタン
-                if ui.small_button("✏️").on_hover_text(t("edit_kind")).clicked() {
+                if ui
+                    .small_button("✏️")
+                    .on_hover_text(t("edit_kind"))
+                    .clicked()
+                {
                     self.start_parent_kind_edit(*parent_id, sel, &kind);
                 }
-                
+
                 // 削除ボタン
-                if ui.small_button("❌").on_hover_text(t("remove_relation")).clicked() {
+                if ui
+                    .small_button("❌")
+                    .on_hover_text(t("remove_relation"))
+                    .clicked()
+                {
                     self.remove_parent_relation(*parent_id, sel, t);
                 }
             });
-            
+
             // 種類編集UI
             if self.relation_editor.editing_parent_kind == Some((*parent_id, sel)) {
                 ui.horizontal(|ui| {
@@ -494,7 +568,12 @@ impl App {
         }
     }
 
-    fn render_spouse_relations(&mut self, ui: &mut egui::Ui, sel: PersonId, t: &impl Fn(&str) -> String) {
+    fn render_spouse_relations(
+        &mut self,
+        ui: &mut egui::Ui,
+        sel: PersonId,
+        t: &impl Fn(&str) -> String,
+    ) {
         let spouse_ids = self.tree.spouses_of(sel);
         if spouse_ids.is_empty() {
             return;
@@ -503,43 +582,57 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(t("spouses"));
         });
-        
+
         for spouse_id in &spouse_ids {
             // 先に必要な情報をクローンしておく
-            let spouse_name = self.tree.persons.get(spouse_id)
+            let spouse_name = self
+                .tree
+                .persons
+                .get(spouse_id)
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
-            
+
             // 配偶者関係のメモを取得
-            let spouse_memo = self.tree.spouses.iter()
+            let spouse_memo = self
+                .tree
+                .spouses
+                .iter()
                 .find(|s| {
-                    (s.person1 == sel && s.person2 == *spouse_id) ||
-                    (s.person1 == *spouse_id && s.person2 == sel)
+                    (s.person1 == sel && s.person2 == *spouse_id)
+                        || (s.person1 == *spouse_id && s.person2 == sel)
                 })
                 .map(|s| s.memo.clone())
                 .unwrap_or_default();
-            
+
             ui.horizontal(|ui| {
                 if ui.small_button(&spouse_name).clicked() {
                     self.person_editor.selected = Some(*spouse_id);
                 }
-                
+
                 // メモの表示と編集
                 if !spouse_memo.is_empty() {
                     ui.label(format!("({})", spouse_memo));
                 }
-                
+
                 // 編集ボタン
-                if ui.small_button("✏️").on_hover_text(t("edit_memo")).clicked() {
+                if ui
+                    .small_button("✏️")
+                    .on_hover_text(t("edit_memo"))
+                    .clicked()
+                {
                     self.start_spouse_memo_edit(sel, *spouse_id, &spouse_memo);
                 }
-                
+
                 // 削除ボタン
-                if ui.small_button("❌").on_hover_text(t("remove_relation")).clicked() {
+                if ui
+                    .small_button("❌")
+                    .on_hover_text(t("remove_relation"))
+                    .clicked()
+                {
                     self.remove_spouse_relation(sel, *spouse_id, t);
                 }
             });
-            
+
             // メモ編集UI
             if self.relation_editor.editing_spouse_memo == Some((sel, *spouse_id)) {
                 ui.horizontal(|ui| {
@@ -565,7 +658,7 @@ impl App {
     ) {
         ui.separator();
         ui.label(t("add_relations"));
-        
+
         // 親を追加
         ui.horizontal(|ui| {
             ui.label(t("add_parent"));
@@ -583,16 +676,17 @@ impl App {
             ui.label(t("kind"));
             ui.text_edit_singleline(&mut self.relation_editor.relation_kind);
             if ui.button(t("add")).clicked()
-                && let Some(parent) = self.relation_editor.parent_pick {
-                    let relation_kind = self.relation_kind_or_default();
-                    self.tree.add_parent_child(parent, sel, relation_kind);
-                    self.relation_editor.parent_pick = None;
-                    self.file.status = t("parent_added");
-                }
+                && let Some(parent) = self.relation_editor.parent_pick
+            {
+                let relation_kind = self.relation_kind_or_default();
+                self.tree.add_parent_child(parent, sel, relation_kind);
+                self.relation_editor.parent_pick = None;
+                self.file.status = t("parent_added");
+            }
         });
 
         ui.add_space(4.0);
-        
+
         // 子を追加
         ui.horizontal(|ui| {
             ui.label(t("add_child"));
@@ -610,16 +704,17 @@ impl App {
             ui.label(t("kind"));
             ui.text_edit_singleline(&mut self.relation_editor.relation_kind);
             if ui.button(t("add")).clicked()
-                && let Some(child) = self.relation_editor.child_pick {
-                    let relation_kind = self.relation_kind_or_default();
-                    self.tree.add_parent_child(sel, child, relation_kind);
-                    self.relation_editor.child_pick = None;
-                    self.file.status = t("child_added");
-                }
+                && let Some(child) = self.relation_editor.child_pick
+            {
+                let relation_kind = self.relation_kind_or_default();
+                self.tree.add_parent_child(sel, child, relation_kind);
+                self.relation_editor.child_pick = None;
+                self.file.status = t("child_added");
+            }
         });
 
         ui.add_space(4.0);
-        
+
         // 配偶者を追加
         ui.horizontal(|ui| {
             ui.label(t("add_spouse"));
@@ -637,12 +732,14 @@ impl App {
             ui.label(t("memo"));
             ui.text_edit_singleline(&mut self.relation_editor.spouse_memo);
             if ui.button(t("add")).clicked()
-                && let Some(spouse) = self.relation_editor.spouse_pick {
-                    self.tree.add_spouse(sel, spouse, self.relation_editor.spouse_memo.clone());
-                    self.relation_editor.spouse_pick = None;
-                    self.relation_editor.spouse_memo.clear();
-                    self.file.status = t("spouse_added");
-                }
+                && let Some(spouse) = self.relation_editor.spouse_pick
+            {
+                self.tree
+                    .add_spouse(sel, spouse, self.relation_editor.spouse_memo.clone());
+                self.relation_editor.spouse_pick = None;
+                self.relation_editor.spouse_memo.clear();
+                self.file.status = t("spouse_added");
+            }
         });
     }
 }

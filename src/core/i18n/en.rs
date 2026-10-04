@@ -188,5 +188,6 @@ pub fn translate(key: &str) -> String {
             }
             key
         }
-    }.to_string()
+    }
+    .to_string()
 }

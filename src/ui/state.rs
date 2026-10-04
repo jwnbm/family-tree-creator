@@ -1,16 +1,15 @@
-use eframe::egui;
 use crate::application::ThemePreset;
-use crate::core::tree::{Gender, PersonId, EventId, EventRelationType, PersonDisplayMode};
 use crate::core::i18n::Language;
+use crate::core::tree::{EventId, EventRelationType, Gender, PersonDisplayMode, PersonId};
 use crate::infrastructure::PhotoTextureCache;
-use uuid::Uuid;
+use eframe::egui;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
+use uuid::Uuid;
 
 /// ログレベル
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LogLevel {
     Critical,
     Error,
@@ -30,18 +29,17 @@ impl LogLevel {
             LogLevel::Debug => "DEBUG",
         }
     }
-    
+
     pub fn color(&self) -> egui::Color32 {
         match self {
-            LogLevel::Critical => egui::Color32::from_rgb(255, 0, 0),      // 赤
-            LogLevel::Error => egui::Color32::from_rgb(255, 100, 100),     // オレンジ赤
-            LogLevel::Warning => egui::Color32::from_rgb(255, 165, 0),     // オレンジ
+            LogLevel::Critical => egui::Color32::from_rgb(255, 0, 0), // 赤
+            LogLevel::Error => egui::Color32::from_rgb(255, 100, 100), // オレンジ赤
+            LogLevel::Warning => egui::Color32::from_rgb(255, 165, 0), // オレンジ
             LogLevel::Information => egui::Color32::from_rgb(100, 150, 255), // 青
-            LogLevel::Debug => egui::Color32::from_rgb(128, 128, 128),     // 灰色
+            LogLevel::Debug => egui::Color32::from_rgb(128, 128, 128), // 灰色
         }
     }
 }
-
 
 /// ログメッセージ
 #[derive(Clone)]
@@ -76,50 +74,47 @@ impl LogState {
 
         let now = chrono::Local::now();
         let timestamp = now.format("%H:%M:%S").to_string();
-        
+
         self.messages.push(LogMessage {
             message: message.clone(),
             timestamp: timestamp.clone(),
             level,
         });
-        
+
         // ファイルに出力
         self.write_to_file(&timestamp, level, &message);
-        
+
         // 最大数を超えた場合は古いものから削除
         if self.messages.len() > self.max_messages {
             self.messages.remove(0);
         }
     }
-    
+
     pub fn clear(&mut self) {
         self.messages.clear();
     }
-    
+
     /// ログファイルパスを設定
     pub fn set_log_file(&mut self, log_dir: &str) -> std::io::Result<()> {
         // logディレクトリを作成
         fs::create_dir_all(log_dir)?;
-        
+
         // ログファイル名（日時を含む）
         let now = chrono::Local::now();
         let filename = format!("{}.log", now.format("%Y%m%d_%H%M%S"));
         let log_path = PathBuf::from(log_dir).join(filename);
-        
+
         self.log_file_path = Some(log_path);
         Ok(())
     }
-    
+
     /// ログをファイルに書き込み
     fn write_to_file(&self, timestamp: &str, level: LogLevel, message: &str) {
         if let Some(path) = &self.log_file_path
-            && let Ok(mut file) = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                let _ = writeln!(file, "[{}] [{}] {}", timestamp, level.as_str(), message);
-            }
+            && let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path)
+        {
+            let _ = writeln!(file, "[{}] [{}] {}", timestamp, level.as_str(), message);
+        }
     }
 }
 
@@ -175,15 +170,15 @@ pub struct RelationEditorState {
     pub parent_pick: Option<PersonId>,
     pub child_pick: Option<PersonId>,
     pub relation_kind: String,
-    
+
     // 配偶者関係追加
     pub spouse_pick: Option<PersonId>,
     pub spouse_memo: String,
-    
+
     // 配偶者メモ編集
     pub editing_spouse_memo: Option<(PersonId, PersonId)>,
     pub temp_spouse_memo: String,
-    
+
     // 親子関係の種類編集
     pub editing_parent_kind: Option<(PersonId, PersonId)>,
     pub temp_kind: String,
@@ -227,7 +222,7 @@ pub struct EventEditorState {
     pub new_event_date_is_bc: bool,
     pub new_event_description: String,
     pub new_event_color: [f32; 3],
-    
+
     // イベントと人物の関係追加
     pub person_pick: Option<PersonId>,
     pub relation_type: EventRelationType,
@@ -253,21 +248,21 @@ pub struct CanvasState {
     pub pan: egui::Vec2,
     pub dragging_pan: bool,
     pub last_pointer_pos: Option<egui::Pos2>,
-    
+
     // ノードドラッグ
     pub dragging_node: Option<PersonId>,
     pub node_drag_start: Option<egui::Pos2>,
     /// 複数選択されたノードのドラッグ開始位置（各ノードごと）
     pub multi_drag_starts: std::collections::HashMap<PersonId, (f32, f32)>,
-    
+
     // イベントノードドラッグ
     pub dragging_event: Option<EventId>,
     pub event_drag_start: Option<egui::Pos2>,
-    
+
     // グリッド
     pub show_grid: bool,
     pub grid_size: f32,
-    
+
     // キャンバス情報
     pub canvas_rect: egui::Rect,
     pub canvas_origin: egui::Pos2,

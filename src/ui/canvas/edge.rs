@@ -48,7 +48,9 @@ impl EdgeRenderer for App {
     ) {
         // 配偶者の線
         for s in &self.tree.spouses {
-            if let (Some(r1), Some(r2)) = (screen_rects.get(&s.person1), screen_rects.get(&s.person2)) {
+            if let (Some(r1), Some(r2)) =
+                (screen_rects.get(&s.person1), screen_rects.get(&s.person2))
+            {
                 let a = r1.center();
                 let b = r2.center();
                 let stroke = egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
@@ -61,7 +63,7 @@ impl EdgeRenderer for App {
 
                 draw_horizontal_polyline(painter, a_upper, b_upper, stroke);
                 draw_horizontal_polyline(painter, a_lower, b_lower, stroke);
-                
+
                 // メモがある場合、ツールチップを表示
                 if !s.memo.is_empty() {
                     let min_x = a.x.min(b.x);
@@ -96,18 +98,20 @@ impl EdgeRenderer for App {
                 .tree
                 .persons
                 .get(&child_id)
-                .map(|person| parent_bend_ratio_from_person_percent(person.parent_edge_bend_percent))
+                .map(|person| {
+                    parent_bend_ratio_from_person_percent(person.parent_edge_bend_percent)
+                })
                 .unwrap_or(0.5);
-            
+
             if processed_children.contains(&child_id) {
                 continue;
             }
-            
+
             if let Some(parents) = child_to_parents.get(&child_id) {
                 let mut father_id = None;
                 let mut mother_id = None;
                 let mut other_parents = Vec::new();
-                
+
                 for parent_id in parents {
                     if let Some(parent) = self.tree.persons.get(parent_id) {
                         match parent.gender {
@@ -117,44 +121,46 @@ impl EdgeRenderer for App {
                         }
                     }
                 }
-                
+
                 if let (Some(father), Some(mother)) = (father_id, mother_id) {
                     let are_spouses = self.tree.spouses.iter().any(|s| {
-                        (s.person1 == father && s.person2 == mother) ||
-                        (s.person1 == mother && s.person2 == father)
+                        (s.person1 == father && s.person2 == mother)
+                            || (s.person1 == mother && s.person2 == father)
                     });
-                    
+
                     if are_spouses {
                         if let (Some(rf), Some(rm), Some(rc)) = (
                             screen_rects.get(&father),
                             screen_rects.get(&mother),
-                            screen_rects.get(&child_id)
+                            screen_rects.get(&child_id),
                         ) {
                             let father_center = rf.center();
                             let mother_center = rm.center();
                             let mid = egui::pos2(
                                 (father_center.x + mother_center.x) / 2.0,
-                                (father_center.y + mother_center.y) / 2.0
+                                (father_center.y + mother_center.y) / 2.0,
                             );
                             let child_top = rc.center_top();
-                            let stroke = egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
+                            let stroke =
+                                egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
 
                             draw_vertical_polyline(painter, mid, child_top, bend_ratio, stroke);
                         }
                     } else if let (Some(rf), Some(rm), Some(rc)) = (
                         screen_rects.get(&father),
                         screen_rects.get(&mother),
-                        screen_rects.get(&child_id)
+                        screen_rects.get(&child_id),
                     ) {
                         let father_center = rf.center();
                         let mother_center = rm.center();
-                        let stroke = egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
+                        let stroke =
+                            egui::Stroke::new(EDGE_STROKE_WIDTH, egui::Color32::LIGHT_GRAY);
 
                         draw_horizontal_polyline(painter, father_center, mother_center, stroke);
 
                         let mid = egui::pos2(
                             (father_center.x + mother_center.x) / 2.0,
-                            (father_center.y + mother_center.y) / 2.0
+                            (father_center.y + mother_center.y) / 2.0,
                         );
                         let child_top = rc.center_top();
 
@@ -164,8 +170,9 @@ impl EdgeRenderer for App {
                     continue;
                 }
             }
-            
-            if let (Some(rp), Some(rc)) = (screen_rects.get(&e.parent), screen_rects.get(&e.child)) {
+
+            if let (Some(rp), Some(rc)) = (screen_rects.get(&e.parent), screen_rects.get(&e.child))
+            {
                 let a = rp.center_bottom();
                 let b = rc.center_top();
                 draw_vertical_polyline(

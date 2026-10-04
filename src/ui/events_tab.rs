@@ -1,7 +1,7 @@
-use eframe::egui;
 use crate::app::App;
 use crate::core::tree::EventRelationType;
 use crate::ui::LogLevel;
+use eframe::egui;
 
 pub trait EventsTabRenderer {
     fn render_events_tab(&mut self, ui: &mut egui::Ui, t: impl Fn(&str) -> String);
@@ -44,12 +44,15 @@ impl App {
         self.render_event_relations_section(ui, event_id, t);
     }
 
-    fn render_events_tab_actions_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_events_tab_actions_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.render_event_action_buttons(ui, t);
     }
 
-    fn render_events_tab_footer(&self, _ui: &mut egui::Ui, _t: &impl Fn(&str) -> String) {
-    }
+    fn render_events_tab_footer(&self, _ui: &mut egui::Ui, _t: &impl Fn(&str) -> String) {}
 
     fn render_event_form_fields(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
         ui.label(t("name"));
@@ -58,11 +61,20 @@ impl App {
         ui.label(t("date"));
         ui.horizontal(|ui| {
             ui.label(t("year"));
-            ui.add(egui::TextEdit::singleline(&mut self.event_editor.new_event_date_year).desired_width(64.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.event_editor.new_event_date_year)
+                    .desired_width(64.0),
+            );
             ui.label(t("month"));
-            ui.add(egui::TextEdit::singleline(&mut self.event_editor.new_event_date_month).desired_width(40.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.event_editor.new_event_date_month)
+                    .desired_width(40.0),
+            );
             ui.label(t("day"));
-            ui.add(egui::TextEdit::singleline(&mut self.event_editor.new_event_date_day).desired_width(40.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.event_editor.new_event_date_day)
+                    .desired_width(40.0),
+            );
             ui.checkbox(&mut self.event_editor.new_event_date_is_bc, t("bc"));
         });
 
@@ -115,15 +127,18 @@ impl App {
         );
         self.event_editor.selected = Some(event_id);
         self.file.status = t("new_event_added");
-        self.log.add(format!(
-            "{}: {}",
-            t("log_event_added"),
-            if event_name.is_empty() {
-                t("new_event")
-            } else {
-                event_name
-            }
-        ), LogLevel::Debug);
+        self.log.add(
+            format!(
+                "{}: {}",
+                t("log_event_added"),
+                if event_name.is_empty() {
+                    t("new_event")
+                } else {
+                    event_name
+                }
+            ),
+            LogLevel::Debug,
+        );
     }
 
     fn update_selected_event(&mut self, t: &impl Fn(&str) -> String) {
@@ -144,13 +159,16 @@ impl App {
             event.description = self.event_editor.new_event_description.clone();
             event.color = event_color;
             self.file.status = t("event_updated");
-            self.log.add(format!(
-                "{}: {} {} {}",
-                t("log_event_updated"),
-                old_name,
-                t("log_to"),
-                event.name
-            ), LogLevel::Debug);
+            self.log.add(
+                format!(
+                    "{}: {} {} {}",
+                    t("log_event_updated"),
+                    old_name,
+                    t("log_to"),
+                    event.name
+                ),
+                LogLevel::Debug,
+            );
         }
     }
 
@@ -163,11 +181,10 @@ impl App {
         self.tree.remove_event(event_id);
         self.clear_event_editor_selection();
         self.file.status = t("event_deleted");
-        self.log
-            .add(
-                format!("{}: {}", t("log_event_deleted"), event_name),
-                LogLevel::Debug,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_event_deleted"), event_name),
+            LogLevel::Debug,
+        );
     }
 
     fn render_event_relations_section(
@@ -193,7 +210,13 @@ impl App {
             .tree
             .event_relations_of(event_id)
             .into_iter()
-            .map(|relation| (relation.person, relation.relation_type, relation.memo.clone()))
+            .map(|relation| {
+                (
+                    relation.person,
+                    relation.relation_type,
+                    relation.memo.clone(),
+                )
+            })
             .collect();
 
         for (person_id, relation_type, memo) in relations {
@@ -240,7 +263,11 @@ impl App {
 
         ui.label(t("relation_type"));
         ui.horizontal(|ui| {
-            ui.radio_value(&mut self.event_editor.relation_type, EventRelationType::Line, t("line"));
+            ui.radio_value(
+                &mut self.event_editor.relation_type,
+                EventRelationType::Line,
+                t("line"),
+            );
             ui.radio_value(
                 &mut self.event_editor.relation_type,
                 EventRelationType::ArrowToPerson,
@@ -257,9 +284,10 @@ impl App {
         ui.text_edit_singleline(&mut self.event_editor.relation_memo);
 
         if ui.button(t("add")).clicked()
-            && let Some(person_id) = self.event_editor.person_pick {
-                self.add_event_relation_from_editor(event_id, person_id, t);
-            }
+            && let Some(person_id) = self.event_editor.person_pick
+        {
+            self.add_event_relation_from_editor(event_id, person_id, t);
+        }
     }
 
     fn event_editor_color_rgb(&self) -> (u8, u8, u8) {
@@ -275,7 +303,11 @@ impl App {
         self.event_editor.clear();
     }
 
-    fn event_name_or_unknown(&self, event_id: crate::core::tree::EventId, t: &impl Fn(&str) -> String) -> String {
+    fn event_name_or_unknown(
+        &self,
+        event_id: crate::core::tree::EventId,
+        t: &impl Fn(&str) -> String,
+    ) -> String {
         self.tree
             .events
             .get(&event_id)
@@ -283,7 +315,10 @@ impl App {
             .unwrap_or_else(|| t("unknown"))
     }
 
-    fn event_relation_type_label(relation_type: EventRelationType, t: &impl Fn(&str) -> String) -> String {
+    fn event_relation_type_label(
+        relation_type: EventRelationType,
+        t: &impl Fn(&str) -> String,
+    ) -> String {
         match relation_type {
             EventRelationType::Line => t("line"),
             EventRelationType::ArrowToPerson => t("arrow_to_person"),
@@ -301,12 +336,15 @@ impl App {
         let event_name = self.event_name_or_unknown(event_id, t);
         self.tree.remove_event_relation(event_id, person_id);
         self.file.status = t("relation_removed");
-        self.log.add(format!(
-            "{}: {} <-> {}",
-            t("log_event_relation_removed"),
-            event_name,
-            person_name
-        ), LogLevel::Debug);
+        self.log.add(
+            format!(
+                "{}: {} <-> {}",
+                t("log_event_relation_removed"),
+                event_name,
+                person_name
+            ),
+            LogLevel::Debug,
+        );
     }
 
     fn add_event_relation_from_editor(
@@ -326,11 +364,14 @@ impl App {
         self.event_editor.person_pick = None;
         self.event_editor.relation_memo.clear();
         self.file.status = t("relation_added");
-        self.log.add(format!(
-            "{}: {} <-> {}",
-            t("log_event_relation_added"),
-            event_name,
-            person_name
-        ), LogLevel::Debug);
+        self.log.add(
+            format!(
+                "{}: {} <-> {}",
+                t("log_event_relation_added"),
+                event_name,
+                person_name
+            ),
+            LogLevel::Debug,
+        );
     }
 }

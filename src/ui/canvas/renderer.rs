@@ -5,14 +5,18 @@ use crate::core::layout::LayoutEngine;
 use crate::core::tree::PersonId;
 use crate::infrastructure::read_image_dimensions;
 
-use super::{CanvasRenderer, NodeRenderer, NodeInteractionHandler, PanZoomHandler, EdgeRenderer, FamilyBoxRenderer, EventNodeRenderer, EventRelationRenderer};
+use super::{
+    CanvasRenderer, EdgeRenderer, EventNodeRenderer, EventRelationRenderer, FamilyBoxRenderer,
+    NodeInteractionHandler, NodeRenderer, PanZoomHandler,
+};
 
 impl CanvasRenderer for App {
     fn render_canvas(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            let (rect, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
+            let (rect, response) =
+                ui.allocate_exact_size(ui.available_size(), egui::Sense::click());
             let pointer_pos = ui.input(|i| i.pointer.interact_pos());
-            
+
             // キャンバス情報を保存
             self.canvas.canvas_rect = rect;
 
@@ -26,10 +30,11 @@ impl CanvasRenderer for App {
 
             let painter = ui.painter_at(rect);
 
-            let to_screen = |p: egui::Pos2, zoom: f32, pan: egui::Vec2, origin: egui::Pos2| -> egui::Pos2 {
-                let v = (p - origin) * zoom;
-                origin + v + pan
-            };
+            let to_screen =
+                |p: egui::Pos2, zoom: f32, pan: egui::Vec2, origin: egui::Pos2| -> egui::Pos2 {
+                    let v = (p - origin) * zoom;
+                    origin + v + pan
+                };
 
             let base_origin = rect.left_top() + egui::vec2(24.0, 24.0);
             let origin = if self.canvas.show_grid {
@@ -37,12 +42,19 @@ impl CanvasRenderer for App {
             } else {
                 base_origin
             };
-            
+
             // originを保存
             self.canvas.canvas_origin = origin;
-            
+
             if self.canvas.show_grid {
-                LayoutEngine::draw_grid(&painter, rect, origin, self.canvas.zoom, self.canvas.pan, self.canvas.grid_size);
+                LayoutEngine::draw_grid(
+                    &painter,
+                    rect,
+                    origin,
+                    self.canvas.zoom,
+                    self.canvas.pan,
+                    self.canvas.grid_size,
+                );
             }
 
             let photo_dimensions: HashMap<PersonId, (u32, u32)> = self
@@ -72,18 +84,28 @@ impl CanvasRenderer for App {
             }
 
             // ノードのインタラクション処理
-            let (node_hovered, any_node_dragged) = self.handle_node_interactions(ui, &nodes, &screen_rects, pointer_pos, origin);
-            
+            let (node_hovered, any_node_dragged) =
+                self.handle_node_interactions(ui, &nodes, &screen_rects, pointer_pos, origin);
+
             // イベントノード描画（ホバー/ドラッグ状態を先に取得）
-            let (event_hovered, any_event_dragged) = self.render_event_nodes(ui, &painter, &screen_rects, pointer_pos);
+            let (event_hovered, any_event_dragged) =
+                self.render_event_nodes(ui, &painter, &screen_rects, pointer_pos);
 
             // ノードのない領域でのダブルクリックで全体表示
             if response.double_clicked() && !node_hovered && !event_hovered {
                 self.fit_canvas_to_contents();
             }
-            
+
             // パン・ズーム処理
-            self.handle_pan_zoom(ui, rect, pointer_pos, node_hovered, any_node_dragged, event_hovered, any_event_dragged);
+            self.handle_pan_zoom(
+                ui,
+                rect,
+                pointer_pos,
+                node_hovered,
+                any_node_dragged,
+                event_hovered,
+                any_event_dragged,
+            );
 
             // エッジ（関係線）描画
             self.render_canvas_edges(ui, &painter, &screen_rects);

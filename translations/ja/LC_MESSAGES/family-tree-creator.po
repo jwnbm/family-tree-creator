@@ -633,3 +633,13 @@ msgstr "ワークスペースの概要"
 
 msgid "Could not display the tree geometry."
 msgstr "家系図の配置を表示できませんでした。"
+
+msgctxt "ApplicationAbout"
+msgid "About"
+msgstr "このアプリについて"
+
+msgid "Application license: MIT. See LICENSE in the distribution for the full copyright and permission notice."
+msgstr "アプリのライセンス: MIT。著作権および許諾の全文は配布物の LICENSE を参照してください。"
+
+msgid "Slint desktop distribution: Slint Royalty-free License 2.0. See THIRD_PARTY_NOTICES.md and licenses in the distribution."
+msgstr "Slint デスクトップ配布: Slint Royalty-free License 2.0。配布物の THIRD_PARTY_NOTICES.md と licenses を参照してください。"

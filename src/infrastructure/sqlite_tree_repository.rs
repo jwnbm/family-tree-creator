@@ -141,8 +141,9 @@ impl SqliteTreeRepository {
     }
 
     fn parse_uuid(value: &str, field_name: &str) -> Result<Uuid, TreeRepositoryError> {
-        Uuid::parse_str(value)
-            .map_err(|error| TreeRepositoryError::Deserialize(format!("invalid {field_name}: {error}")))
+        Uuid::parse_str(value).map_err(|error| {
+            TreeRepositoryError::Deserialize(format!("invalid {field_name}: {error}"))
+        })
     }
 
     fn to_bool(value: i64, field_name: &str) -> Result<bool, TreeRepositoryError> {
@@ -226,7 +227,9 @@ impl SqliteTreeRepository {
             .map_err(|error| TreeRepositoryError::Write(error.to_string()))
     }
 
-    fn load_persons(connection: &Connection) -> Result<HashMap<PersonId, Person>, TreeRepositoryError> {
+    fn load_persons(
+        connection: &Connection,
+    ) -> Result<HashMap<PersonId, Person>, TreeRepositoryError> {
         let mut statement = connection
             .prepare(
                 "
@@ -305,7 +308,9 @@ impl SqliteTreeRepository {
         Ok(persons)
     }
 
-    fn load_parent_child_edges(connection: &Connection) -> Result<Vec<ParentChild>, TreeRepositoryError> {
+    fn load_parent_child_edges(
+        connection: &Connection,
+    ) -> Result<Vec<ParentChild>, TreeRepositoryError> {
         let mut statement = connection
             .prepare("SELECT parent_id, child_id, kind FROM parent_child_edges")
             .map_err(|error| TreeRepositoryError::Read(error.to_string()))?;
@@ -394,7 +399,7 @@ impl SqliteTreeRepository {
                 _ => {
                     return Err(TreeRepositoryError::Deserialize(
                         "invalid family color columns".to_string(),
-                    ))
+                    ));
                 }
             };
 
@@ -412,7 +417,9 @@ impl SqliteTreeRepository {
             .map_err(|error| TreeRepositoryError::Read(error.to_string()))?;
 
         let member_rows = member_statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
             .map_err(|error| TreeRepositoryError::Read(error.to_string()))?;
 
         for member_row in member_rows {
@@ -433,7 +440,9 @@ impl SqliteTreeRepository {
         Ok(families)
     }
 
-    fn load_events(connection: &Connection) -> Result<HashMap<EventId, Event>, TreeRepositoryError> {
+    fn load_events(
+        connection: &Connection,
+    ) -> Result<HashMap<EventId, Event>, TreeRepositoryError> {
         let mut statement = connection
             .prepare(
                 "
@@ -483,7 +492,9 @@ impl SqliteTreeRepository {
         Ok(events)
     }
 
-    fn load_event_relations(connection: &Connection) -> Result<Vec<EventRelation>, TreeRepositoryError> {
+    fn load_event_relations(
+        connection: &Connection,
+    ) -> Result<Vec<EventRelation>, TreeRepositoryError> {
         let mut statement = connection
             .prepare("SELECT event_id, person_id, relation_type, memo FROM event_relations")
             .map_err(|error| TreeRepositoryError::Read(error.to_string()))?;
@@ -558,19 +569,28 @@ impl SqliteTreeRepository {
         edges: &[ParentChild],
     ) -> Result<(), TreeRepositoryError> {
         let mut statement = transaction
-            .prepare("INSERT INTO parent_child_edges (parent_id, child_id, kind) VALUES (?1, ?2, ?3)")
+            .prepare(
+                "INSERT INTO parent_child_edges (parent_id, child_id, kind) VALUES (?1, ?2, ?3)",
+            )
             .map_err(|error| TreeRepositoryError::Write(error.to_string()))?;
 
         for edge in edges {
             statement
-                .execute(params![edge.parent.to_string(), edge.child.to_string(), &edge.kind])
+                .execute(params![
+                    edge.parent.to_string(),
+                    edge.child.to_string(),
+                    &edge.kind
+                ])
                 .map_err(|error| TreeRepositoryError::Write(error.to_string()))?;
         }
 
         Ok(())
     }
 
-    fn insert_spouses(transaction: &Transaction<'_>, spouses: &[Spouse]) -> Result<(), TreeRepositoryError> {
+    fn insert_spouses(
+        transaction: &Transaction<'_>,
+        spouses: &[Spouse],
+    ) -> Result<(), TreeRepositoryError> {
         let mut statement = transaction
             .prepare("INSERT INTO spouses (person1_id, person2_id, memo) VALUES (?1, ?2, ?3)")
             .map_err(|error| TreeRepositoryError::Write(error.to_string()))?;
@@ -588,7 +608,10 @@ impl SqliteTreeRepository {
         Ok(())
     }
 
-    fn insert_families(transaction: &Transaction<'_>, families: &[Family]) -> Result<(), TreeRepositoryError> {
+    fn insert_families(
+        transaction: &Transaction<'_>,
+        families: &[Family],
+    ) -> Result<(), TreeRepositoryError> {
         let mut family_statement = transaction
             .prepare("INSERT INTO families (id, name, color_r, color_g, color_b) VALUES (?1, ?2, ?3, ?4, ?5)")
             .map_err(|error| TreeRepositoryError::Write(error.to_string()))?;
@@ -599,12 +622,20 @@ impl SqliteTreeRepository {
 
         for family in families {
             let (color_r, color_g, color_b) = match family.color {
-                Some((red, green, blue)) => (Some(red as i64), Some(green as i64), Some(blue as i64)),
+                Some((red, green, blue)) => {
+                    (Some(red as i64), Some(green as i64), Some(blue as i64))
+                }
                 None => (None, None, None),
             };
 
             family_statement
-                .execute(params![family.id.to_string(), &family.name, color_r, color_g, color_b])
+                .execute(params![
+                    family.id.to_string(),
+                    &family.name,
+                    color_r,
+                    color_g,
+                    color_b
+                ])
                 .map_err(|error| TreeRepositoryError::Write(error.to_string()))?;
 
             for member_id in &family.members {
@@ -865,7 +896,10 @@ mod tests {
             .event_relations
             .first()
             .expect("event relation should exist after load");
-        assert_eq!(loaded_relation.relation_type, EventRelationType::ArrowToPerson);
+        assert_eq!(
+            loaded_relation.relation_type,
+            EventRelationType::ArrowToPerson
+        );
 
         let remove_result = fs::remove_file(file_path);
         assert!(remove_result.is_ok());

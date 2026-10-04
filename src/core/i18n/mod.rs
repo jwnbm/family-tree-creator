@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-mod ja;
 mod en;
+mod ja;
 
 static I18N_WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -67,8 +67,14 @@ mod tests {
 
     #[test]
     fn test_unknown_key() {
-        assert_eq!(Texts::get("nonexistent_key", Language::Japanese), "nonexistent_key");
-        assert_eq!(Texts::get("nonexistent_key", Language::English), "nonexistent_key");
+        assert_eq!(
+            Texts::get("nonexistent_key", Language::Japanese),
+            "nonexistent_key"
+        );
+        assert_eq!(
+            Texts::get("nonexistent_key", Language::English),
+            "nonexistent_key"
+        );
     }
 
     #[test]
@@ -81,11 +87,11 @@ mod tests {
     #[test]
     fn test_all_common_keys() {
         let keys = vec!["title", "save", "persons", "families", "settings"];
-        
+
         for key in keys {
             let ja = Texts::get(key, Language::Japanese);
             let en = Texts::get(key, Language::English);
-            
+
             assert_ne!(ja, key, "Japanese translation missing for key: {}", key);
             assert_ne!(en, key, "English translation missing for key: {}", key);
         }

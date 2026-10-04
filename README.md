@@ -2,6 +2,8 @@
 
 A modern, interactive family tree visualization application built with Rust and egui.
 
+The Slint/SQLite redesign is available for acceptance testing with `cargo run -j 1 --bin slint_app`. The default executable and screenshots below still describe the retained legacy UI; the final cutover is gated on manual parity and representative-PC qualification. The candidate uses SQLite projects, embedded photo data, and converted copies of legacy SQLite files. See the [acceptance checklist](docs/acceptance/slint-parity-checklist.md) and [Slint distribution instructions](docs/slint-distribution.md). Application sources remain MIT; the candidate uses Slint Royalty-free License 2.0 with top-level Help > About attribution.
+
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Rust](https://img.shields.io/badge/rust-2024-orange.svg)
 

@@ -1,6 +1,7 @@
 import { ComboBox } from "std-widgets.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { AppSettings } from "../globals/app-settings.slint";
+import { DateMessages } from "../globals/date-messages.slint";
 export struct DateForm {
     kind: int, calendar: int,
     year: string, month: string, day: string,
@@ -22,7 +23,7 @@ export component HistoricalDateEditor inherits VerticalLayout {
         spacing: 4px;
         Text { text: @tr("Date qualifier"); color: AppSettings.foreground; }
         ComboBox {
-            model: [@tr("Unknown"), @tr("Exact"), @tr("About"), @tr("Before"), @tr("After"), @tr("Range")];
+            model: DateMessages.qualifiers;
             current-index <=> root.data.kind;
             accessible-label: root.label + ": " + @tr("Date qualifier");
             selected => { root.edited(); }

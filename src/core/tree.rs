@@ -1,12 +1,11 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub type PersonId = Uuid;
 pub type EventId = Uuid;
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
 pub enum Gender {
     Male,
     Female,
@@ -14,15 +13,12 @@ pub enum Gender {
     Unknown,
 }
 
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PersonDisplayMode {
     #[default]
     NameOnly,
     NameAndPhoto,
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
@@ -94,16 +90,14 @@ pub struct Event {
     pub color: (u8, u8, u8), // RGB色
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
 pub enum EventRelationType {
     #[default]
-    Line,           // 直線
+    Line, // 直線
     #[serde(alias = "Arrow")]
-    ArrowToPerson,  // イベント → 人物
-    ArrowToEvent,   // 人物 → イベント
+    ArrowToPerson, // イベント → 人物
+    ArrowToEvent, // 人物 → イベント
 }
-
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EventRelation {
@@ -129,8 +123,20 @@ pub struct FamilyTree {
 }
 
 impl FamilyTree {
-    #[expect(clippy::too_many_arguments, reason = "Keep the established legacy person API compatible during the Slint migration")]
-    pub fn add_person(&mut self, name: String, gender: Gender, birth: Option<String>, memo: String, deceased: bool, death: Option<String>, position: (f32, f32)) -> PersonId {
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Keep the established legacy person API compatible during the Slint migration"
+    )]
+    pub fn add_person(
+        &mut self,
+        name: String,
+        gender: Gender,
+        birth: Option<String>,
+        memo: String,
+        deceased: bool,
+        death: Option<String>,
+        position: (f32, f32),
+    ) -> PersonId {
         let id = Uuid::new_v4();
         self.persons.insert(
             id,
@@ -156,7 +162,7 @@ impl FamilyTree {
         self.persons.remove(&id);
         self.edges.retain(|e| e.parent != id && e.child != id);
         self.spouses.retain(|s| s.person1 != id && s.person2 != id);
-        
+
         // 家族グループからも削除
         for family in &mut self.families {
             family.members.retain(|member_id| *member_id != id);
@@ -172,7 +178,11 @@ impl FamilyTree {
         {
             return;
         }
-        self.edges.push(ParentChild { parent, child, kind });
+        self.edges.push(ParentChild {
+            parent,
+            child,
+            kind,
+        });
     }
 
     pub fn add_spouse(&mut self, person1: PersonId, person2: PersonId, memo: String) {
@@ -191,7 +201,8 @@ impl FamilyTree {
     }
 
     pub fn remove_parent_child(&mut self, parent: PersonId, child: PersonId) {
-        self.edges.retain(|e| !(e.parent == parent && e.child == child));
+        self.edges
+            .retain(|e| !(e.parent == parent && e.child == child));
     }
 
     pub fn remove_spouse(&mut self, person1: PersonId, person2: PersonId) {
@@ -267,14 +278,22 @@ impl FamilyTree {
 
     pub fn add_member_to_family(&mut self, family_id: Uuid, person_id: PersonId) {
         if let Some(family) = self.families.iter_mut().find(|f| f.id == family_id)
-            && !family.members.contains(&person_id) {
-                family.members.push(person_id);
-            }
+            && !family.members.contains(&person_id)
+        {
+            family.members.push(person_id);
+        }
     }
 
     // ===== イベント操作メソッド =====
 
-    pub fn add_event(&mut self, name: String, date: Option<String>, description: String, position: (f32, f32), color: (u8, u8, u8)) -> EventId {
+    pub fn add_event(
+        &mut self,
+        name: String,
+        date: Option<String>,
+        description: String,
+        position: (f32, f32),
+        color: (u8, u8, u8),
+    ) -> EventId {
         let id = Uuid::new_v4();
         self.events.insert(
             id,
@@ -295,9 +314,19 @@ impl FamilyTree {
         self.event_relations.retain(|r| r.event != id);
     }
 
-    pub fn add_event_relation(&mut self, event: EventId, person: PersonId, relation_type: EventRelationType, memo: String) {
+    pub fn add_event_relation(
+        &mut self,
+        event: EventId,
+        person: PersonId,
+        relation_type: EventRelationType,
+        memo: String,
+    ) {
         // 重複防止
-        if self.event_relations.iter().any(|r| r.event == event && r.person == person) {
+        if self
+            .event_relations
+            .iter()
+            .any(|r| r.event == event && r.person == person)
+        {
             return;
         }
         self.event_relations.push(EventRelation {
@@ -309,7 +338,8 @@ impl FamilyTree {
     }
 
     pub fn remove_event_relation(&mut self, event: EventId, person: PersonId) {
-        self.event_relations.retain(|r| !(r.event == event && r.person == person));
+        self.event_relations
+            .retain(|r| !(r.event == event && r.person == person));
     }
 
     pub fn event_relations_of(&self, event: EventId) -> Vec<&EventRelation> {
@@ -383,9 +413,33 @@ mod tests {
     #[test]
     fn test_remove_person() {
         let mut tree = FamilyTree::default();
-        let parent = tree.add_person("Parent".to_string(), Gender::Female, None, "".to_string(), false, None, (0.0, 0.0));
-        let child = tree.add_person("Child".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 100.0));
-        let spouse = tree.add_person("Spouse".to_string(), Gender::Male, None, "".to_string(), false, None, (200.0, 0.0));
+        let parent = tree.add_person(
+            "Parent".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let child = tree.add_person(
+            "Child".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 100.0),
+        );
+        let spouse = tree.add_person(
+            "Spouse".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
 
         tree.add_parent_child(parent, child, "biological".to_string());
         tree.add_spouse(parent, spouse, "".to_string());
@@ -401,8 +455,24 @@ mod tests {
     #[test]
     fn test_add_parent_child() {
         let mut tree = FamilyTree::default();
-        let parent = tree.add_person("Parent".to_string(), Gender::Female, None, "".to_string(), false, None, (0.0, 0.0));
-        let child = tree.add_person("Child".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 100.0));
+        let parent = tree.add_person(
+            "Parent".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let child = tree.add_person(
+            "Child".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 100.0),
+        );
 
         tree.add_parent_child(parent, child, "biological".to_string());
         assert_eq!(tree.edges.len(), 1);
@@ -419,8 +489,24 @@ mod tests {
     #[test]
     fn test_remove_parent_child() {
         let mut tree = FamilyTree::default();
-        let parent = tree.add_person("Parent".to_string(), Gender::Female, None, "".to_string(), false, None, (0.0, 0.0));
-        let child = tree.add_person("Child".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 100.0));
+        let parent = tree.add_person(
+            "Parent".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let child = tree.add_person(
+            "Child".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 100.0),
+        );
 
         tree.add_parent_child(parent, child, "biological".to_string());
         assert_eq!(tree.edges.len(), 1);
@@ -432,8 +518,24 @@ mod tests {
     #[test]
     fn test_add_spouse() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
 
         tree.add_spouse(person1, person2, "1990".to_string());
         assert_eq!(tree.spouses.len(), 1);
@@ -450,8 +552,24 @@ mod tests {
     #[test]
     fn test_remove_spouse() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
 
         tree.add_spouse(person1, person2, "1990".to_string());
         assert_eq!(tree.spouses.len(), 1);
@@ -468,9 +586,33 @@ mod tests {
     #[test]
     fn test_parents_of() {
         let mut tree = FamilyTree::default();
-        let father = tree.add_person("Father".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let mother = tree.add_person("Mother".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
-        let child = tree.add_person("Child".to_string(), Gender::Unknown, None, "".to_string(), false, None, (100.0, 100.0));
+        let father = tree.add_person(
+            "Father".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let mother = tree.add_person(
+            "Mother".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
+        let child = tree.add_person(
+            "Child".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (100.0, 100.0),
+        );
 
         tree.add_parent_child(father, child, "biological".to_string());
         tree.add_parent_child(mother, child, "biological".to_string());
@@ -484,9 +626,33 @@ mod tests {
     #[test]
     fn test_children_of() {
         let mut tree = FamilyTree::default();
-        let parent = tree.add_person("Parent".to_string(), Gender::Female, None, "".to_string(), false, None, (0.0, 0.0));
-        let child1 = tree.add_person("Child1".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 100.0));
-        let child2 = tree.add_person("Child2".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 100.0));
+        let parent = tree.add_person(
+            "Parent".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let child1 = tree.add_person(
+            "Child1".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 100.0),
+        );
+        let child2 = tree.add_person(
+            "Child2".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 100.0),
+        );
 
         tree.add_parent_child(parent, child1, "biological".to_string());
         tree.add_parent_child(parent, child2, "biological".to_string());
@@ -500,9 +666,33 @@ mod tests {
     #[test]
     fn test_spouses_of() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
-        let person3 = tree.add_person("Person3".to_string(), Gender::Female, None, "".to_string(), false, None, (400.0, 0.0));
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
+        let person3 = tree.add_person(
+            "Person3".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (400.0, 0.0),
+        );
 
         tree.add_spouse(person1, person2, "1990".to_string());
         tree.add_spouse(person1, person3, "2000".to_string());
@@ -520,10 +710,42 @@ mod tests {
     #[test]
     fn test_roots() {
         let mut tree = FamilyTree::default();
-        let grandparent = tree.add_person("Grandparent".to_string(), Gender::Female, None, "".to_string(), false, None, (0.0, 0.0));
-        let parent = tree.add_person("Parent".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 100.0));
-        let child = tree.add_person("Child".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 200.0));
-        let orphan = tree.add_person("Orphan".to_string(), Gender::Unknown, None, "".to_string(), false, None, (300.0, 0.0));
+        let grandparent = tree.add_person(
+            "Grandparent".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let parent = tree.add_person(
+            "Parent".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 100.0),
+        );
+        let child = tree.add_person(
+            "Child".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 200.0),
+        );
+        let orphan = tree.add_person(
+            "Orphan".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (300.0, 0.0),
+        );
 
         tree.add_parent_child(grandparent, parent, "biological".to_string());
         tree.add_parent_child(parent, child, "biological".to_string());
@@ -539,9 +761,33 @@ mod tests {
     #[test]
     fn test_family_management() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Father".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Mother".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
-        let person3 = tree.add_person("Child".to_string(), Gender::Unknown, None, "".to_string(), false, None, (100.0, 100.0));
+        let person1 = tree.add_person(
+            "Father".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Mother".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
+        let person3 = tree.add_person(
+            "Child".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (100.0, 100.0),
+        );
 
         // 家族グループを追加
         let family_id = tree.add_family("Test Family".to_string(), Some((100, 150, 200)));
@@ -553,7 +799,7 @@ mod tests {
         tree.add_member_to_family(family_id, person1);
         tree.add_member_to_family(family_id, person2);
         tree.add_member_to_family(family_id, person3);
-        
+
         let family = tree.families.iter().find(|f| f.id == family_id).unwrap();
         assert_eq!(family.members.len(), 3);
         assert!(family.members.contains(&person1));
@@ -574,16 +820,32 @@ mod tests {
     #[test]
     fn test_remove_person_updates_families() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Male, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Female, None, "".to_string(), false, None, (200.0, 0.0));
-        
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Male,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Female,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (200.0, 0.0),
+        );
+
         let family_id = tree.add_family("Family".to_string(), None);
         tree.add_member_to_family(family_id, person1);
         tree.add_member_to_family(family_id, person2);
-        
+
         // 人物を削除すると家族からも削除される
         tree.remove_person(person1);
-        
+
         let family = tree.families.iter().find(|f| f.id == family_id).unwrap();
         assert_eq!(family.members.len(), 1);
         assert!(!family.members.contains(&person1));
@@ -600,7 +862,7 @@ mod tests {
             "Test memo".to_string(),
             true,
             Some("2020-12-31".to_string()),
-            (0.0, 0.0)
+            (0.0, 0.0),
         );
 
         let p = tree.persons.get(&person).unwrap();
@@ -619,7 +881,7 @@ mod tests {
             "".to_string(),
             false,
             None,
-            (123.45, 678.90)
+            (123.45, 678.90),
         );
 
         let p = tree.persons.get(&person).unwrap();
@@ -679,7 +941,7 @@ mod tests {
             "".to_string(),
             false,
             None,
-            (0.0, 0.0)
+            (0.0, 0.0),
         );
         let event = tree.add_event(
             "Event".to_string(),
@@ -702,11 +964,30 @@ mod tests {
     #[test]
     fn test_event_relation_duplicate_prevention() {
         let mut tree = FamilyTree::default();
-        let person = tree.add_person("Person".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let event = tree.add_event("Event".to_string(), None, "".to_string(), (100.0, 100.0), (255, 255, 200));
+        let person = tree.add_person(
+            "Person".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let event = tree.add_event(
+            "Event".to_string(),
+            None,
+            "".to_string(),
+            (100.0, 100.0),
+            (255, 255, 200),
+        );
 
         tree.add_event_relation(event, person, EventRelationType::Line, "memo1".to_string());
-        tree.add_event_relation(event, person, EventRelationType::ArrowToPerson, "memo2".to_string());
+        tree.add_event_relation(
+            event,
+            person,
+            EventRelationType::ArrowToPerson,
+            "memo2".to_string(),
+        );
 
         // 同じイベントと人物のペアは追加されない
         assert_eq!(tree.event_relations.len(), 1);
@@ -715,8 +996,22 @@ mod tests {
     #[test]
     fn test_remove_event_relation() {
         let mut tree = FamilyTree::default();
-        let person = tree.add_person("Person".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let event = tree.add_event("Event".to_string(), None, "".to_string(), (100.0, 100.0), (255, 255, 200));
+        let person = tree.add_person(
+            "Person".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let event = tree.add_event(
+            "Event".to_string(),
+            None,
+            "".to_string(),
+            (100.0, 100.0),
+            (255, 255, 200),
+        );
 
         tree.add_event_relation(event, person, EventRelationType::Line, "".to_string());
         assert_eq!(tree.event_relations.len(), 1);
@@ -728,12 +1023,39 @@ mod tests {
     #[test]
     fn test_remove_event_removes_relations() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let event = tree.add_event("Event".to_string(), None, "".to_string(), (100.0, 100.0), (255, 255, 200));
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let event = tree.add_event(
+            "Event".to_string(),
+            None,
+            "".to_string(),
+            (100.0, 100.0),
+            (255, 255, 200),
+        );
 
         tree.add_event_relation(event, person1, EventRelationType::Line, "".to_string());
-        tree.add_event_relation(event, person2, EventRelationType::ArrowToPerson, "".to_string());
+        tree.add_event_relation(
+            event,
+            person2,
+            EventRelationType::ArrowToPerson,
+            "".to_string(),
+        );
         assert_eq!(tree.event_relations.len(), 2);
 
         // イベントを削除すると関連する関係も削除される
@@ -744,18 +1066,51 @@ mod tests {
     #[test]
     fn test_event_relations_of() {
         let mut tree = FamilyTree::default();
-        let person1 = tree.add_person("Person1".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let person2 = tree.add_person("Person2".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let event1 = tree.add_event("Event1".to_string(), None, "".to_string(), (100.0, 100.0), (255, 255, 200));
-        let event2 = tree.add_event("Event2".to_string(), None, "".to_string(), (200.0, 200.0), (255, 255, 200));
+        let person1 = tree.add_person(
+            "Person1".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let person2 = tree.add_person(
+            "Person2".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let event1 = tree.add_event(
+            "Event1".to_string(),
+            None,
+            "".to_string(),
+            (100.0, 100.0),
+            (255, 255, 200),
+        );
+        let event2 = tree.add_event(
+            "Event2".to_string(),
+            None,
+            "".to_string(),
+            (200.0, 200.0),
+            (255, 255, 200),
+        );
 
         tree.add_event_relation(event1, person1, EventRelationType::Line, "".to_string());
-        tree.add_event_relation(event1, person2, EventRelationType::ArrowToPerson, "".to_string());
+        tree.add_event_relation(
+            event1,
+            person2,
+            EventRelationType::ArrowToPerson,
+            "".to_string(),
+        );
         tree.add_event_relation(event2, person1, EventRelationType::Line, "".to_string());
 
         let relations = tree.event_relations_of(event1);
         assert_eq!(relations.len(), 2);
-        
+
         let relations = tree.event_relations_of(event2);
         assert_eq!(relations.len(), 1);
     }
@@ -763,20 +1118,49 @@ mod tests {
     #[test]
     fn test_event_relation_types() {
         let mut tree = FamilyTree::default();
-        let person = tree.add_person("Person".to_string(), Gender::Unknown, None, "".to_string(), false, None, (0.0, 0.0));
-        let event = tree.add_event("Event".to_string(), None, "".to_string(), (100.0, 100.0), (255, 255, 200));
+        let person = tree.add_person(
+            "Person".to_string(),
+            Gender::Unknown,
+            None,
+            "".to_string(),
+            false,
+            None,
+            (0.0, 0.0),
+        );
+        let event = tree.add_event(
+            "Event".to_string(),
+            None,
+            "".to_string(),
+            (100.0, 100.0),
+            (255, 255, 200),
+        );
 
-        tree.add_event_relation(event, person, EventRelationType::Line, "line memo".to_string());
+        tree.add_event_relation(
+            event,
+            person,
+            EventRelationType::Line,
+            "line memo".to_string(),
+        );
         let relation = &tree.event_relations[0];
         assert_eq!(relation.relation_type, EventRelationType::Line);
 
         tree.remove_event_relation(event, person);
-        tree.add_event_relation(event, person, EventRelationType::ArrowToPerson, "arrow to person".to_string());
+        tree.add_event_relation(
+            event,
+            person,
+            EventRelationType::ArrowToPerson,
+            "arrow to person".to_string(),
+        );
         let relation = &tree.event_relations[0];
         assert_eq!(relation.relation_type, EventRelationType::ArrowToPerson);
 
         tree.remove_event_relation(event, person);
-        tree.add_event_relation(event, person, EventRelationType::ArrowToEvent, "arrow to event".to_string());
+        tree.add_event_relation(
+            event,
+            person,
+            EventRelationType::ArrowToEvent,
+            "arrow to event".to_string(),
+        );
         let relation = &tree.event_relations[0];
         assert_eq!(relation.relation_type, EventRelationType::ArrowToEvent);
     }

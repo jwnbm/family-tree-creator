@@ -13,7 +13,7 @@ impl SettingsTabRenderer for App {
 
         ui.heading(t("settings"));
         ui.separator();
-        
+
         ui.label(t("language"));
         ui.horizontal(|ui| {
             has_changed |= ui
@@ -23,10 +23,12 @@ impl SettingsTabRenderer for App {
                 .radio_value(&mut self.ui.language, Language::English, t("english"))
                 .changed();
         });
-        
+
         ui.separator();
         ui.label(t("grid"));
-        has_changed |= ui.checkbox(&mut self.canvas.show_grid, t("show_grid")).changed();
+        has_changed |= ui
+            .checkbox(&mut self.canvas.show_grid, t("show_grid"))
+            .changed();
         ui.horizontal(|ui| {
             ui.label(t("grid_size"));
             has_changed |= ui

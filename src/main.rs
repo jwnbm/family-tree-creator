@@ -20,7 +20,7 @@ fn main() -> eframe::Result<()> {
 
 fn setup_fonts(ctx: &eframe::egui::Context) {
     let mut fonts = eframe::egui::FontDefinitions::default();
-    
+
     // Noto Sans JPフォントを追加
     fonts.font_data.insert(
         "noto_sans_jp".to_owned(),
@@ -28,20 +28,20 @@ fn setup_fonts(ctx: &eframe::egui::Context) {
             "../fonts/NotoSansJP-Regular.ttf"
         ))),
     );
-    
+
     // Proportionalフォントファミリーの最優先に設定
     fonts
         .families
         .entry(eframe::egui::FontFamily::Proportional)
         .or_default()
         .insert(0, "noto_sans_jp".to_owned());
-    
+
     // Monospaceフォントファミリーにも追加
     fonts
         .families
         .entry(eframe::egui::FontFamily::Monospace)
         .or_default()
         .push("noto_sans_jp".to_owned());
-    
+
     ctx.set_fonts(fonts);
 }

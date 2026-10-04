@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::core::tree::PersonId;
 use crate::ui::NodeRenderer;
 
-use super::node_painter::{node_color_theme_from_preset, NodePainter, NodeRenderInput};
+use super::node_painter::{NodePainter, NodeRenderInput, node_color_theme_from_preset};
 
 impl App {
     fn build_node_render_input(
@@ -59,5 +59,3 @@ impl NodeRenderer for App {
         }
     }
 }
-
-

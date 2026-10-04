@@ -1,6 +1,6 @@
-use eframe::egui;
 use crate::app::App;
 use crate::core::i18n::Texts;
+use eframe::egui;
 
 pub trait HelpMenuRenderer {
     fn render_help_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context);
@@ -10,7 +10,7 @@ impl HelpMenuRenderer for App {
     fn render_help_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let lang = self.ui.language;
         let t = |key: &str| Texts::get(key, lang);
-        
+
         ui.menu_button(t("help_menu"), |ui| {
             if ui.button(t("about")).clicked() {
                 self.ui.show_about_dialog = true;
@@ -21,7 +21,7 @@ impl HelpMenuRenderer for App {
                 ui.close();
             }
         });
-        
+
         // バージョン情報ダイアログ
         if self.ui.show_about_dialog {
             egui::Window::new(t("about"))
@@ -40,7 +40,7 @@ impl HelpMenuRenderer for App {
                     });
                 });
         }
-        
+
         // ライセンス情報ダイアログ
         if self.ui.show_license_dialog {
             egui::Window::new(t("license"))

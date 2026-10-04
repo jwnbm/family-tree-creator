@@ -7,8 +7,8 @@ use crate::application::{AppSettings, TreeFileService};
 use crate::core::i18n::{self as i18n, Texts};
 use crate::core::layout::LayoutEngine;
 use crate::core::tree::{FamilyTree, PersonId};
-use crate::infrastructure::read_image_dimensions;
 use crate::infrastructure::MultiFormatTreeRepository;
+use crate::infrastructure::read_image_dimensions;
 use crate::ui::{
     CanvasRenderer, CanvasState, EventEditorState, EventsTabRenderer, FamiliesTabRenderer,
     FamilyEditorState, FileMenuRenderer, FileState, HelpMenuRenderer, LogLevel, LogState,
@@ -23,7 +23,7 @@ pub const SPOUSE_LINE_OFFSET: f32 = 2.0;
 
 pub struct App {
     pub tree: FamilyTree,
-    
+
     // 状態管理（機能ごとに分離）
     pub person_editor: PersonEditorState,
     pub relation_editor: RelationEditorState,
@@ -48,14 +48,14 @@ impl Default for App {
             ui: UiState::default(),
             log: LogState::default(),
         };
-        
+
         // logディレクトリを作成し、ログファイルを初期化
         if let Err(e) = app.log.set_log_file("logs") {
             eprintln!("Failed to create log directory: {}", e);
         }
 
         app.load_settings_on_startup();
-        
+
         let t = |key: &str| Texts::get(key, app.ui.language);
         app.log.add(t("log_app_started"), LogLevel::Debug);
         app
@@ -143,11 +143,10 @@ impl App {
         }
 
         self.file.status = format!("{}: {}", t("saved"), self.file.file_path);
-        self.log
-            .add(
-                format!("{}: {}", t("log_file_saved"), self.file.file_path),
-                LogLevel::Information,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_file_saved"), self.file.file_path),
+            LogLevel::Information,
+        );
     }
 
     pub fn load(&mut self) {
@@ -165,11 +164,10 @@ impl App {
         self.tree = tree;
         self.person_editor.selected = None;
         self.file.status = format!("{}: {}", t("loaded"), self.file.file_path);
-        self.log
-            .add(
-                format!("{}: {}", t("log_file_loaded"), self.file.file_path),
-                LogLevel::Information,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_file_loaded"), self.file.file_path),
+            LogLevel::Information,
+        );
     }
 
     pub fn clear_person_form(&mut self) {
@@ -177,7 +175,10 @@ impl App {
     }
 
     pub fn date_parts_from_iso(value: Option<&str>) -> (String, String, String, bool) {
-        let Some(text) = value.map(str::trim).filter(|date_text| !date_text.is_empty()) else {
+        let Some(text) = value
+            .map(str::trim)
+            .filter(|date_text| !date_text.is_empty())
+        else {
             return (String::new(), String::new(), String::new(), false);
         };
 
@@ -217,12 +218,7 @@ impl App {
         )
     }
 
-    pub fn iso_date_from_parts(
-        year: &str,
-        month: &str,
-        day: &str,
-        is_bc: bool,
-    ) -> Option<String> {
+    pub fn iso_date_from_parts(year: &str, month: &str, day: &str, is_bc: bool) -> Option<String> {
         let year_text = year.trim();
         let month_text = month.trim();
         let day_text = day.trim();
@@ -257,7 +253,9 @@ impl App {
 
     pub fn get_person_name(&self, id: &PersonId) -> String {
         let lang = self.ui.language;
-        self.tree.persons.get(id)
+        self.tree
+            .persons
+            .get(id)
             .map(|p| p.name.clone())
             .unwrap_or_else(|| Texts::get("unknown", lang))
     }
@@ -349,12 +347,12 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let lang = self.ui.language;
         let t = |key: &str| Texts::get(key, lang);
-        
+
         // i18n警告をログに出力
         for warning in i18n::take_warnings() {
             self.log.add(warning, LogLevel::Warning);
         }
-        
+
         // メニューバー
         egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
             ui.horizontal(|ui| {
@@ -363,29 +361,39 @@ impl eframe::App for App {
                 self.render_help_menu(ui, ctx);
             });
         });
-        
-        // サイドパネル
-        egui::SidePanel::left("left_panel").resizable(true).show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.heading(t("title"));
-                
-                // タブ選択
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.ui.side_tab, SideTab::Persons, t("persons"));
-                    ui.selectable_value(&mut self.ui.side_tab, SideTab::Families, t("families"));
-                    ui.selectable_value(&mut self.ui.side_tab, SideTab::Events, t("events"));
-                    ui.selectable_value(&mut self.ui.side_tab, SideTab::Settings, t("settings"));
-                });
-                ui.separator();
 
-                match self.ui.side_tab {
-                    SideTab::Persons => self.render_persons_tab(ui, t),
-                    SideTab::Families => self.render_families_tab(ui, t),
-                    SideTab::Events => self.render_events_tab(ui, t),
-                    SideTab::Settings => self.render_settings_tab(ui, t),
-                }
+        // サイドパネル
+        egui::SidePanel::left("left_panel")
+            .resizable(true)
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.heading(t("title"));
+
+                    // タブ選択
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.ui.side_tab, SideTab::Persons, t("persons"));
+                        ui.selectable_value(
+                            &mut self.ui.side_tab,
+                            SideTab::Families,
+                            t("families"),
+                        );
+                        ui.selectable_value(&mut self.ui.side_tab, SideTab::Events, t("events"));
+                        ui.selectable_value(
+                            &mut self.ui.side_tab,
+                            SideTab::Settings,
+                            t("settings"),
+                        );
+                    });
+                    ui.separator();
+
+                    match self.ui.side_tab {
+                        SideTab::Persons => self.render_persons_tab(ui, t),
+                        SideTab::Families => self.render_families_tab(ui, t),
+                        SideTab::Events => self.render_events_tab(ui, t),
+                        SideTab::Settings => self.render_settings_tab(ui, t),
+                    }
+                });
             });
-        });
 
         // ログパネル（下部）
         egui::TopBottomPanel::bottom("log_panel")
@@ -402,7 +410,7 @@ impl eframe::App for App {
                     });
                 });
                 ui.separator();
-                
+
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
                     .stick_to_bottom(true)
@@ -412,12 +420,12 @@ impl eframe::App for App {
                                 ui.label(
                                     egui::RichText::new(&msg.timestamp)
                                         .color(egui::Color32::GRAY)
-                                        .monospace()
+                                        .monospace(),
                                 );
                                 ui.label(
                                     egui::RichText::new(format!("[{}]", msg.level.as_str()))
                                         .color(msg.level.color())
-                                        .monospace()
+                                        .monospace(),
                                 );
                                 ui.label(&msg.message);
                             });
@@ -435,7 +443,7 @@ impl eframe::App for App {
                 }
             });
         });
-        
+
         // キャンバス（最後に描画することで他のパネルの後ろに配置）
         self.render_canvas(ctx);
     }

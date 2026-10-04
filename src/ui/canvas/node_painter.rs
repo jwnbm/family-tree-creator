@@ -98,7 +98,9 @@ impl NodeRenderInput {
         is_dragging: bool,
         person: Option<&Person>,
     ) -> Self {
-        let gender = person.map(|person| person.gender).unwrap_or(Gender::Unknown);
+        let gender = person
+            .map(|person| person.gender)
+            .unwrap_or(Gender::Unknown);
         let display_mode = person.map(|person| person.display_mode);
         let photo_path = person.and_then(|person| person.photo_path.clone());
 
@@ -214,10 +216,11 @@ impl<'a> NodePainter<'a> {
     fn draw_person_content(&mut self, input: &NodeRenderInput) {
         if input.display_mode == Some(PersonDisplayMode::NameAndPhoto)
             && let Some(photo_path) = input.photo_path.as_deref()
-                && !photo_path.is_empty() {
-                    self.draw_photo_and_name(input.rect, input.person_id, photo_path);
-                    return;
-                }
+            && !photo_path.is_empty()
+        {
+            self.draw_photo_and_name(input.rect, input.person_id, photo_path);
+            return;
+        }
 
         self.draw_person_name(input.rect.center(), input.person_id);
     }
@@ -227,7 +230,10 @@ impl<'a> NodePainter<'a> {
         let photo_rect =
             egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), photo_height));
 
-        if let Some(texture) = self.photo_texture_cache.get_or_load(self.ui.ctx(), photo_path) {
+        if let Some(texture) = self
+            .photo_texture_cache
+            .get_or_load(self.ui.ctx(), photo_path)
+        {
             self.painter.image(
                 texture.id(),
                 photo_rect,

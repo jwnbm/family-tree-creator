@@ -2,6 +2,8 @@
 
 Rustとeguiで構築された、モダンでインタラクティブな家系図可視化アプリケーションです。
 
+Slint/SQLite 再設計版は `cargo run -j 1 --bin slint_app` で受け入れテストできます。既定の実行ファイルと以下のスクリーンショットは保持中の旧 UI です。最終切り替えは手動の機能一致確認と代表 PC の性能確認後に行います。候補版は SQLite、写真の埋め込み、および旧 SQLite の変換コピーを使用します。[受け入れチェックリスト](docs/acceptance/slint-parity-checklist.md)と [Slint 配布手順](docs/slint-distribution.md)を参照してください。アプリのソースは MIT のままです。Slint は Royalty-free License 2.0 を選び、トップレベルの Help / ヘルプから About / このアプリについてを表示できます。
+
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Rust](https://img.shields.io/badge/rust-2024-orange.svg)
 

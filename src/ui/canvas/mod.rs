@@ -2,15 +2,15 @@ use crate::core::tree::PersonId;
 use std::collections::HashMap;
 
 // モジュール宣言
-mod renderer;
-mod node;
-mod node_painter;
-mod node_interaction;
-mod pan_zoom;
 mod edge;
-mod family_box;
 mod event_node;
 mod event_relation;
+mod family_box;
+mod node;
+mod node_interaction;
+mod node_painter;
+mod pan_zoom;
+mod renderer;
 
 /// キャンバスのメイン描画トレイト
 pub trait CanvasRenderer {
@@ -42,7 +42,10 @@ pub trait NodeInteractionHandler {
 
 /// パン・ズーム処理トレイト
 pub trait PanZoomHandler {
-    #[expect(clippy::too_many_arguments, reason = "Preserve the legacy canvas interaction interface during the Slint migration")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the legacy canvas interaction interface during the Slint migration"
+    )]
     fn handle_pan_zoom(
         &mut self,
         ui: &mut egui::Ui,

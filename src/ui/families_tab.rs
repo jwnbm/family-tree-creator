@@ -33,14 +33,17 @@ impl App {
         self.family_editor.selected_family = Some(family_id);
         self.family_editor.new_family_name = t("new_family");
         self.file.status = t("new_family_added");
-        self.log
-            .add(
-                format!("{}: {}", t("log_family_added"), t("new_family")),
-                LogLevel::Debug,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_family_added"), t("new_family")),
+            LogLevel::Debug,
+        );
     }
 
-    fn render_families_tab_editor_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_families_tab_editor_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         self.render_family_editor_heading(ui, t);
         self.render_family_editor_fields(ui, t);
     }
@@ -69,7 +72,11 @@ impl App {
         });
     }
 
-    fn render_families_tab_relations_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_families_tab_relations_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         ui.separator();
         ui.heading(t("members"));
         self.render_family_members_list(ui, t);
@@ -78,35 +85,42 @@ impl App {
     }
 
     fn render_family_members_list(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
-        egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-            if let Some(family_id) = self.family_editor.selected_family {
-                if let Some(family) = self.tree.families.iter().find(|family| family.id == family_id) {
-                    if family.members.is_empty() {
-                        ui.label(t("no_members"));
-                    } else {
-                        let members = family.members.clone();
-                        for member_id in &members {
-                            if let Some(person) = self.tree.persons.get(member_id) {
-                                let person_name = person.name.clone();
-                                ui.horizontal(|ui| {
-                                    ui.label(&person_name);
-                                    if ui.small_button("➖").clicked() {
-                                        self.remove_member_from_selected_family(
-                                            family_id,
-                                            *member_id,
-                                            &person_name,
-                                            t,
-                                        );
-                                    }
-                                });
+        egui::ScrollArea::vertical()
+            .max_height(200.0)
+            .show(ui, |ui| {
+                if let Some(family_id) = self.family_editor.selected_family {
+                    if let Some(family) = self
+                        .tree
+                        .families
+                        .iter()
+                        .find(|family| family.id == family_id)
+                    {
+                        if family.members.is_empty() {
+                            ui.label(t("no_members"));
+                        } else {
+                            let members = family.members.clone();
+                            for member_id in &members {
+                                if let Some(person) = self.tree.persons.get(member_id) {
+                                    let person_name = person.name.clone();
+                                    ui.horizontal(|ui| {
+                                        ui.label(&person_name);
+                                        if ui.small_button("➖").clicked() {
+                                            self.remove_member_from_selected_family(
+                                                family_id,
+                                                *member_id,
+                                                &person_name,
+                                                t,
+                                            );
+                                        }
+                                    });
+                                }
                             }
                         }
                     }
+                } else {
+                    ui.label(t("no_family_selected"));
                 }
-            } else {
-                ui.label(t("no_family_selected"));
-            }
-        });
+            });
     }
 
     fn remove_member_from_selected_family(
@@ -119,13 +133,16 @@ impl App {
         let family_name = self.family_name_or_default(family_id);
         self.tree.remove_member_from_family(family_id, member_id);
         self.file.status = t("member_removed");
-        self.log.add(format!(
-            "{}: {} {} {}",
-            t("log_family_member_removed"),
-            person_name,
-            t("log_from"),
-            family_name
-        ), LogLevel::Debug);
+        self.log.add(
+            format!(
+                "{}: {} {} {}",
+                t("log_family_member_removed"),
+                person_name,
+                t("log_from"),
+                family_name
+            ),
+            LogLevel::Debug,
+        );
     }
 
     fn render_add_family_member_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
@@ -139,28 +156,39 @@ impl App {
                 .selected_text(
                     self.family_editor
                         .family_member_pick
-                        .and_then(|id| self.tree.persons.get(&id).map(|person| person.name.as_str()))
+                        .and_then(|id| {
+                            self.tree
+                                .persons
+                                .get(&id)
+                                .map(|person| person.name.as_str())
+                        })
                         .unwrap_or(&t("select")),
                 )
                 .show_ui(ui, |ui| {
                     if let Some(family_id) = self.family_editor.selected_family
-                        && let Some(family) = self.tree.families.iter().find(|family| family.id == family_id) {
-                            for (person_id, person) in &self.tree.persons {
-                                if !family.members.contains(person_id) {
-                                    ui.selectable_value(
-                                        &mut self.family_editor.family_member_pick,
-                                        Some(*person_id),
-                                        &person.name,
-                                    );
-                                }
+                        && let Some(family) = self
+                            .tree
+                            .families
+                            .iter()
+                            .find(|family| family.id == family_id)
+                    {
+                        for (person_id, person) in &self.tree.persons {
+                            if !family.members.contains(person_id) {
+                                ui.selectable_value(
+                                    &mut self.family_editor.family_member_pick,
+                                    Some(*person_id),
+                                    &person.name,
+                                );
                             }
                         }
+                    }
                 });
 
             if let Some(person_id) = self.family_editor.family_member_pick
-                && ui.small_button(t("add")).clicked() {
-                    self.add_member_to_selected_family(person_id, t);
-                }
+                && ui.small_button(t("add")).clicked()
+            {
+                self.add_member_to_selected_family(person_id, t);
+            }
         });
     }
 
@@ -178,16 +206,23 @@ impl App {
         self.tree.add_member_to_family(family_id, person_id);
         self.family_editor.family_member_pick = None;
         self.file.status = t("member_added");
-        self.log.add(format!(
-            "{}: {} {} {}",
-            t("log_family_member_added"),
-            person_name,
-            t("log_to"),
-            family_name
-        ), LogLevel::Debug);
+        self.log.add(
+            format!(
+                "{}: {} {} {}",
+                t("log_family_member_added"),
+                person_name,
+                t("log_to"),
+                family_name
+            ),
+            LogLevel::Debug,
+        );
     }
 
-    fn render_families_tab_actions_section(&mut self, ui: &mut egui::Ui, t: &impl Fn(&str) -> String) {
+    fn render_families_tab_actions_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &impl Fn(&str) -> String,
+    ) {
         ui.separator();
         let Some(family_id) = self.family_editor.selected_family else {
             return;
@@ -208,8 +243,7 @@ impl App {
         });
     }
 
-    fn render_families_tab_footer(&self, _ui: &mut egui::Ui, _t: &impl Fn(&str) -> String) {
-    }
+    fn render_families_tab_footer(&self, _ui: &mut egui::Ui, _t: &impl Fn(&str) -> String) {}
 
     fn update_selected_family(&mut self, family_id: Uuid, t: &impl Fn(&str) -> String) {
         if self.family_editor.new_family_name.trim().is_empty() {
@@ -228,13 +262,16 @@ impl App {
             family.name = new_name;
             family.color = Some(color);
             self.file.status = t("family_updated");
-            self.log.add(format!(
-                "{}: {} {} {}",
-                t("log_family_updated"),
-                old_name,
-                t("log_to"),
-                family.name
-            ), LogLevel::Debug);
+            self.log.add(
+                format!(
+                    "{}: {} {} {}",
+                    t("log_family_updated"),
+                    old_name,
+                    t("log_to"),
+                    family.name
+                ),
+                LogLevel::Debug,
+            );
         }
     }
 
@@ -243,11 +280,10 @@ impl App {
         self.tree.remove_family(family_id);
         self.clear_family_editor_selection();
         self.file.status = t("family_deleted");
-        self.log
-            .add(
-                format!("{}: {}", t("log_family_deleted"), family_name),
-                LogLevel::Debug,
-            );
+        self.log.add(
+            format!("{}: {}", t("log_family_deleted"), family_name),
+            LogLevel::Debug,
+        );
     }
 
     fn family_editor_color_rgb(&self) -> (u8, u8, u8) {

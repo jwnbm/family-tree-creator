@@ -1,7 +1,7 @@
 use crate::app::App;
-use crate::core::tree::{PersonId, EventId};
-use crate::core::layout::LayoutEngine;
 use crate::core::i18n::Texts;
+use crate::core::layout::LayoutEngine;
+use crate::core::tree::{EventId, PersonId};
 use crate::ui::{EventNodeRenderer, LogLevel, SideTab};
 use std::collections::HashMap;
 
@@ -31,7 +31,7 @@ impl EventNodeRenderer for App {
                 self.event_editor.selected == Some(event_id),
                 self.canvas.dragging_event == Some(event_id),
             );
-            
+
             let rect = LayoutEngine::calculate_event_screen_rect(
                 event,
                 origin,
@@ -61,14 +61,19 @@ impl EventNodeRenderer for App {
 
             // イベントノードは角を丸くせず、実線の枠で描画して人物ノードと区別
             painter.rect_filled(rect, 3.0, fill);
-            painter.rect_stroke(rect, 3.0, egui::Stroke::new(2.0, egui::Color32::DARK_GRAY), egui::epaint::StrokeKind::Outside);
+            painter.rect_stroke(
+                rect,
+                3.0,
+                egui::Stroke::new(2.0, egui::Color32::DARK_GRAY),
+                egui::epaint::StrokeKind::Outside,
+            );
 
             let text = if name.is_empty() {
                 Texts::get("new_event", lang)
             } else {
                 name.clone()
             };
-            
+
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -83,17 +88,26 @@ impl EventNodeRenderer for App {
             if event_response.hovered() {
                 let mut tooltip_text = format!("{}\n", name);
                 if let Some(d) = &date {
-                    tooltip_text.push_str(&format!("{}: {}\n", Texts::get("date", self.ui.language), d));
+                    tooltip_text.push_str(&format!(
+                        "{}: {}\n",
+                        Texts::get("date", self.ui.language),
+                        d
+                    ));
                 }
                 if !description.is_empty() {
-                    tooltip_text.push_str(&format!("{}: {}", Texts::get("description", self.ui.language), description));
+                    tooltip_text.push_str(&format!(
+                        "{}: {}",
+                        Texts::get("description", self.ui.language),
+                        description
+                    ));
                 }
                 event_response.on_hover_text(tooltip_text);
             }
 
             // インタラクション処理
             let event_interact_id = ui.id().with(("event_interact", event_id));
-            let interact_response = ui.interact(rect, event_interact_id, egui::Sense::click_and_drag());
+            let interact_response =
+                ui.interact(rect, event_interact_id, egui::Sense::click_and_drag());
 
             if interact_response.hovered() {
                 event_hovered = true;
@@ -108,14 +122,17 @@ impl EventNodeRenderer for App {
                     name.clone()
                 };
                 let t = |key: &str| Texts::get(key, lang);
-                self.log.add(format!("{}: {}", t("log_event_drag_started"), event_name), LogLevel::Debug);
+                self.log.add(
+                    format!("{}: {}", t("log_event_drag_started"), event_name),
+                    LogLevel::Debug,
+                );
             }
 
             if interact_response.dragged() && self.canvas.dragging_event == Some(event_id) {
                 any_event_dragged = true;
                 if let (Some(pos), Some(start)) = (pointer_pos, self.canvas.event_drag_start) {
                     let delta = (pos - start) / self.canvas.zoom;
-                    
+
                     if let Some(event) = self.tree.events.get_mut(&event_id) {
                         let current_pos = event.position;
                         event.position.0 = current_pos.0 + delta.x;
@@ -132,15 +149,20 @@ impl EventNodeRenderer for App {
                     name.clone()
                 };
                 let t = |key: &str| Texts::get(key, lang);
-                self.log.add(format!("{}: {}", t("log_event_moved"), event_name), LogLevel::Debug);
-                
+                self.log.add(
+                    format!("{}: {}", t("log_event_moved"), event_name),
+                    LogLevel::Debug,
+                );
+
                 if self.canvas.show_grid
-                    && let Some(event) = self.tree.events.get_mut(&event_id) {
-                        let (x, y) = event.position;
-                        let relative_pos = egui::pos2(x - origin.x, y - origin.y);
-                        let snapped_rel = LayoutEngine::snap_to_grid(relative_pos, self.canvas.grid_size);
-                        event.position = (origin.x + snapped_rel.x, origin.y + snapped_rel.y);
-                    }
+                    && let Some(event) = self.tree.events.get_mut(&event_id)
+                {
+                    let (x, y) = event.position;
+                    let relative_pos = egui::pos2(x - origin.x, y - origin.y);
+                    let snapped_rel =
+                        LayoutEngine::snap_to_grid(relative_pos, self.canvas.grid_size);
+                    event.position = (origin.x + snapped_rel.x, origin.y + snapped_rel.y);
+                }
                 self.canvas.dragging_event = None;
                 self.canvas.event_drag_start = None;
             }
@@ -156,19 +178,23 @@ impl EventNodeRenderer for App {
                 self.event_editor.new_event_date_is_bc = date_is_bc;
                 self.event_editor.new_event_description = description;
                 let (r, g, b) = color;
-                self.event_editor.new_event_color = [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0];
+                self.event_editor.new_event_color =
+                    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0];
                 self.ui.side_tab = SideTab::Events;
-                
+
                 let event_name = if name.is_empty() {
                     Texts::get("new_event", lang).to_string()
                 } else {
                     name
                 };
                 let t = |key: &str| Texts::get(key, lang);
-                self.log.add(format!("{}: {}", t("log_event_selected"), event_name), LogLevel::Debug);
+                self.log.add(
+                    format!("{}: {}", t("log_event_selected"), event_name),
+                    LogLevel::Debug,
+                );
             }
         }
-        
+
         (event_hovered, any_event_dragged)
     }
 }

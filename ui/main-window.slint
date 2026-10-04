@@ -3,7 +3,7 @@ import { NoticeDialog, NoticeMessages } from "components/notice-dialog.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "components/notice-dialog.slint";
-import { ListView } from "std-widgets.slint";
+import { ListView, AboutSlint, ScrollView } from "std-widgets.slint";
 import { ContentUi } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
 import { EventEditor } from "components/event-editor.slint";
@@ -24,8 +24,15 @@ import { RelationshipEditor } from "components/relationship-editor.slint";
 export { RelationshipUi, RelationshipErrorCode, RelationshipRow, ParentageForm, UnionForm } from "globals/relationship-ui.slint";
 import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
+export { DateMessages } from "globals/date-messages.slint";
 
 export component MainWindow inherits Window {
+    in-out property <bool> about-visible;
+    out property <string> about-label: @tr("ApplicationAbout" => "About");
+    callback about-open();
+    callback about-close();
+    about-open => { root.about-visible = true; }
+    about-close => { root.about-visible = false; }
     in property <[CanvasPerson]> canvas-people;
     in property <[CanvasEvent]> canvas-events;
     in property <[CanvasEdge]> canvas-edges;
@@ -136,9 +143,14 @@ export component MainWindow inherits Window {
             MenuSeparator {}
             MenuItem { title: root.file-menu-labels[4]; enabled: root.file-menu-enabled; activated => { root.file-menu-selected(4); } }
         }
+        Menu {
+            title: @tr("Help");
+            MenuItem { title: root.about-label; activated => { root.about-open(); } }
+        }
     }
 
     shortcuts := FocusScope {
+      enabled: !root.about-visible;
       width: parent.width; height: parent.height;
       key-pressed(event) => {
         if event.modifiers.control && !root.file-confirmation {
@@ -160,7 +172,7 @@ export component MainWindow inherits Window {
                 spacing: 18px;
                 Text { text: @tr("Edit"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
                 Text { text: @tr("View"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
-                Text { text: @tr("Help"); color: AppSettings.chrome-foreground; vertical-alignment: center; }
+                ThemedButton { text: root.about-label; clicked => { root.about-open(); } }
             }
         }
 
@@ -365,5 +377,36 @@ export component MainWindow inherits Window {
             message: root.status-message;
         }
       }
+    }
+    if root.about-visible : Rectangle {
+        width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { } // Keep pointer input inside the About screen.
+        Rectangle {
+            width: min(650px, parent.width - 32px);
+            height: min(460px, parent.height - 32px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: AppSettings.panel-background;
+            border-color: AppSettings.border-color; border-width: 1px;
+            VerticalLayout {
+                padding: 16px; spacing: 10px;
+                Text { text: root.about-label + " — Family Tree Creator 0.1.0"; color: AppSettings.foreground; font-size: 22px; }
+                ScrollView {
+                    VerticalLayout {
+                        Text {
+                            text: @tr("Application license: MIT. See LICENSE in the distribution for the full copyright and permission notice.");
+                            color: AppSettings.foreground; wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Slint desktop distribution: Slint Royalty-free License 2.0. See THIRD_PARTY_NOTICES.md and licenses in the distribution.");
+                            color: AppSettings.foreground; wrap: word-wrap;
+                        }
+                        AboutSlint { height: 140px; }
+                    }
+                }
+                ThemedButton { text: @tr("Close"); clicked => { root.about-close(); } }
+            }
+        }
     }
 }
