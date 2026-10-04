@@ -16,7 +16,10 @@ use family_tree_creator::{
         AppController, FileDialogPort, MainWindow, RelationshipUi,
         canvas::{
             EdgeVm, SceneDetail, Viewport,
-            view_model::{PhotoSource, edge_paths, photo_source, screen_rect, world_to_screen},
+            view_model::{
+                PhotoSource, caption_geometry, edge_label_rect, edge_paths, photo_source,
+                screen_rect, world_to_screen,
+            },
         },
     },
 };
@@ -68,6 +71,117 @@ fn screen_conversion_applies_pan_after_zoom_and_scales_group_bounds() {
     assert_eq!(
         screen_rect(rect(-20.0, -52.0, 140.0, 102.0), &viewport()),
         rect(-30.0, -124.0, 280.0, 204.0)
+    );
+}
+
+#[test]
+fn medium_caption_names_and_dates_fit_inside_person_and_event_bounds() {
+    for (height, caption_height, date_height, expected_date_height) in
+        [(15.0, 30.0, 13.0, 6.5), (14.5, 29.0, 12.0, 6.0)]
+    {
+        let caption = caption_geometry(height, 0.5, caption_height, date_height, false, true);
+        assert_eq!(caption.name_y, 0.0);
+        assert_eq!(caption.name_height, 8.5);
+        assert_eq!(caption.date_y, 8.5);
+        assert_eq!(caption.date_height, expected_date_height);
+        assert_eq!(caption.scale, 0.5);
+        assert_eq!(caption.date_y + caption.date_height, height);
+        assert!(13.0 * caption.scale <= caption.name_height);
+        assert!(10.0 * caption.scale <= caption.date_height);
+    }
+}
+
+#[test]
+fn near_photo_caption_scales_at_the_bottom_of_the_projected_node() {
+    let caption = caption_geometry(180.0, 2.0, 30.0, 13.0, true, true);
+    assert_eq!(
+        (
+            caption.name_y,
+            caption.name_height,
+            caption.date_y,
+            caption.date_height
+        ),
+        (120.0, 34.0, 154.0, 26.0)
+    );
+    assert_eq!(caption.date_y + caption.date_height, 180.0);
+}
+
+fn rectangles_intersect(a: Rect, b: Rect) -> bool {
+    a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y
+}
+
+#[test]
+fn connector_note_bounds_follow_geometric_midpoints_away_from_endpoint_nodes() {
+    for (points, endpoints, expected) in [
+        (
+            vec![Point { x: 122.0, y: 15.0 }, Point { x: 498.0, y: 15.0 }],
+            vec![rect(0.0, 0.0, 120.0, 29.0), rect(500.0, 0.0, 100.0, 30.0)],
+            rect(292.0, 21.0, 36.0, 16.0),
+        ),
+        (
+            vec![Point { x: 60.0, y: 31.0 }, Point { x: 60.0, y: 498.0 }],
+            vec![rect(0.0, 0.0, 120.0, 29.0), rect(10.0, 500.0, 100.0, 30.0)],
+            rect(18.0, 256.5, 36.0, 16.0),
+        ),
+        (
+            vec![
+                Point::default(),
+                Point { x: 100.0, y: 0.0 },
+                Point { x: 100.0, y: 300.0 },
+            ],
+            vec![
+                rect(-20.0, -20.0, 40.0, 40.0),
+                rect(80.0, 280.0, 40.0, 40.0),
+            ],
+            rect(58.0, 92.0, 36.0, 16.0),
+        ),
+    ] {
+        let label = edge_label_rect(
+            &points,
+            Size {
+                width: 36.0,
+                height: 16.0,
+            },
+            &endpoints,
+        )
+        .unwrap();
+        assert_eq!(label, expected);
+        assert!(
+            endpoints
+                .iter()
+                .all(|endpoint| !rectangles_intersect(label, *endpoint))
+        );
+    }
+}
+
+#[test]
+fn short_connector_note_moves_beyond_node_bounds_and_coincident_notes_are_omitted() {
+    let endpoints = [rect(0.0, 0.0, 120.0, 30.0), rect(130.0, 0.0, 100.0, 30.0)];
+    let label = edge_label_rect(
+        &[Point { x: 122.0, y: 15.0 }, Point { x: 128.0, y: 15.0 }],
+        Size {
+            width: 36.0,
+            height: 16.0,
+        },
+        &endpoints,
+    )
+    .unwrap();
+    assert_eq!(label, rect(107.0, 37.0, 36.0, 16.0));
+    assert!(
+        endpoints
+            .iter()
+            .all(|endpoint| !rectangles_intersect(label, *endpoint))
+    );
+    assert!(
+        edge_label_rect(
+            &[Point::default(); 2],
+            Size {
+                width: 36.0,
+                height: 16.0
+            },
+            &endpoints
+        )
+        .is_none()
     );
 }
 
@@ -133,6 +247,101 @@ fn union_has_two_separate_parallel_paths_at_every_zoom() {
         paths.commands(Point { x: 10.0, y: -22.0 }),
         "M 0 0 L 200 0 M 0 4 L 200 4"
     );
+}
+
+#[test]
+fn vertical_union_paths_are_separated_perpendicular_to_the_connector() {
+    let e = edge(
+        EdgeKind::Union {
+            id: Uuid::nil(),
+            first: Uuid::nil(),
+            second: Uuid::nil(),
+            kind: UnionKind::Marriage,
+        },
+        vec![Point::default(), Point { x: 0.0, y: 100.0 }],
+    );
+    assert_eq!(
+        edge_paths(&e, &viewport()).lines,
+        vec![
+            vec![Point { x: 12.0, y: -20.0 }, Point { x: 12.0, y: 180.0 }],
+            vec![Point { x: 8.0, y: -20.0 }, Point { x: 8.0, y: 180.0 }],
+        ]
+    );
+}
+
+#[test]
+fn unequal_height_union_paths_have_separate_vertical_runs_and_connected_corners() {
+    let e = edge(
+        EdgeKind::Union {
+            id: Uuid::nil(),
+            first: Uuid::nil(),
+            second: Uuid::nil(),
+            kind: UnionKind::Marriage,
+        },
+        vec![
+            Point::default(),
+            Point { x: 50.0, y: 0.0 },
+            Point { x: 50.0, y: 100.0 },
+            Point { x: 100.0, y: 100.0 },
+        ],
+    );
+    assert_eq!(
+        edge_paths(&e, &viewport()).lines,
+        vec![
+            vec![
+                Point { x: 10.0, y: -22.0 },
+                Point { x: 112.0, y: -22.0 },
+                Point { x: 112.0, y: 178.0 },
+                Point { x: 210.0, y: 178.0 }
+            ],
+            vec![
+                Point { x: 10.0, y: -18.0 },
+                Point { x: 108.0, y: -18.0 },
+                Point { x: 108.0, y: 182.0 },
+                Point { x: 210.0, y: 182.0 }
+            ],
+        ]
+    );
+}
+
+#[test]
+fn union_duplicate_and_reversing_segments_keep_joins_finite_and_bounded() {
+    for points in [
+        vec![Point::default(); 4],
+        vec![
+            Point::default(),
+            Point::default(),
+            Point { x: 100.0, y: 0.0 },
+            Point::default(),
+        ],
+        vec![
+            Point::default(),
+            Point { x: 100.0, y: 0.0 },
+            Point { x: 0.0, y: 1.0 },
+        ],
+    ] {
+        let e = edge(
+            EdgeKind::Union {
+                id: Uuid::nil(),
+                first: Uuid::nil(),
+                second: Uuid::nil(),
+                kind: UnionKind::Marriage,
+            },
+            points,
+        );
+        let paths = edge_paths(
+            &e,
+            &Viewport {
+                zoom: 1.0,
+                pan: Point::default(),
+                ..viewport()
+            },
+        );
+        assert!(paths.lines.iter().flatten().all(|p| p.x.is_finite()
+            && p.y.is_finite()
+            && (-8.0..=108.0).contains(&p.x)
+            && (-8.0..=9.0).contains(&p.y)));
+    }
 }
 
 #[test]
@@ -389,6 +598,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     doc.persons.get_mut(&visible).unwrap().photo_id = Some(photo);
     doc.persons.get_mut(&visible).unwrap().legacy_display_mode = LegacyDisplayMode::NameAndPhoto;
     doc.persons.get_mut(&visible).unwrap().legacy_birth_date_raw = Some("1900".into());
+    doc.persons.get_mut(&far).unwrap().legacy_birth_date_raw = Some("1901".into());
     let parentage = doc
         .apply(DomainCommand::AddParentage {
             parent: visible,
@@ -430,6 +640,24 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     assert!(near.show_photo && near.has_photo);
     assert_eq!(near.photo.size().width, 64);
     assert_eq!(near.photo.size().height, 48);
+    controller.set_canvas_viewport(Viewport {
+        zoom: 0.5,
+        pan: Point { x: -5000.0, y: 0.0 },
+        ..viewport()
+    });
+    let medium_person = window.get_canvas_people().row_data(0).unwrap();
+    assert_eq!(medium_person.name, "Far");
+    assert_eq!(medium_person.dates, "1901");
+    assert_eq!(medium_person.h, 15.0);
+    assert_eq!(
+        (
+            medium_person.caption.name_y,
+            medium_person.caption.name_h,
+            medium_person.caption.date_y,
+            medium_person.caption.date_h
+        ),
+        (0.0, 8.5, 8.5, 6.5)
+    );
     assert!(controller.set_canvas_viewport(Viewport {
         zoom: 0.4,
         ..viewport()
@@ -501,10 +729,29 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     controller.edit_event(|event| {
         event.name = "Event".into();
         event.position_y = "200".into();
+        event.occurred.kind = family_tree_creator::presentation::DateKind::Exact;
+        event.occurred.year = "1900".into();
     });
     let event = controller.apply_event().unwrap();
     assert_eq!(window.get_canvas_events().row_count(), 1);
     assert!(window.get_canvas_events().row_data(0).unwrap().selected);
+    controller.set_canvas_viewport(Viewport {
+        zoom: 0.5,
+        ..viewport()
+    });
+    let medium_event = window.get_canvas_events().row_data(0).unwrap();
+    assert_eq!(medium_event.date, "1900");
+    assert_eq!(medium_event.h, 14.5);
+    assert_eq!(
+        (
+            medium_event.caption.name_y,
+            medium_event.caption.name_h,
+            medium_event.caption.date_y,
+            medium_event.caption.date_h
+        ),
+        (0.0, 8.5, 8.5, 6.0)
+    );
+    controller.set_canvas_viewport(viewport());
     controller
         .add_event_participation(
             event,
@@ -520,6 +767,26 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
             .iter()
             .any(|edge| edge.kind == 2 && edge.label == "Note")
     );
+    let note = window
+        .get_canvas_edges()
+        .iter()
+        .find(|edge| edge.kind == 2)
+        .unwrap();
+    assert!(note.label_visible);
+    assert_eq!((note.label_w, note.label_h), (36.0, 16.0));
+    let note_bounds = rect(note.label_x, note.label_y, note.label_w, note.label_h);
+    for person in window.get_canvas_people().iter() {
+        assert!(!rectangles_intersect(
+            note_bounds,
+            rect(person.x, person.y, person.w, person.h)
+        ));
+    }
+    for event in window.get_canvas_events().iter() {
+        assert!(!rectangles_intersect(
+            note_bounds,
+            rect(event.x, event.y, event.w, event.h)
+        ));
+    }
     controller.delete_event(event).unwrap();
     controller.delete_group(group).unwrap();
     assert_eq!(window.get_canvas_events().row_count(), 0);

@@ -1,9 +1,9 @@
 import { AppSettings } from "../globals/app-settings.slint";
-import { PersonNode, CanvasPerson } from "person-node.slint";
+import { PersonNode, CanvasPerson, CanvasCaption } from "person-node.slint";
 import { EventNode, CanvasEvent } from "event-node.slint";
 import { RelationEdge, CanvasEdge } from "relation-edge.slint";
 import { GroupRegion, CanvasGroup } from "group-region.slint";
-export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup }
+export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup, CanvasCaption }
 
 export component FamilyTreeCanvas inherits Rectangle {
     in property <[CanvasPerson]> people;

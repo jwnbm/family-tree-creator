@@ -3,14 +3,30 @@ use std::{collections::BTreeMap, io::Cursor};
 
 use super::{
     SceneDetail, Viewport, VisibleScene,
-    view_model::{PhotoSource, edge_paths, photo_source, screen_rect},
+    view_model::{
+        PhotoSource, caption_geometry, edge_label_rect, edge_paths, photo_source, screen_rect,
+        world_to_screen,
+    },
 };
 use crate::domain::{
     Gender, ParentageKind, RgbColor, TreeDocument, UnionKind,
     date::{DateQualifier, HistoricalDate},
-    layout::{EdgeKind, LayoutHints},
+    geometry::Size,
+    layout::{EdgeKind, LayoutHints, NodeId},
 };
-use crate::presentation::{CanvasEdge, CanvasEvent, CanvasGroup, CanvasPerson};
+use crate::presentation::{CanvasCaption, CanvasEdge, CanvasEvent, CanvasGroup, CanvasPerson};
+
+impl From<super::view_model::CaptionGeometry> for CanvasCaption {
+    fn from(geometry: super::view_model::CaptionGeometry) -> Self {
+        Self {
+            scale: geometry.scale,
+            name_y: geometry.name_y,
+            name_h: geometry.name_height,
+            date_y: geometry.date_y,
+            date_h: geometry.date_height,
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct PhotoCache(BTreeMap<uuid::Uuid, (PhotoSource, slint::Image)>);
@@ -126,6 +142,17 @@ pub(super) fn render(
     document: &TreeDocument,
     photos: &mut PhotoCache,
 ) -> RenderedScene {
+    let node_rects: BTreeMap<_, _> = scene
+        .nodes
+        .iter()
+        .map(|node| (NodeId::Person(node.id), screen_rect(node.rect, viewport)))
+        .chain(
+            scene
+                .events
+                .iter()
+                .map(|node| (NodeId::Event(node.id), screen_rect(node.rect, viewport))),
+        )
+        .collect();
     RenderedScene {
         people: scene
             .nodes
@@ -155,6 +182,15 @@ pub(super) fn render(
                     w: rect.max.x - rect.min.x,
                     h: rect.max.y - rect.min.y,
                     name: person.name.clone().into(),
+                    caption: caption_geometry(
+                        rect.max.y - rect.min.y,
+                        viewport.zoom,
+                        30.0,
+                        13.0,
+                        source != PhotoSource::Hidden,
+                        !dates.is_empty(),
+                    )
+                    .into(),
                     dates: dates.into(),
                     detail: detail(node.detail),
                     selected: node.selected,
@@ -171,6 +207,11 @@ pub(super) fn render(
             .filter_map(|node| {
                 let event = document.events.get(&node.id)?;
                 let rect = screen_rect(node.rect, viewport);
+                let date = if node.detail == SceneDetail::Distant {
+                    String::new()
+                } else {
+                    date(event.occurred, &event.legacy_date_raw)
+                };
                 Some(CanvasEvent {
                     id: node.id.to_string().into(),
                     x: rect.min.x,
@@ -178,12 +219,16 @@ pub(super) fn render(
                     w: rect.max.x - rect.min.x,
                     h: rect.max.y - rect.min.y,
                     name: event.name.clone().into(),
-                    date: if node.detail == SceneDetail::Distant {
-                        String::new()
-                    } else {
-                        date(event.occurred, &event.legacy_date_raw)
-                    }
+                    caption: caption_geometry(
+                        rect.max.y - rect.min.y,
+                        viewport.zoom,
+                        29.0,
+                        12.0,
+                        false,
+                        !date.is_empty(),
+                    )
                     .into(),
+                    date: date.into(),
                     detail: detail(node.detail),
                     selected: node.selected,
                     tint: color(event.color),
@@ -224,7 +269,6 @@ pub(super) fn render(
             .filter_map(|edge| {
                 let paths = edge_paths(edge, viewport);
                 let bounds = paths.bounds()?;
-                let middle = paths.lines.first()?.get(edge.points.len() / 2)?;
                 let (kind, label_kind, label) = match &edge.kind {
                     EdgeKind::Parentage { kind, .. } => {
                         let (label_kind, label) = match kind {
@@ -256,6 +300,42 @@ pub(super) fn render(
                             .unwrap_or(""),
                     ),
                 };
+                let endpoints = match edge.kind {
+                    EdgeKind::Parentage { parent, child, .. } => {
+                        [NodeId::Person(parent), NodeId::Person(child)]
+                    }
+                    EdgeKind::Union { first, second, .. } => {
+                        [NodeId::Person(first), NodeId::Person(second)]
+                    }
+                    EdgeKind::EventParticipation { event, person, .. } => {
+                        [NodeId::Event(event), NodeId::Person(person)]
+                    }
+                };
+                let endpoints: Vec<_> = endpoints
+                    .iter()
+                    .filter_map(|id| node_rects.get(id).copied())
+                    .collect();
+                let label_size = Size {
+                    width: if kind == 2 {
+                        (label.chars().count() as f32 * 7.0 + 8.0).clamp(24.0, 240.0)
+                    } else {
+                        160.0
+                    },
+                    height: 16.0,
+                };
+                let points: Vec<_> = edge
+                    .points
+                    .iter()
+                    .copied()
+                    .map(|point| world_to_screen(point, viewport))
+                    .collect();
+                let label_rect =
+                    if edge.detail == SceneDetail::Near && (kind != 2 || !label.is_empty()) {
+                        edge_label_rect(&points, label_size, &endpoints)
+                    } else {
+                        None
+                    };
+                let label_bounds = label_rect.unwrap_or_default();
                 Some(CanvasEdge {
                     x: bounds.min.x,
                     y: bounds.min.y,
@@ -265,8 +345,11 @@ pub(super) fn render(
                     kind,
                     label_kind,
                     label: label.into(),
-                    label_x: middle.x + 4.0,
-                    label_y: middle.y + 4.0,
+                    label_x: label_bounds.min.x,
+                    label_y: label_bounds.min.y,
+                    label_w: label_size.width,
+                    label_h: label_size.height,
+                    label_visible: label_rect.is_some(),
                     detail: detail(edge.detail),
                     selected: edge.selected,
                 })

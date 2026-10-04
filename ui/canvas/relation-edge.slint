@@ -4,6 +4,7 @@ import { RelationshipUi } from "../globals/relationship-ui.slint";
 export struct CanvasEdge {
     x: float, y: float, w: float, h: float,
     commands: string, kind: int, label-kind: int, label: string, label-x: float, label-y: float,
+    label-w: float, label-h: float, label-visible: bool,
     detail: int, selected: bool,
 }
 
@@ -21,11 +22,12 @@ export component RelationEdge inherits Rectangle {
         stroke-width: root.selection-overlay ? 4px : (root.data.kind == 0 ? 2px : 1px);
         stroke-line-cap: round; stroke-line-join: round;
     }
-    if !root.selection-overlay && root.data.detail == 2 : Text {
+    if !root.selection-overlay && root.data.detail == 2 && root.data.label-visible : Text {
         x: (root.data.label-x - root.data.x) * 1px;
         y: (root.data.label-y - root.data.y) * 1px;
+        width: root.data.label-w * 1px; height: root.data.label-h * 1px;
         text: root.data.kind == 0 ? RelationshipUi.kind-label(root.data.label-kind, root.data.label) :
             (root.data.kind == 1 ? (root.data.label-kind == 0 ? @tr("Marriage") : (root.data.label-kind == 1 ? @tr("Partnership") : root.data.label)) : root.data.label);
-        color: AppSettings.foreground; font-size: 11px;
+        color: AppSettings.foreground; font-size: 11px; vertical-alignment: center; overflow: elide;
     }
 }
