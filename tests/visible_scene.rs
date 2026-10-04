@@ -6,6 +6,44 @@ use family_tree_creator::domain::{
 use family_tree_creator::presentation::canvas::{SceneBuilder, SceneDetail, Viewport};
 use uuid::Uuid;
 
+#[path = "support/large_fixture.rs"]
+mod large_fixture;
+
+#[test]
+fn distributed_document_bounds_central_viewport_and_pan_reuses_index() {
+    use family_tree_creator::domain::layout::{LayoutEngine, LayoutHints};
+    let document = large_fixture::large_document(5000, 10000);
+    assert_eq!(document.persons.len(), 5000);
+    assert_eq!(document.parentages.len(), 10000);
+    assert_eq!(document, large_fixture::large_document(5000, 10000));
+    assert!(
+        document.validate().is_empty(),
+        "fixture must pass semantic document validation"
+    );
+    assert!(document.parentages.values().all(|r| r.parent < r.child));
+    let layout = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
+    let builder = SceneBuilder::new(&layout);
+    let mut viewport = large_fixture::central_viewport();
+    let scene = builder.build(&viewport, &[]);
+    assert!(!scene.nodes.is_empty());
+    assert!(
+        scene.nodes.len() <= 400,
+        "{} visible nodes including buffer",
+        scene.nodes.len()
+    );
+    assert_eq!(
+        layout.persons[&id(2551)].rect.min,
+        Point {
+            x: 20000.0,
+            y: 7500.0
+        }
+    );
+    let builds = builder.index_rebuilds();
+    viewport.pan.x += 120.0;
+    assert!(builder.build(&viewport, &[]).nodes.len() <= 400);
+    assert_eq!(builder.index_rebuilds(), builds);
+}
+
 fn id(value: u128) -> Uuid {
     Uuid::from_u128(value)
 }

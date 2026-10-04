@@ -4,6 +4,8 @@ pub mod interaction;
 mod rendering;
 pub mod scene;
 mod spatial_index;
+#[cfg(debug_assertions)]
+pub mod telemetry;
 pub mod view_model;
 pub mod viewport;
 

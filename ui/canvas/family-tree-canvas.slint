@@ -83,7 +83,7 @@ export component FamilyTreeCanvas inherits Rectangle {
                     root.click-moved = false; root.double-click = false;
                     root.down-x = self.mouse-x / 1px; root.down-y = self.mouse-y / 1px;
                 }
-                if event.kind == PointerEventKind.move && (abs(self.mouse-x / 1px - root.down-x) > 3 || abs(self.mouse-y / 1px - root.down-y) > 3) { root.click-moved = true; }
+                if (event.kind == PointerEventKind.move || event.kind == PointerEventKind.up) && (abs(self.mouse-x / 1px - root.down-x) > 3 || abs(self.mouse-y / 1px - root.down-y) > 3) { root.click-moved = true; }
                 root.pointer-event(event, self.mouse-x / 1px, self.mouse-y / 1px);
                 if event.kind == PointerEventKind.up && root.pressed-left && !root.click-moved {
                     root.clicked(self.mouse-x / 1px, self.mouse-y / 1px, root.click-control, root.double-click ? 2 : 1);

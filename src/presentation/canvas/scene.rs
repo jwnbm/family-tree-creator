@@ -169,15 +169,15 @@ impl SceneBuilder {
                 edge.bounds = next_bounds;
             }
         }
-        if let NodeId::Person(person) = id {
-            if let Some(affected) = self.containing_groups.get(&person) {
-                for &group_id in affected {
-                    let previous = &self.snapshot.groups[&group_id];
-                    let group =
-                        group_geometry(group_id, previous.members.clone(), &self.snapshot.persons);
-                    self.groups.update(group_id, previous.rect, group.rect);
-                    self.snapshot.groups.insert(group_id, group);
-                }
+        if let NodeId::Person(person) = id
+            && let Some(affected) = self.containing_groups.get(&person)
+        {
+            for &group_id in affected {
+                let previous = &self.snapshot.groups[&group_id];
+                let group =
+                    group_geometry(group_id, previous.members.clone(), &self.snapshot.persons);
+                self.groups.update(group_id, previous.rect, group.rect);
+                self.snapshot.groups.insert(group_id, group);
             }
         }
         true

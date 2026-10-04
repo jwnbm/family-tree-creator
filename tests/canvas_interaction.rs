@@ -325,6 +325,55 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
     });
     assert_eq!(controller.canvas_viewport().pan, before);
     window.window().dispatch_event(WindowEvent::PointerExited);
+    // A release can carry displacement without an intervening Move event.
+    // Exercise the real TouchArea order: pointer Up then possible clicked callback.
+    window
+        .window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(true));
+    controller.set_canvas_grid(false, 50.0, false);
+    controller.set_canvas_viewport(Viewport {
+        pan: Point { x: 50.0, y: 200.0 },
+        zoom: 1.0,
+        size: controller.canvas_viewport().size,
+    });
+    window.invoke_canvas_clicked(60.0, 210.0, false, 1);
+    window.invoke_canvas_clicked(310.0, 210.0, true, 1);
+    assert_eq!(controller.canvas_selected_people(), vec![a, b]);
+    let projected = window
+        .get_canvas_people()
+        .iter()
+        .find(|p| p.id == a.to_string())
+        .unwrap();
+    assert_eq!((projected.x, projected.y), (50.0, 200.0));
+    // Canvas origin is (370, 74): navigation + people list, then 30+44px headers.
+    let down = slint::LogicalPosition::new(430.0, 284.0);
+    let up = slint::LogicalPosition::new(450.0, 304.0);
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position: down });
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: down,
+        button: PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: up,
+            button: PointerEventButton::Left,
+        });
+    assert_eq!(
+        controller.canvas_selected_people(),
+        vec![a, b],
+        "displaced release must not collapse multi-selection"
+    );
+    assert_eq!(
+        controller.relationship_document().persons[&a].position,
+        Point { x: 20.0, y: 20.0 }
+    );
+    assert_eq!(
+        controller.relationship_document().persons[&b].position,
+        Point { x: 270.0, y: 20.0 }
+    );
     canvas_hits_typed_relations_events_groups_and_guards_hidden_relation_drafts();
     canvas_draft_apply_is_atomic_and_warning_resumes(&window);
 }

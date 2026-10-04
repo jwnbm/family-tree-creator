@@ -1,0 +1,90 @@
+# Canvas performance baseline
+
+Measured on 2026-10-04. This host is a provisional baseline, not an agreed representative minimum-spec machine.
+
+## Machine and measurement method
+
+- Windows 11 Home, version 10.0.26200.
+- Intel Core i7-14700F, 20 cores / 28 logical processors.
+- Physical RAM: 34,055,766,016 bytes.
+- NVIDIA GeForce RTX 4070 SUPER, driver 32.0.15.9186; display 3840×2160.
+- Rust profiles and actual Slint scale/graphics API are reported by each harness. Native rendering explicitly selects winit/femtovg.
+
+`tests/support/large_fixture.rs` constructs 5,000 UUID-stable people and 10,000 distinct forward-only parentages without randomness. Saved positions form a 100×50 grid with 400×300 world-unit spacing; LayoutEngine preserves them. Relations enumerate offsets 100, 101, and then 102 (adjacent grid generations), wrapping the offset sequence for general fixture sizes. This is a deterministic distributed synthetic workload, not a claim about every real document.
+
+The central viewport is 1920×1080 at zoom 1 with pan (-19040, -6960). The existing buffer expands by one **screen width** on every side, so the queried region is 5760×4920 world units. Node limits include this buffer. Small pans retain the cached scene while translating existing model rows; larger scripted pans cross buffer boundaries and exercise reculling. Selected offscreen nodes are retained by policy, so the ≤400 fixture bound is measured with no offscreen selection.
+
+Scene timing measures 300 warmed `SceneBuilder::build` calls and gates nearest-rank p95 ≤33 ms. Controller pan timing includes model publication but is not rendered FPS. SQLite load/save, layout, index creation, selection, and completed drags are additional observations, without invented thresholds.
+
+The native harness shows a real MainWindow, warms up for one second, then pans sinusoidally for ten seconds and terminates itself. `AfterRendering` notifications count completed render callbacks; intervals include scheduling and presentation gaps. Separate BeforeRendering→AfterRendering durations exclude buffer swap, as documented by Slint 1.18. Neither measurement proves scanout/presentation FPS. The gate requires ≥30 completed rendered callbacks per second, ≤400 published nodes, and no index rebuild during pan.
+
+## Reproduction
+
+Run each native test alone on an interactive desktop. All builds use one Cargo job:
+
+```powershell
+cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture
+cargo test --release -j 1 --lib performance_photo_cold_cache -- --ignored --nocapture
+cargo test --release -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1
+```
+
+For dev-build runtime diagnostics, set `FAMILY_TREE_FRAME_TELEMETRY=1` before running `slint_app`. Only debug builds install this opt-in notifier. It reports median/p95 intervals for batches of 120 rendered callbacks; idle periods may appear in the intervals. Release builds contain no runtime telemetry module.
+
+## Evidence
+
+### Approved native dev run, final fixture
+
+`cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` ran with desktop escalation approval and exited 0. The process printed pid 5592, backend winit, renderer femtovg, GraphicsAPI::NativeOpenGL, dev profile, scale 1, logical window 2650×1182, and actual canvas 1920×1080. One background single-job release dependency build was active; this is provisional evidence, not an isolated representative-machine qualification.
+
+- 452 AfterRendering callbacks in the ten-second sampling window: **45.20 rendered callbacks/sec**, passing the ≥30 gate.
+- Frame intervals: 451 samples, median **21.948 ms**, p95 **24.522 ms**.
+- BeforeRendering→AfterRendering: 452 samples, median **16.996 ms**, p95 **19.233 ms**, excluding buffer swap.
+- Maximum people rows **255** including buffer, nine reculls, zero index rebuilds.
+- Whole test 26.27 s, including SQLite fixture validation/load, one-second warmup, and ten-second rendered pan. Separate semantic fixture validation passed in 7.48 s in the dev profile.
+
+An earlier exploratory sandbox run used offsets 1/2/3, making an artificial 5,000-generation chain. It rendered 443 callbacks / ten seconds (44.30/sec), frame interval median 22.349 ms / p95 26.659 ms, rendering callback median 17.379 ms / p95 21.393 ms, and maximum 255 people / nine reculls / zero index rebuilds. Whole test 108.48 s; its process reached 102.48 CPU seconds and approximately 218.8 MB working set near the start of rendering, mostly ancestry validation. Those observations motivated the final adjacent-generation fixture; they are not the final fixture baseline.
+
+### Release baseline before the photo optimization
+
+`cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture` exited 0 (one ignored gate explicitly run; 4.11 s test runtime). Existing scene construction already passed the ≤33 ms gate; no failing result was manufactured. An unused test import warning was subsequently removed.
+
+| Measured operation | Samples | Minimum (ms) | Median (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Scene build | 300 | 0.051 | 0.065 | 0.082 |
+| Buffered pan with model publication | 300 | 0.001 | 0.021 | 0.021 |
+| Selection with inspector/model sync | 100 | 5.487 | 5.603 | 5.817 |
+| Completed drag with commit/model sync | 100 | 1.687 | 2.252 | 2.966 |
+
+SQLite save 1291.222 ms / load 887.941 ms; layout 6.189 ms; bulk indexes 5.312 ms. Visible maxima were 255 people / 577 edges. Buffered pan made zero reculls and index rebuilds, 76,245 people-row and 172,523 edge-row change notifications, and zero structural/reset notifications. These are 299 changing pans × 255 people / 577 edges; the first sample reused the unchanged viewport.
+
+`cargo test --release -j 1 --lib performance_photo_cold_cache -- --ignored --nocapture` exited 0 (1/1, 0.48 s). The synthetic 512×512 PNG cold-cache path decoded the same image twice: n=120, minimum 3.697 ms, median 3.856 ms, p95 4.085 ms. Ten thousand cached photo reads took 0.178 ms total. This measured a specific cold-photo bottleneck; the 5,000-person fixture intentionally uses name-only people, so its scene/pan results do not demonstrate photo performance.
+
+### Retained optimization and final release scene gate
+
+Only the measured cold-photo change was retained. Runtime PhotoCache now decodes the blob once, using that result both to validate it and construct the Slint RGBA pixel buffer. It preserves hidden photos at distant/medium LOD, name-only suppression, corrupt/missing placeholders, revision invalidation, and cached image reuse. Existing runtime photo/LOD tests cover these behaviors.
+
+The same release photo command exited 0 (1/1, 0.24 s): n=120, minimum **1.895 ms**, median **1.947 ms**, p95 **2.058 ms**. Median and p95 improved approximately **50%** versus the double-decode baseline. Ten thousand cached reads took **0.181 ms**, effectively unchanged. No new edge/index/model optimization was added: those existing paths already met the gates.
+
+The final release canvas command was repeated after the mechanical strict-lint cleanup and exited 0 cleanly (1/1, 4.42 s), including explicit assertions that selection changed and the first drag committed +10 world units before the alternating drags returned to the original position:
+
+| Measured operation | Samples | Minimum (ms) | Median (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Scene build | 300 | 0.058 | 0.067 | **0.086** |
+| Buffered pan with model publication | 300 | <0.001 | 0.023 | 0.026 |
+| Selection with inspector/model sync | 100 | 5.504 | 5.718 | 6.159 |
+| Completed drag with commit/model sync | 100 | 1.709 | 2.172 | 2.932 |
+
+SQLite save 1521.672 ms / load 913.512 ms; layout 6.269 ms; bulk indexes 5.964 ms. Max 255 people / 577 edges; zero buffered-pan reculls, index rebuilds, structural/reset notifications; 76,245 people-row / 172,523 edge-row changes. A concurrent single-job full-suite build was active. The name-only fixture's before/after timing differences are ordinary run variation, not evidence of photo-driven scene improvement.
+
+### Approved post-optimization native run
+
+The native dev command above was run once more with desktop escalation approval and the retained code, exiting 0 (1/1, whole test 26.33 s). pid 28784; winit/femtovg / NativeOpenGL / dev / scale 1; actual canvas 1920×1080. A concurrent single-job release target build was active.
+
+- **462** rendered callbacks / ten seconds = **46.20 rendered callbacks/sec**.
+- Frame intervals: n=461, median **21.606 ms**, p95 **23.822 ms**.
+- BeforeRendering→AfterRendering: n=462, median **16.842 ms**, p95 **18.571 ms**.
+- Max **255** people rows, **9** reculls, **0** index rebuilds.
+
+Scene p95, node bound, pan index stability, and actual rendered-callback FPS pass on this provisional host. Full functional/lint/build verification is recorded in the task report. The native runs use the dev profile; no release-rendered or display-scanout FPS is claimed.
+
+The subsequent strict-lint normalization affected drag completion, incremental group moves, dirty-selection checks, and benchmark release guards; the native scripted-pan/render paths and production photo decode method were unchanged. The final release scene gate above includes that cleanup. No additional native timing run was needed.

@@ -229,10 +229,10 @@ impl<R: DocumentRepository> AppController<R> {
             Target::Canvas(target, _) => {
                 use super::canvas::interaction::CanvasTarget;
                 let person = matches!(target, Some(CanvasTarget::Person(_)) | None);
-                (person && self.editor().is_some_and(|e| e.is_dirty()))
-                    || (person
-                        && (self.relationship_navigation_dirty()
-                            || self.relationship_confirmation_pending()))
+                (person
+                    && (self.editor().is_some_and(|e| e.is_dirty())
+                        || self.relationship_navigation_dirty()
+                        || self.relationship_confirmation_pending()))
                     || (matches!(target, Some(CanvasTarget::Parentage(_)))
                         && (self.parentage_navigation_dirty()
                             || self.relationship_confirmation_pending()))

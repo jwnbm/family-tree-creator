@@ -186,16 +186,20 @@ impl<R: DocumentRepository> AppController<R> {
                     .apply(crate::domain::DomainCommand::MoveEntities {
                         positions: positions.clone(),
                     });
-            if result.is_ok() {
-                self.preview_canvas_move(&positions);
-                self.canvas_state.borrow_mut().revision = Some(self.session.borrow().revision());
-                self.rebase_moved_person_editor(&positions);
-                self.rebase_moved_event_editor(&positions);
-                self.sync_people_window(true);
-            } else {
-                // The atomic command failed; discard the preview and reproject current state.
-                self.canvas_state.borrow_mut().revision = None;
-                self.record_canvas_move_error(result.unwrap_err());
+            match result {
+                Ok(_) => {
+                    self.preview_canvas_move(&positions);
+                    self.canvas_state.borrow_mut().revision =
+                        Some(self.session.borrow().revision());
+                    self.rebase_moved_person_editor(&positions);
+                    self.rebase_moved_event_editor(&positions);
+                    self.sync_people_window(true);
+                }
+                Err(error) => {
+                    // The atomic command failed; discard the preview and reproject current state.
+                    self.canvas_state.borrow_mut().revision = None;
+                    self.record_canvas_move_error(error);
+                }
             }
         } else {
             let positions = self

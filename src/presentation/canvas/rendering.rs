@@ -4,8 +4,7 @@ use std::{collections::BTreeMap, io::Cursor};
 use super::{
     SceneDetail, Viewport, VisibleScene,
     view_model::{
-        PhotoSource, caption_geometry, edge_label_rect, edge_paths, photo_source, screen_rect,
-        world_to_screen,
+        PhotoSource, caption_geometry, edge_label_rect, edge_paths, screen_rect, world_to_screen,
     },
 };
 use crate::domain::{
@@ -50,8 +49,7 @@ impl PhotoCache {
         self.0
             .entry(person.id)
             .or_insert_with(|| {
-                let source = photo_source(person, document, detail);
-                if let PhotoSource::Embedded(id) = source
+                if let Some(id) = person.photo_id
                     && let Some(media) = document.media.get(&id)
                     && let Ok(image) = image::load_from_memory(&media.bytes)
                 {
@@ -61,7 +59,7 @@ impl PhotoCache {
                         rgba.width(),
                         rgba.height(),
                     );
-                    return (source, slint::Image::from_rgba8(buffer));
+                    return (PhotoSource::Embedded(id), slint::Image::from_rgba8(buffer));
                 }
                 (
                     PhotoSource::Placeholder(person.gender),
@@ -355,5 +353,73 @@ pub(super) fn render(
                 })
             })
             .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{hint::black_box, time::Instant};
+
+    #[test]
+    #[ignore = "release-only cold-photo measurement"]
+    fn performance_photo_cold_cache() {
+        if cfg!(debug_assertions) {
+            panic!("run the cold-photo performance measurement with --release");
+        }
+        let mut document = TreeDocument::default();
+        let person_id = document
+            .apply(crate::domain::DomainCommand::AddPerson(
+                crate::domain::PersonDraft::named("Photo"),
+            ))
+            .unwrap()
+            .created[0];
+        let mut encoded = Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(512, 512, |x, y| {
+            image::Rgba([(x % 256) as u8, (y % 256) as u8, ((x * y) % 256) as u8, 255])
+        }))
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .unwrap();
+        let media_id = uuid::Uuid::from_u128(1);
+        document.media.insert(
+            media_id,
+            crate::domain::Media {
+                id: media_id,
+                filename: "fixture.png".into(),
+                mime_type: "image/png".into(),
+                bytes: encoded.into_inner().into(),
+            },
+        );
+        let person = document.persons.get_mut(&person_id).unwrap();
+        person.photo_id = Some(media_id);
+        person.legacy_display_mode = crate::domain::LegacyDisplayMode::NameAndPhoto;
+        let person = &document.persons[&person_id];
+        let mut samples = Vec::with_capacity(120);
+        for _ in 0..120 {
+            let mut cache = PhotoCache::default();
+            let start = Instant::now();
+            let (source, image) =
+                black_box(cache.person_photo(person, &document, SceneDetail::Near));
+            samples.push(start.elapsed());
+            assert_eq!(source, PhotoSource::Embedded(media_id));
+            assert_eq!((image.size().width, image.size().height), (512, 512));
+        }
+        samples.sort_unstable();
+        println!(
+            "cold photo512x512 n=120 min={:.3}ms median={:.3}ms p95={:.3}ms",
+            samples[0].as_secs_f64() * 1000.0,
+            samples[60].as_secs_f64() * 1000.0,
+            samples[113].as_secs_f64() * 1000.0
+        );
+        let mut cache = PhotoCache::default();
+        cache.person_photo(person, &document, SceneDetail::Near);
+        let start = Instant::now();
+        for _ in 0..10000 {
+            black_box(cache.person_photo(person, &document, SceneDetail::Near));
+        }
+        println!(
+            "cached photo10000 total={:.3}ms",
+            start.elapsed().as_secs_f64() * 1000.0
+        );
     }
 }

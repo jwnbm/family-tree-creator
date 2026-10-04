@@ -18,6 +18,13 @@ fn main() -> Result<(), slint::PlatformError> {
     let session = DocumentSession::new(SqliteDocumentRepository::new());
     let controller = AppController::new(session);
     let window = MainWindow::new()?;
+    #[cfg(debug_assertions)]
+    if std::env::var_os("FAMILY_TREE_FRAME_TELEMETRY").is_some()
+        && let Err(error) =
+            family_tree_creator::presentation::canvas::telemetry::attach(window.window())
+    {
+        tracing::debug!(target: "canvas", %error, "render telemetry unavailable");
+    }
     controller.bind(&window);
     let log_model = controller.operation_log();
     let timer = slint::Timer::default();
