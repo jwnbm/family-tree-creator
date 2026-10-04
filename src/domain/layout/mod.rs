@@ -1,6 +1,6 @@
 //! Deterministic world-space geometry; no painting or GUI dependencies.
 pub mod generation;
-mod node_geometry;
+pub(crate) mod node_geometry;
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,8 @@ use crate::domain::{
     geometry::{Point, Rect},
 };
 use node_geometry::{
-    bounds, center, event_path, event_rect, horizontal_path, person_rect, rect_at, vertical_path,
+    bounds, center, event_path, event_rect, group_geometry, horizontal_path, person_rect,
+    vertical_path,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,7 +35,7 @@ impl Default for LayoutHints {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum NodeId {
     Person(PersonId),
     Event(EventId),
@@ -77,6 +78,9 @@ pub struct EdgeGeometry {
     pub points: Vec<Point>,
     /// Bounds of the path; consumers expand for their stroke/arrow decoration.
     pub bounds: Rect,
+    /// Required for incremental parentage geometry when the endpoint heights coincide.
+    /// Non-parentage edges leave this empty.
+    pub parentage_bend_fraction: Option<f32>,
 }
 
 impl EdgeGeometry {
@@ -85,6 +89,7 @@ impl EdgeGeometry {
             kind,
             bounds: bounds(&points),
             points,
+            parentage_bend_fraction: None,
         }
     }
 }
@@ -156,19 +161,18 @@ impl LayoutEngine {
                 x: center(child).x,
                 y: child.min.y,
             };
-            snapshot.edges.push(EdgeGeometry::new(
+            let bend_percent = document.persons[&relation.child].legacy_parent_edge_bend_percent;
+            let mut edge = EdgeGeometry::new(
                 EdgeKind::Parentage {
                     id: relation.id,
                     parent: relation.parent,
                     child: relation.child,
                     kind: relation.kind.clone(),
                 },
-                vertical_path(
-                    start,
-                    end,
-                    document.persons[&relation.child].legacy_parent_edge_bend_percent,
-                ),
-            ));
+                vertical_path(start, end, bend_percent),
+            );
+            edge.parentage_bend_fraction = Some((bend_percent / 100.0).clamp(0.0, 1.0));
+            snapshot.edges.push(edge);
         }
         let mut union_members: BTreeMap<UnionId, Vec<PersonId>> = BTreeMap::new();
         for participant in &document.union_participants {
@@ -246,41 +250,9 @@ impl LayoutEngine {
                 .push(member.person);
         }
         for (id, members) in group_members {
-            let points: Vec<_> = members
-                .iter()
-                .flat_map(|id| {
-                    let rect = snapshot.persons[id].rect;
-                    [rect.min, rect.max]
-                })
-                .collect();
-            let member_bounds = bounds(&points);
-            let rect = Rect {
-                min: Point {
-                    x: member_bounds.min.x - 20.0,
-                    y: member_bounds.min.y - 52.0,
-                },
-                max: Point {
-                    x: member_bounds.max.x + 20.0,
-                    y: member_bounds.max.y + 20.0,
-                },
-            };
-            let label_rect = rect_at(
-                Point {
-                    x: rect.min.x + 20.0,
-                    y: rect.min.y + 4.0,
-                },
-                (rect.max.x - rect.min.x - 40.0).max(80.0),
-                16.0,
-            );
-            snapshot.groups.insert(
-                id,
-                GroupGeometry {
-                    id,
-                    members,
-                    rect,
-                    label_rect,
-                },
-            );
+            snapshot
+                .groups
+                .insert(id, group_geometry(id, members, &snapshot.persons));
         }
         Ok(snapshot)
     }

@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use crate::domain::{
-    Event, LegacyDisplayMode, Person,
+    Event, LegacyDisplayMode, Person, PersonId, VisualGroupId,
     geometry::{Point, Rect},
 };
 
-use super::LayoutHints;
+use super::{GroupGeometry, LayoutHints, NodeGeometry};
 
 pub(super) fn rect_at(position: Point, width: f32, height: f32) -> Rect {
     Rect {
@@ -51,14 +53,14 @@ pub(super) fn event_rect(event: &Event, hints: &LayoutHints) -> Rect {
     rect_at(event.position, width, 29.0)
 }
 
-pub(super) fn center(rect: Rect) -> Point {
+pub(crate) fn center(rect: Rect) -> Point {
     Point {
         x: (rect.min.x + rect.max.x) * 0.5,
         y: (rect.min.y + rect.max.y) * 0.5,
     }
 }
 
-pub(super) fn bounds(points: &[Point]) -> Rect {
+pub(crate) fn bounds(points: &[Point]) -> Rect {
     let mut rect = Rect {
         min: points[0],
         max: points[0],
@@ -72,7 +74,7 @@ pub(super) fn bounds(points: &[Point]) -> Rect {
     rect
 }
 
-pub(super) fn vertical_path(start: Point, end: Point, bend_percent: f32) -> Vec<Point> {
+pub(crate) fn vertical_path(start: Point, end: Point, bend_percent: f32) -> Vec<Point> {
     let mid_y = start.y + (end.y - start.y) * (bend_percent / 100.0).clamp(0.0, 1.0);
     vec![
         start,
@@ -85,7 +87,7 @@ pub(super) fn vertical_path(start: Point, end: Point, bend_percent: f32) -> Vec<
     ]
 }
 
-pub(super) fn horizontal_path(start: Point, end: Point) -> Vec<Point> {
+pub(crate) fn horizontal_path(start: Point, end: Point) -> Vec<Point> {
     let mid_x = (start.x + end.x) * 0.5;
     vec![
         start,
@@ -99,7 +101,7 @@ pub(super) fn horizontal_path(start: Point, end: Point) -> Vec<Point> {
 }
 
 /// Clip the event-to-person line to the node boundaries with legacy 2-unit clearance.
-pub(super) fn event_path(event: Rect, person: Rect) -> Vec<Point> {
+pub(crate) fn event_path(event: Rect, person: Rect) -> Vec<Point> {
     let start = center(event);
     let end = center(person);
     let dx = end.x - start.x;
@@ -137,4 +139,43 @@ pub(super) fn event_path(event: Rect, person: Rect) -> Vec<Point> {
             y: end.y - direction.y * b,
         },
     ]
+}
+
+pub(crate) fn group_geometry(
+    id: VisualGroupId,
+    members: Vec<PersonId>,
+    persons: &BTreeMap<PersonId, NodeGeometry>,
+) -> GroupGeometry {
+    let points: Vec<_> = members
+        .iter()
+        .flat_map(|id| {
+            let rect = persons[id].rect;
+            [rect.min, rect.max]
+        })
+        .collect();
+    let member_bounds = bounds(&points);
+    let rect = Rect {
+        min: Point {
+            x: member_bounds.min.x - 20.0,
+            y: member_bounds.min.y - 52.0,
+        },
+        max: Point {
+            x: member_bounds.max.x + 20.0,
+            y: member_bounds.max.y + 20.0,
+        },
+    };
+    let label_rect = rect_at(
+        Point {
+            x: rect.min.x + 20.0,
+            y: rect.min.y + 4.0,
+        },
+        (rect.max.x - rect.min.x - 40.0).max(80.0),
+        16.0,
+    );
+    GroupGeometry {
+        id,
+        members,
+        rect,
+        label_rect,
+    }
 }

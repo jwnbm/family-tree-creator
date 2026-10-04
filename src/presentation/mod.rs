@@ -1,3 +1,4 @@
+pub mod canvas;
 mod content_controller;
 mod controller;
 mod event_editor;

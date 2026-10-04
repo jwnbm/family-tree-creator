@@ -13,6 +13,7 @@ rfd = "0.15"
 image = "0.25"
 chrono = "0.4"
 petgraph = "0.8"
+rstar = "0.13"
 rusqlite = { version = "0.39", features = ["bundled", "backup"] }
 rusqlite_migration = "=2.5.0"
 thiserror = "2"
