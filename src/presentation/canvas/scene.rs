@@ -27,6 +27,7 @@ pub struct SceneBuilder {
     edges: SpatialIndex<usize>,
     groups: SpatialIndex<Uuid>,
     incident_edges: BTreeMap<NodeId, BTreeSet<usize>>,
+    relation_edges: BTreeMap<Uuid, BTreeSet<usize>>,
     containing_groups: BTreeMap<Uuid, BTreeSet<Uuid>>,
     index_rebuilds: usize,
 }
@@ -34,7 +35,11 @@ pub struct SceneBuilder {
 impl SceneBuilder {
     pub fn new(snapshot: &LayoutSnapshot) -> Self {
         let mut incident_edges: BTreeMap<NodeId, BTreeSet<usize>> = BTreeMap::new();
+        let mut relation_edges: BTreeMap<Uuid, BTreeSet<usize>> = BTreeMap::new();
         for (index, edge) in snapshot.edges.iter().enumerate() {
+            if let Some(id) = relation_id(&edge.kind) {
+                relation_edges.entry(id).or_default().insert(index);
+            }
             for endpoint in endpoints(&edge.kind) {
                 incident_edges.entry(endpoint).or_default().insert(index);
             }
@@ -64,6 +69,7 @@ impl SceneBuilder {
                 snapshot.groups.iter().map(|(&id, group)| (id, group.rect)),
             ),
             incident_edges,
+            relation_edges,
             containing_groups,
             index_rebuilds: 1,
         }
@@ -158,7 +164,8 @@ impl SceneBuilder {
     }
 
     /// Selection retains both typed nodes on a UUID collision, and their incident
-    /// edges. Offscreen peers stay culled. Results are deterministic by UUID,
+    /// edges. Selected Parentage/Union UUIDs retain all their edge segments;
+    /// their offscreen endpoint nodes stay culled. Results are deterministic by UUID,
     /// with edges following the layout's stable order.
     pub fn build(&self, viewport: &Viewport, selected: &[Uuid]) -> VisibleScene {
         let detail = SceneDetail::for_zoom(viewport.zoom);
@@ -185,6 +192,9 @@ impl SceneBuilder {
             }
             if self.snapshot.groups.contains_key(&id) {
                 groups.insert(id);
+            }
+            if let Some(relation) = self.relation_edges.get(&id) {
+                edges.extend(relation);
             }
         }
         for node in persons
@@ -227,6 +237,7 @@ impl SceneBuilder {
                         kind: edge.kind.clone(),
                         points: edge.points.clone(),
                         bounds: edge.bounds,
+                        selected: relation_id(&edge.kind).is_some_and(|id| selected.contains(&id)),
                         detail,
                     }
                 })
@@ -247,6 +258,13 @@ impl SceneBuilder {
             detail,
             buffered_world_rect: region,
         }
+    }
+}
+
+fn relation_id(kind: &EdgeKind) -> Option<Uuid> {
+    match *kind {
+        EdgeKind::Parentage { id, .. } | EdgeKind::Union { id, .. } => Some(id),
+        EdgeKind::EventParticipation { .. } => None,
     }
 }
 

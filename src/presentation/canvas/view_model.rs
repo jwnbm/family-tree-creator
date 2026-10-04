@@ -46,6 +46,8 @@ pub struct EdgeVm {
     pub kind: EdgeKind,
     pub points: Vec<Point>,
     pub bounds: Rect,
+    /// Whether the relationship UUID is selected, independently of endpoint selection.
+    pub selected: bool,
     pub detail: SceneDetail,
 }
 

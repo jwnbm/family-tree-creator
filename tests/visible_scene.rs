@@ -457,3 +457,154 @@ fn event_move_reclips_both_endpoints_and_updates_spatial_bounds() {
     );
     assert_eq!(coincident.edges[0].bounds, rect(1050.0, 15.0, 0.0, 0.0));
 }
+
+fn offscreen_relations() -> LayoutSnapshot {
+    let mut snapshot = LayoutSnapshot::default();
+    for value in 1..=4 {
+        person(
+            &mut snapshot,
+            value,
+            rect(value as f32 * 1000.0, 1000.0, 30.0, 30.0),
+        );
+    }
+    snapshot.edges.push(edge(
+        EdgeKind::Parentage {
+            id: id(11),
+            parent: id(1),
+            child: id(2),
+            kind: ParentageKind::Biological,
+        },
+        vec![
+            Point {
+                x: 1015.0,
+                y: 1030.0,
+            },
+            Point {
+                x: 2015.0,
+                y: 1000.0,
+            },
+        ],
+        rect(1015.0, 1000.0, 1000.0, 30.0),
+    ));
+    for (first, second) in [(1, 2), (2, 3), (3, 4)] {
+        snapshot.edges.push(edge(
+            EdgeKind::Union {
+                id: id(12),
+                first: id(first),
+                second: id(second),
+                kind: UnionKind::Marriage,
+            },
+            vec![
+                Point {
+                    x: first as f32 * 1000.0 + 15.0,
+                    y: 1015.0,
+                },
+                Point {
+                    x: second as f32 * 1000.0 + 15.0,
+                    y: 1015.0,
+                },
+            ],
+            rect(first as f32 * 1000.0 + 15.0, 1015.0, 1000.0, 0.0),
+        ));
+    }
+    snapshot.edges.push(edge(
+        EdgeKind::Parentage {
+            id: id(13),
+            parent: id(1),
+            child: id(2),
+            kind: ParentageKind::Adoptive,
+        },
+        vec![
+            Point {
+                x: 1015.0,
+                y: 1030.0,
+            },
+            Point {
+                x: 2015.0,
+                y: 1000.0,
+            },
+        ],
+        rect(1015.0, 1000.0, 1000.0, 30.0),
+    ));
+    snapshot
+}
+
+#[test]
+fn selected_offscreen_parentage_retains_only_its_identity_and_geometry() {
+    let snapshot = offscreen_relations();
+    let builder = SceneBuilder::new(&snapshot);
+    for viewport in [viewport(), Viewport::default()] {
+        let scene = builder.build(&viewport, &[id(11), id(11), id(999)]);
+        assert!(scene.nodes.is_empty());
+        assert!(scene.events.is_empty());
+        assert_eq!(scene.edges.len(), 1);
+        assert_eq!(scene.edges[0].kind, snapshot.edges[0].kind);
+        assert_eq!(scene.edges[0].points, snapshot.edges[0].points);
+        assert!(scene.edges[0].selected);
+    }
+}
+
+#[test]
+fn selected_offscreen_union_retains_all_segments_without_endpoint_nodes() {
+    let snapshot = offscreen_relations();
+    let builder = SceneBuilder::new(&snapshot);
+    for viewport in [viewport(), Viewport::default()] {
+        let scene = builder.build(&viewport, &[id(12), id(12)]);
+        assert!(scene.nodes.is_empty());
+        assert_eq!(scene.edges.len(), 3);
+        assert!(scene.edges.iter().all(|edge| edge.selected));
+        assert_eq!(
+            scene
+                .edges
+                .iter()
+                .map(|edge| edge.kind.clone())
+                .collect::<Vec<_>>(),
+            snapshot.edges[1..4]
+                .iter()
+                .map(|edge| edge.kind.clone())
+                .collect::<Vec<_>>()
+        );
+        let combined = builder.build(&viewport, &[id(12), id(11)]);
+        assert!(combined.nodes.is_empty());
+        assert_eq!(combined.edges.len(), 4);
+        assert!(combined.edges.iter().all(|edge| edge.selected));
+        assert_eq!(combined.edges[0].kind, snapshot.edges[0].kind);
+    }
+}
+
+#[test]
+fn edge_selection_distinguishes_relation_ids_from_endpoint_selection() {
+    let snapshot = offscreen_relations();
+    let mut builder = SceneBuilder::new(&snapshot);
+    let scene = builder.build(
+        &Viewport {
+            pan: Point {
+                x: -1000.0,
+                y: -1000.0,
+            },
+            ..viewport()
+        },
+        &[id(12)],
+    );
+    assert_eq!(scene.nodes.len(), 1);
+    assert_eq!(scene.edges.len(), 5);
+    assert_eq!(
+        scene
+            .edges
+            .iter()
+            .map(|edge| edge.selected)
+            .collect::<Vec<_>>(),
+        vec![false, true, true, true, false]
+    );
+    let endpoint_selected = builder.build(&Viewport::default(), &[id(1)]);
+    assert_eq!(endpoint_selected.nodes.len(), 1);
+    assert_eq!(endpoint_selected.edges.len(), 3);
+    assert!(endpoint_selected.edges.iter().all(|edge| !edge.selected));
+    builder.rebuild(&LayoutSnapshot::default());
+    assert!(
+        builder
+            .build(&viewport(), &[id(11), id(12)])
+            .edges
+            .is_empty()
+    );
+}
