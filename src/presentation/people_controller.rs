@@ -117,6 +117,7 @@ impl<R: DocumentRepository> AppController<R> {
     pub(super) fn publish_people_editor(&self, id: Option<PersonId>, clear: bool) {
         if clear {
             *self.people_state.borrow_mut() = Default::default();
+            self.remember_canvas_selection(None);
         } else if let Some(id) = id {
             let person = self.session.borrow().document().persons.get(&id).cloned();
             if let Some(person) = person {
@@ -293,6 +294,30 @@ impl<R: DocumentRepository> AppController<R> {
     pub(super) fn request_union(&self, id: uuid::Uuid) -> Result<(), SelectionError> {
         self.select_target(SelectionTarget::Union(id))
     }
+    /// Canvas confirmation has already guarded the affected editor scope.
+    pub(super) fn replace_canvas_people_target(
+        &self,
+        target: super::canvas::interaction::CanvasTarget,
+    ) -> Result<(), SelectionError> {
+        use super::canvas::interaction::CanvasTarget;
+        self.replace_target(match target {
+            CanvasTarget::Person(id) => SelectionTarget::Person(id),
+            CanvasTarget::Parentage(id) => SelectionTarget::Parentage(id),
+            CanvasTarget::Union(id) => SelectionTarget::Union(id),
+            _ => unreachable!("only people and relationship editors use this guard"),
+        })
+    }
+    pub(super) fn apply_canvas_people_drafts(
+        &self,
+        target: Option<super::canvas::interaction::CanvasTarget>,
+    ) -> Result<(), Rc<PeopleError>> {
+        use super::canvas::interaction::CanvasTarget;
+        self.apply_pending_drafts(match target {
+            Some(CanvasTarget::Parentage(id)) => SelectionTarget::Parentage(id),
+            Some(CanvasTarget::Union(id)) => SelectionTarget::Union(id),
+            _ => SelectionTarget::NewPerson,
+        })
+    }
     fn select_target(&self, target: SelectionTarget) -> Result<(), SelectionError> {
         let dirty = match target {
             SelectionTarget::Person(_) | SelectionTarget::NewPerson => {
@@ -379,6 +404,9 @@ impl<R: DocumentRepository> AppController<R> {
         state.pending_delete = None;
         state.error = None;
         drop(state);
+        self.remember_canvas_selection(
+            selected.map(super::canvas::interaction::CanvasTarget::Person),
+        );
         self.reset_relationships();
         Ok(())
     }
@@ -582,6 +610,7 @@ impl<R: DocumentRepository> AppController<R> {
         }
         let target = self.people_state.borrow().pending_selection;
         let Some(target) = target else {
+            self.resume_pending_canvas_selection_after_batch();
             return;
         };
         let replace_person_form = matches!(

@@ -619,6 +619,15 @@ msgstr "This area will show the selected workbench content."
 msgid "View"
 msgstr "View"
 
+msgid "Fit"
+msgstr "Fit"
+
+msgid "Grid"
+msgstr "Grid"
+
+msgid "Snap"
+msgstr "Snap"
+
 msgid "Workspace summary"
 msgstr "Workspace summary"
 

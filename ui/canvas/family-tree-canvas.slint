@@ -1,4 +1,5 @@
 import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "../components/themed-button.slint";
 import { PersonNode, CanvasPerson, CanvasCaption } from "person-node.slint";
 import { EventNode, CanvasEvent } from "event-node.slint";
 import { RelationEdge, CanvasEdge } from "relation-edge.slint";
@@ -11,13 +12,41 @@ export component FamilyTreeCanvas inherits Rectangle {
     in property <[CanvasEdge]> edges;
     in property <[CanvasGroup]> groups;
     in property <bool> scene-error;
+    in property <bool> enabled: true;
     callback resized(float, float);
-    // Input is exposed for the following interaction task, without domain commands.
     callback pointer-event(PointerEvent, float, float);
+    callback clicked(float,float,bool,int);
+    callback wheel(float,float,float,float,bool);
+    callback cancelled();
+    callback fit();
+    callback grid-changed(bool,float,bool);
+    in property <float> pan-x;
+    in property <float> pan-y;
+    in property <float> zoom: 1;
+    in property <bool> snap;
+    private property <float> grid-step: AppSettings.grid-size * root.zoom;
+    private property <float> grid-x: root.pan-x - floor(root.pan-x / root.grid-step) * root.grid-step;
+    private property <float> grid-y: root.pan-y - floor(root.pan-y / root.grid-step) * root.grid-step;
+    private property <bool> click-control;
+    private property <bool> pressed-left;
+    private property <bool> click-moved;
+    private property <float> down-x;
+    private property <float> down-y;
+    private property <bool> double-click;
     background: AppSettings.canvas-background;
     clip: true;
     changed width => { root.resized(root.width / 1px, root.height / 1px); }
     changed height => { root.resized(root.width / 1px, root.height / 1px); }
+    if AppSettings.show-grid : Rectangle {
+        for col in ceil(root.width / 1px / root.grid-step) : Rectangle {
+            x: (root.grid-x + col * root.grid-step) * 1px; width: 1px; height: parent.height;
+            background: AppSettings.border-color;
+        }
+        for row in ceil(root.height / 1px / root.grid-step) : Rectangle {
+            y: (root.grid-y + row * root.grid-step) * 1px; height: 1px; width: parent.width;
+            background: AppSettings.border-color;
+        }
+    }
     for group in root.groups : GroupRegion { data: group; }
     for edge in root.edges : RelationEdge { data: edge; }
     for person in root.people : PersonNode { data: person; }
@@ -42,5 +71,36 @@ export component FamilyTreeCanvas inherits Rectangle {
         border-color: AppSettings.accent; border-width: 3px; border-radius: 12px;
     }
     if root.scene-error : Text { text: @tr("Could not display the tree geometry."); color: AppSettings.foreground; }
-    TouchArea { pointer-event(event) => { root.pointer-event(event, self.mouse-x / 1px, self.mouse-y / 1px); } }
+    FocusScope {
+        changed has-focus => { if !self.has-focus { root.cancelled(); } }
+        TouchArea {
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    parent.focus();
+                    root.click-control = event.modifiers.control;
+                    root.pressed-left = event.button == PointerEventButton.left;
+                    root.click-moved = false; root.double-click = false;
+                    root.down-x = self.mouse-x / 1px; root.down-y = self.mouse-y / 1px;
+                }
+                if event.kind == PointerEventKind.move && (abs(self.mouse-x / 1px - root.down-x) > 3 || abs(self.mouse-y / 1px - root.down-y) > 3) { root.click-moved = true; }
+                root.pointer-event(event, self.mouse-x / 1px, self.mouse-y / 1px);
+                if event.kind == PointerEventKind.up && root.pressed-left && !root.click-moved {
+                    root.clicked(self.mouse-x / 1px, self.mouse-y / 1px, root.click-control, root.double-click ? 2 : 1);
+                }
+                if event.kind == PointerEventKind.cancel { root.pressed-left = false; root.cancelled(); }
+            }
+            double-clicked => { root.double-click = true; }
+            scroll-event(event) => { root.wheel(self.mouse-x / 1px,self.mouse-y / 1px,event.delta-x / 1px,event.delta-y / 1px,event.modifiers.control); accept }
+        }
+    }
+    HorizontalLayout {
+        x: 8px; y: 8px; width: min(parent.width - 16px, 410px); height: 32px; spacing: 4px;
+        ThemedButton { enabled: root.enabled; text: @tr("Fit"); clicked => { root.fit(); } }
+        ThemedButton { enabled: root.enabled; text: @tr("Grid"); primary: AppSettings.show-grid; clicked => { root.grid-changed(!AppSettings.show-grid,AppSettings.grid-size,root.snap); } }
+        ThemedButton { enabled: root.enabled; text: "−"; clicked => { root.grid-changed(AppSettings.show-grid,max(10,AppSettings.grid-size - 10),root.snap); } }
+        Text { text: AppSettings.grid-size; color: AppSettings.foreground; vertical-alignment: center; }
+        ThemedButton { enabled: root.enabled; text: "+"; clicked => { root.grid-changed(AppSettings.show-grid,min(200,AppSettings.grid-size + 10),root.snap); } }
+        ThemedButton { enabled: root.enabled; text: @tr("Snap"); primary: root.snap; clicked => { root.grid-changed(AppSettings.show-grid,AppSettings.grid-size,!root.snap); } }
+    }
 }

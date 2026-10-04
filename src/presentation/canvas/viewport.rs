@@ -1,7 +1,6 @@
 use crate::domain::geometry::{Point, Rect, Size};
 
 /// `screen = world * zoom + pan`; size is the canvas size in screen units.
-/// Navigation operations are added by the canvas interaction task.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Viewport {
     pub pan: Point,
@@ -20,6 +19,59 @@ impl Default for Viewport {
 }
 
 impl Viewport {
+    pub fn world_to_screen(&self, point: Point) -> Point {
+        super::view_model::world_to_screen(point, self)
+    }
+
+    pub fn screen_to_world(&self, point: Point) -> Point {
+        Point {
+            x: (point.x - self.pan.x) / self.zoom,
+            y: (point.y - self.pan.y) / self.zoom,
+        }
+    }
+
+    pub fn zoom_at(&mut self, pointer: Point, factor: f32) {
+        if !factor.is_finite() || factor <= 0.0 || !pointer.x.is_finite() || !pointer.y.is_finite()
+        {
+            return;
+        }
+        let world = self.screen_to_world(pointer);
+        self.zoom = (self.zoom * factor).clamp(0.3, 3.0);
+        self.pan = Point {
+            x: pointer.x - world.x * self.zoom,
+            y: pointer.y - world.y * self.zoom,
+        };
+    }
+
+    pub fn fit(&mut self, bounds: Option<Rect>) {
+        let Some(bounds) = bounds.filter(|rect| super::spatial_index::valid_rect(*rect)) else {
+            self.zoom = 1.0;
+            self.pan = Point::default();
+            return;
+        };
+        if self.size.width <= 0.0 || self.size.height <= 0.0 {
+            return;
+        }
+        self.zoom = (((self.size.width - 48.0).max(1.0) / (bounds.max.x - bounds.min.x).max(1.0))
+            .min((self.size.height - 48.0).max(1.0) / (bounds.max.y - bounds.min.y).max(1.0)))
+        .clamp(0.3, 3.0);
+        self.pan = Point {
+            x: self.size.width * 0.5 - (bounds.min.x * 0.5 + bounds.max.x * 0.5) * self.zoom,
+            y: self.size.height * 0.5 - (bounds.min.y * 0.5 + bounds.max.y * 0.5) * self.zoom,
+        };
+    }
+
+    pub fn world_rect(&self) -> Option<Rect> {
+        self.buffered_world_rect()?;
+        Some(Rect {
+            min: self.screen_to_world(Point::default()),
+            max: self.screen_to_world(Point {
+                x: self.size.width,
+                y: self.size.height,
+            }),
+        })
+    }
+
     /// One screen-width buffer on every side, converted to world units.
     /// Empty or nonfinite viewports have no spatial visibility.
     pub fn buffered_world_rect(&self) -> Option<Rect> {

@@ -86,6 +86,26 @@ impl SceneBuilder {
         self.index_rebuilds
     }
 
+    pub fn bounds(&self) -> Option<Rect> {
+        self.snapshot
+            .persons
+            .values()
+            .map(|node| node.rect)
+            .chain(self.snapshot.events.values().map(|node| node.rect))
+            .chain(self.snapshot.groups.values().map(|group| group.rect))
+            .chain(self.snapshot.edges.iter().map(|edge| edge.bounds))
+            .reduce(|a, b| Rect {
+                min: Point {
+                    x: a.min.x.min(b.min.x),
+                    y: a.min.y.min(b.min.y),
+                },
+                max: Point {
+                    x: a.max.x.max(b.max.x),
+                    y: a.max.y.max(b.max.y),
+                },
+            })
+    }
+
     /// UUID-only moves choose a Person before an Event when their UUIDs collide.
     /// `update_node` allows the caller to disambiguate. Unknown IDs are ignored.
     pub fn update_entity(&mut self, id: Uuid, rect: Rect) -> bool {

@@ -1,7 +1,8 @@
 //! Viewport-cullable world-space canvas projection. Screen rendering lives separately.
-pub mod scene;
 pub(in crate::presentation) mod bindings;
+pub mod interaction;
 mod rendering;
+pub mod scene;
 mod spatial_index;
 pub mod view_model;
 pub mod viewport;

@@ -412,6 +412,9 @@ impl<R: DocumentRepository> AppController<R> {
             return;
         };
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+            self.remember_canvas_selection(Some(
+                super::super::canvas::interaction::CanvasTarget::Parentage(id),
+            ));
             let ui = window.global::<RelationshipUi>();
             ui.set_parentage_form(parentage_form(&ParentageEditorVm::from_parentage(p)));
             ui.set_parentage_editing(true);
@@ -425,6 +428,10 @@ impl<R: DocumentRepository> AppController<R> {
         }
     }
     pub(in crate::presentation) fn show_union(&self, vm: &UnionEditorVm) {
+        self.remember_canvas_selection(
+            vm.id
+                .map(super::super::canvas::interaction::CanvasTarget::Union),
+        );
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             let ui = window.global::<RelationshipUi>();
             ui.set_union_form(union_form(self.session.borrow().document(), vm));

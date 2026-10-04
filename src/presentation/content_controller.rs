@@ -41,6 +41,7 @@ enum Target {
     Event(Option<Uuid>),
     Navigation(i32),
     NewPerson,
+    Canvas(Option<super::canvas::interaction::CanvasTarget>, bool),
 }
 #[derive(Default)]
 pub(super) struct ContentState {
@@ -201,6 +202,26 @@ impl<R: DocumentRepository> AppController<R> {
     }
     fn dirty_for(&self, target: Target) -> bool {
         match target {
+            Target::Canvas(target, _) => {
+                use super::canvas::interaction::CanvasTarget;
+                let person = matches!(target, Some(CanvasTarget::Person(_)) | None);
+                (person && self.editor().is_some_and(|e| e.is_dirty()))
+                    || (person
+                        && (self.relationship_navigation_dirty()
+                            || self.relationship_confirmation_pending()))
+                    || (matches!(target, Some(CanvasTarget::Parentage(_)))
+                        && (self.parentage_navigation_dirty()
+                            || self.relationship_confirmation_pending()))
+                    || (matches!(target, Some(CanvasTarget::Union(_)))
+                        && (self.union_navigation_dirty()
+                            || self.relationship_confirmation_pending()))
+                    || (matches!(target, Some(CanvasTarget::Group(_)))
+                        && self.group_editor().is_some_and(|e| e.is_dirty()))
+                    || (matches!(
+                        target,
+                        Some(CanvasTarget::Event(_) | CanvasTarget::Participation { .. })
+                    ) && self.event_editor().is_some_and(|e| e.is_dirty()))
+            }
             Target::Group(_) => self.group_editor().is_some_and(|e| e.is_dirty()),
             Target::Event(_) => self.event_editor().is_some_and(|e| e.is_dirty()),
             Target::Navigation(_) | Target::NewPerson => match self.active_section() {
@@ -221,8 +242,31 @@ impl<R: DocumentRepository> AppController<R> {
         }
         self.replace_content(target)
     }
+    pub(super) fn request_canvas_selection(
+        &self,
+        target: Option<super::canvas::interaction::CanvasTarget>,
+        control: bool,
+    ) -> Result<(), ContentError> {
+        if self.content_pending() || self.people_pending() {
+            return Err(ContentError::new(
+                Code::Unsaved,
+                "selection decision pending",
+            ));
+        }
+        self.request_content(Target::Canvas(target, control))
+    }
+    pub(super) fn resume_pending_canvas_selection_after_batch(&self) {
+        let pending = self.content_state.borrow().pending;
+        if let Some(target @ Target::Canvas(_, _)) = pending {
+            let result = self.replace_content(target);
+            let _ = self.result(result);
+        }
+    }
     fn replace_content(&self, target: Target) -> Result<(), ContentError> {
         match target {
+            Target::Canvas(target, control) => {
+                self.apply_canvas_selection(target, control)?;
+            }
             Target::Group(id) => {
                 let editor = match id {
                     Some(id) => GroupEditorVm::from_group(
@@ -236,6 +280,9 @@ impl<R: DocumentRepository> AppController<R> {
                     None => GroupEditorVm::new_group(),
                 };
                 self.content_state.borrow_mut().group = Some(editor);
+                self.remember_canvas_selection(
+                    id.map(super::canvas::interaction::CanvasTarget::Group),
+                );
             }
             Target::Event(id) => {
                 let editor = match id {
@@ -250,6 +297,9 @@ impl<R: DocumentRepository> AppController<R> {
                     None => EventEditorVm::new_event(),
                 };
                 self.content_state.borrow_mut().event = Some(editor);
+                self.remember_canvas_selection(
+                    id.map(super::canvas::interaction::CanvasTarget::Event),
+                );
             }
             Target::Navigation(index) => {
                 self.set_navigation_index(index);
@@ -282,10 +332,54 @@ impl<R: DocumentRepository> AppController<R> {
         let Some(target) = pending else {
             return Ok(());
         };
+        if let Target::Canvas(canvas_target, _) = target {
+            use super::canvas::interaction::CanvasTarget;
+            let person = matches!(canvas_target, Some(CanvasTarget::Person(_)) | None);
+            let relation = matches!(
+                canvas_target,
+                Some(CanvasTarget::Parentage(_) | CanvasTarget::Union(_))
+            ) || person;
+            if decision == SelectionDecision::Apply {
+                if relation {
+                    let result = self
+                        .apply_canvas_people_drafts(canvas_target)
+                        .map_err(|e| ContentError::new(Code::RelationshipPending, e.to_string()));
+                    self.sync_people_window(true);
+                    self.result(result)?;
+                }
+                if matches!(canvas_target, Some(CanvasTarget::Group(_)))
+                    && self.group_editor().is_some_and(|e| e.is_dirty())
+                {
+                    self.apply_group()?;
+                }
+                if matches!(
+                    canvas_target,
+                    Some(CanvasTarget::Event(_) | CanvasTarget::Participation { .. })
+                ) && self.event_editor().is_some_and(|e| e.is_dirty())
+                {
+                    self.apply_event()?;
+                }
+            } else {
+                if person {
+                    self.discard_person();
+                }
+                if matches!(canvas_target, Some(CanvasTarget::Group(_))) {
+                    self.discard_group();
+                }
+                if matches!(
+                    canvas_target,
+                    Some(CanvasTarget::Event(_) | CanvasTarget::Participation { .. })
+                ) {
+                    self.discard_event();
+                }
+            }
+            return self.replace_content(target);
+        }
         let section = match target {
             Target::Group(_) => Section::Groups,
             Target::Event(_) => Section::Events,
             Target::Navigation(_) | Target::NewPerson => self.active_section(),
+            Target::Canvas(_, _) => unreachable!("canvas selection resolved above"),
         };
         if decision == SelectionDecision::Apply {
             match section {
@@ -355,6 +449,9 @@ impl<R: DocumentRepository> AppController<R> {
             let saved =
                 GroupEditorVm::from_group(&self.session.borrow().document().visual_groups[&id]);
             self.content_state.borrow_mut().group = Some(saved);
+            self.remember_canvas_selection(Some(super::canvas::interaction::CanvasTarget::Group(
+                id,
+            )));
             self.sync_content_models();
             self.sync_content_status(true);
             Ok(id)
@@ -374,6 +471,9 @@ impl<R: DocumentRepository> AppController<R> {
                     .ok_or_else(missing)?;
             let saved = EventEditorVm::from_event(&self.session.borrow().document().events[&id]);
             self.content_state.borrow_mut().event = Some(saved);
+            self.remember_canvas_selection(Some(super::canvas::interaction::CanvasTarget::Event(
+                id,
+            )));
             self.sync_content_models();
             self.sync_content_status(true);
             Ok(id)

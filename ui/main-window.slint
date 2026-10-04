@@ -20,6 +20,7 @@ export { AppSettings } from "globals/app-settings.slint";
 import { FamilyTreeCanvas, CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup } from "canvas/family-tree-canvas.slint";
 export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup, CanvasCaption } from "canvas/family-tree-canvas.slint";
 import { RelationshipUi } from "globals/relationship-ui.slint";
+import { RelationshipEditor } from "components/relationship-editor.slint";
 export { RelationshipUi, RelationshipErrorCode, RelationshipRow, ParentageForm, UnionForm } from "globals/relationship-ui.slint";
 import { PersonIssue, PeopleMessages } from "globals/people-messages.slint";
 export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messages.slint";
@@ -31,6 +32,16 @@ export component MainWindow inherits Window {
     in property <[CanvasGroup]> canvas-groups;
     in property <bool> canvas-scene-error;
     callback canvas-resized(float, float);
+    callback canvas-pointer(PointerEvent, float, float);
+    callback canvas-clicked(float, float, bool, int);
+    callback canvas-wheel(float, float, float, float, bool);
+    callback canvas-cancelled();
+    callback canvas-fit();
+    callback canvas-grid-changed(bool, float, bool);
+    in property <float> canvas-pan-x;
+    in property <float> canvas-pan-y;
+    in property <float> canvas-zoom: 1;
+    in property <bool> canvas-snap;
     in-out property <bool> file-confirmation;
     in-out property <int> notice-code;
     in-out property <int> notice-warnings;
@@ -62,7 +73,7 @@ export component MainWindow inherits Window {
     in-out property <bool> editor-visible;
     in-out property <bool> editor-dirty;
     in-out property <bool> selection-confirmation;
-    out property <bool> relationship-warning-visible: root.selection-confirmation && RelationshipUi.confirmation;
+    out property <bool> relationship-warning-visible: (root.selection-confirmation || ContentUi.confirmation) && RelationshipUi.confirmation;
     in-out property <bool> delete-confirmation;
     in property <[PersonIssue]> people-issues;
     out property <string> people-error: root.people-issues.length == 0 ? "" : PeopleMessages.format(root.people-issues[0]);
@@ -176,11 +187,20 @@ export component MainWindow inherits Window {
         }
         if ContentUi.confirmation : VerticalLayout {
             padding: 8px; spacing: 6px;
-            Text { text: @tr("Apply or discard changes before continuing."); color: AppSettings.foreground; }
-            HorizontalLayout {
-                ThemedButton { text: @tr("Apply"); clicked => { ContentUi.selection-resolved(0); } }
-                ThemedButton { text: @tr("Discard"); clicked => { ContentUi.selection-resolved(1); } }
-                ThemedButton { text: @tr("Cancel"); clicked => { ContentUi.selection-resolved(2); } }
+            if !root.relationship-warning-visible : VerticalLayout {
+                Text { text: @tr("Apply or discard changes before continuing."); color: AppSettings.foreground; }
+                HorizontalLayout {
+                    ThemedButton { text: @tr("Apply"); clicked => { ContentUi.selection-resolved(0); } }
+                    ThemedButton { text: @tr("Discard"); clicked => { ContentUi.selection-resolved(1); } }
+                    ThemedButton { text: @tr("Cancel"); clicked => { ContentUi.selection-resolved(2); } }
+                }
+            }
+            if root.relationship-warning-visible : VerticalLayout {
+                for warning in RelationshipUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
+                HorizontalLayout {
+                    ThemedButton { text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
+                    ThemedButton { text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
+                }
             }
         }
         if ContentUi.error-message != "" : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
@@ -253,17 +273,27 @@ export component MainWindow inherits Window {
                     if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
                 }
                 if root.selected-section != 4 && root.selected-section != 5 : FamilyTreeCanvas {
+                    enabled: !root.file-confirmation && !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation && !RelationshipUi.confirmation;
                     width: parent.width; height: parent.height;
                     people: root.canvas-people; events: root.canvas-events;
                     edges: root.canvas-edges; groups: root.canvas-groups;
                     scene-error: root.canvas-scene-error;
                     resized(w, h) => { root.canvas-resized(w, h); }
+                    pan-x: root.canvas-pan-x; pan-y: root.canvas-pan-y; zoom: root.canvas-zoom;
+                    snap: root.canvas-snap;
+                    pointer-event(event, x, y) => { root.canvas-pointer(event, x, y); }
+                    clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
+                    wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
+                    cancelled => { root.canvas-cancelled(); }
+                    fit => { root.canvas-fit(); }
+                    grid-changed(show,size,snap) => { root.canvas-grid-changed(show,size,snap); }
                 }
             }
 
             if root.selected-section == 2 : GroupEditor { width: 360px; enabled: !ContentUi.confirmation; }
             if root.selected-section == 3 : EventEditor { width: 360px; enabled: !ContentUi.confirmation; }
-            if root.selected-section != 0 && root.selected-section != 2 && root.selected-section != 3 : Inspector {
+            if root.selected-section == 1 : RelationshipEditor { width: 360px; }
+            if root.selected-section == 4 || root.selected-section == 5 : Inspector {
                 width: 270px;
                 section-name: root.active-section-label;
             }

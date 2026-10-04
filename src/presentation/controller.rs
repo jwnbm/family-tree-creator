@@ -76,6 +76,7 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
 pub struct SlintSettings {
     pub language_key: &'static str,
     pub grid_size: f32,
+    pub show_grid: bool,
     pub palette: ThemePalette,
 }
 
@@ -85,6 +86,7 @@ impl From<&AppSettings> for SlintSettings {
         Self {
             language_key: settings.bundled_language_key(),
             grid_size: settings.grid_size,
+            show_grid: settings.show_grid,
             palette: match settings.node_color_theme {
                 ThemePreset::Default => DEFAULT_PALETTE,
                 ThemePreset::HighContrast => HIGH_CONTRAST_PALETTE,
@@ -152,7 +154,7 @@ pub struct AppController<R> {
     pub(super) content_state: Rc<RefCell<super::content_controller::ContentState>>,
     pub(super) canvas_state: Rc<RefCell<super::canvas::bindings::CanvasState>>,
     active_section: Rc<Cell<Section>>,
-    settings: Rc<RefCell<AppSettings>>,
+    pub(super) settings: Rc<RefCell<AppSettings>>,
     pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
 }
 
@@ -307,6 +309,9 @@ impl<R: DocumentRepository> AppController<R> {
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             apply_slint_settings(&window, mapped);
         }
+        let mut canvas = self.canvas_state.borrow_mut();
+        canvas.interaction.set_grid_size(mapped.grid_size);
+        canvas.interaction.show_grid = mapped.show_grid;
     }
 
     fn update_section_in_window(&self, section: Section) {
@@ -352,6 +357,7 @@ fn change_language_with(
 fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     let global = window.global::<SlintAppSettings>();
     global.set_grid_size(settings.grid_size);
+    global.set_show_grid(settings.show_grid);
     global.set_canvas_background(color(settings.palette.canvas_background));
     global.set_chrome_background(color(settings.palette.chrome_background));
     global.set_panel_background(color(settings.palette.panel_background));

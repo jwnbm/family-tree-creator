@@ -619,6 +619,15 @@ msgstr "ここに選択したワークベンチの内容が表示されます。
 msgid "View"
 msgstr "表示"
 
+msgid "Fit"
+msgstr "全体表示"
+
+msgid "Grid"
+msgstr "グリッド"
+
+msgid "Snap"
+msgstr "スナップ"
+
 msgid "Workspace summary"
 msgstr "ワークスペースの概要"
 
