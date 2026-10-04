@@ -569,10 +569,16 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_relationships();
         let c = self.clone();
         ui.on_parentage_new(move |direction| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let _ = c.request_parentage_new(direction);
         });
         let c = self.clone();
         ui.on_parentage_selected(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let result = id(&key);
             if let Ok(id) = c.relation_result(result) {
                 let _ = c.request_parentage(id);
@@ -580,6 +586,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_parentage_save(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) else {
                 return;
             };
@@ -594,6 +603,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_parentage_delete(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             if let Ok(id) = c.relation_result(id(&key))
                 && let Ok(outcome) = c.delete_parentage(id)
             {
@@ -602,10 +614,16 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_new(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let _ = c.request_union_new();
         });
         let c = self.clone();
         ui.on_union_selected(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let result = id(&key).and_then(|id| c.union_editor(id));
             if let Ok(vm) = c.relation_result(result) {
                 let _ = c.request_union(vm.id.expect("loaded union has an id"));
@@ -613,6 +631,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_save(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) else {
                 return;
             };
@@ -627,6 +648,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_delete(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             if let Ok(id) = c.relation_result(id(&key))
                 && let Ok(outcome) = c.delete_union(id)
             {
@@ -635,6 +659,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_union_leave(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             if let (Ok(id), Some(selected)) = (c.relation_result(id(&key)), c.selected_person())
                 && matches!(
                     c.remove_union_participant(id, selected),
@@ -650,6 +677,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_member_add(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) else {
                 return;
             };
@@ -678,6 +708,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         ui.on_member_remove(move |key| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             if let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade) {
                 let ui = window.global::<RelationshipUi>();
                 let mut form = ui.get_union_form();
@@ -709,6 +742,10 @@ impl<R: DocumentRepository> AppController<R> {
         let c = self.clone();
         ui.on_cancel(move || c.cancel_relationship());
         let c = self.clone();
-        ui.on_draft_edited(move || c.cancel_relationship());
+        ui.on_draft_edited(move || {
+            if !c.canvas_selection_pending() {
+                c.cancel_relationship();
+            }
+        });
     }
 }

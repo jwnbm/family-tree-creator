@@ -74,6 +74,7 @@ export component MainWindow inherits Window {
     in-out property <bool> editor-dirty;
     in-out property <bool> selection-confirmation;
     out property <bool> relationship-warning-visible: (root.selection-confirmation || ContentUi.confirmation) && RelationshipUi.confirmation;
+    out property <bool> inspector-actions-enabled: !ContentUi.confirmation;
     in-out property <bool> delete-confirmation;
     in property <[PersonIssue]> people-issues;
     out property <string> people-error: root.people-issues.length == 0 ? "" : PeopleMessages.format(root.people-issues[0]);
@@ -290,9 +291,9 @@ export component MainWindow inherits Window {
                 }
             }
 
-            if root.selected-section == 2 : GroupEditor { width: 360px; enabled: !ContentUi.confirmation; }
-            if root.selected-section == 3 : EventEditor { width: 360px; enabled: !ContentUi.confirmation; }
-            if root.selected-section == 1 : RelationshipEditor { width: 360px; }
+            if root.selected-section == 2 : GroupEditor { width: 360px; enabled: root.inspector-actions-enabled; }
+            if root.selected-section == 3 : EventEditor { width: 360px; enabled: root.inspector-actions-enabled; }
+            if root.selected-section == 1 && root.inspector-actions-enabled : RelationshipEditor { width: 360px; }
             if root.selected-section == 4 || root.selected-section == 5 : Inspector {
                 width: 270px;
                 section-name: root.active-section-label;
@@ -344,7 +345,7 @@ export component MainWindow inherits Window {
                             ThemedButton { text: @tr("Cancel"); clicked => { root.person-delete-cancelled(); } }
                         }
                     }
-                    if root.editor-visible && !root.selection-confirmation && !root.delete-confirmation : PersonEditor {
+                    if root.editor-visible && root.inspector-actions-enabled && !root.selection-confirmation && !root.delete-confirmation : PersonEditor {
                         data <=> root.person-form;
                         dirty: root.editor-dirty;
                         existing-person: root.selected-person-id != "";

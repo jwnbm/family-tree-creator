@@ -535,6 +535,21 @@ fn canvas_draft_apply_is_atomic_and_warning_resumes(
     ui.set_parentage_form(invalid.clone());
     ui.invoke_draft_edited();
     window.invoke_canvas_clicked(510.0, 10.0, false, 1);
+    let before = controller.relationship_document();
+    let person_draft = controller.editor().unwrap();
+    assert!(!window.get_inspector_actions_enabled());
+    // These are the bound inspector action callbacks, not the decision buttons.
+    window.invoke_person_applied();
+    assert_eq!(controller.relationship_document(), before);
+    window.invoke_person_discarded();
+    assert_eq!(controller.editor().unwrap(), person_draft);
+    assert_eq!(ui.get_parentage_form(), invalid);
+    window.invoke_person_delete_requested();
+    assert!(!window.get_delete_confirmation());
+    window.invoke_person_delete_confirmed();
+    assert_eq!(controller.relationship_document(), before);
+    assert_eq!(controller.editor().unwrap(), person_draft);
+    assert!(window.global::<ContentUi>().get_confirmation());
     assert!(
         controller
             .resolve_content_selection(SelectionDecision::Apply)
@@ -554,6 +569,17 @@ fn canvas_draft_apply_is_atomic_and_warning_resumes(
     assert!(ui.get_confirmation());
     assert!(window.global::<ContentUi>().get_confirmation());
     assert!(window.get_relationship_warning_visible());
+    assert!(!window.get_inspector_actions_enabled());
+    window.invoke_person_applied();
+    window.invoke_person_discarded();
+    window.invoke_person_delete_requested();
+    window.invoke_person_delete_confirmed();
+    ui.invoke_parentage_save();
+    assert_eq!(controller.relationship_document(), before);
+    assert_eq!(controller.editor().unwrap(), person_draft);
+    assert_eq!(ui.get_parentage_form(), valid);
+    assert!(ui.get_confirmation());
+    assert!(window.global::<ContentUi>().get_confirmation());
     assert_eq!(
         controller.relationship_document().persons[&ids[0]].name,
         "A"
@@ -562,6 +588,15 @@ fn canvas_draft_apply_is_atomic_and_warning_resumes(
     assert!(!ui.get_confirmation());
     assert!(window.global::<ContentUi>().get_confirmation());
     assert_eq!(ui.get_parentage_form(), valid);
+    assert!(!window.get_inspector_actions_enabled());
+    window.global::<ContentUi>().invoke_selection_resolved(2);
+    assert!(window.get_inspector_actions_enabled());
+    assert_eq!(controller.selected_person(), Some(ids[0]));
+    assert_eq!(controller.relationship_document(), before);
+    assert_eq!(controller.editor().unwrap(), person_draft);
+    assert_eq!(ui.get_parentage_form(), valid);
+    window.invoke_canvas_clicked(510.0, 10.0, false, 1);
+    assert!(!window.get_inspector_actions_enabled());
     window.global::<ContentUi>().invoke_selection_resolved(0);
     assert!(ui.get_confirmation());
     ui.invoke_confirm();
@@ -573,4 +608,11 @@ fn canvas_draft_apply_is_atomic_and_warning_resumes(
         "Draft"
     );
     assert_eq!(controller.relationship_document().parentages.len(), 1);
+    assert!(window.get_inspector_actions_enabled());
+    controller.edit_person_name("After");
+    window.invoke_person_applied();
+    assert_eq!(
+        controller.relationship_document().persons[&ids[2]].name,
+        "After"
+    );
 }

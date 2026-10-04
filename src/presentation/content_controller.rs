@@ -95,6 +95,14 @@ impl<R: DocumentRepository> AppController<R> {
     pub(super) fn content_pending(&self) -> bool {
         self.content_state.borrow().pending.is_some()
     }
+    /// Inspector actions must not bypass the atomic canvas selection decision.
+    /// Other content decisions still use relationship callbacks to apply drafts.
+    pub(super) fn canvas_selection_pending(&self) -> bool {
+        matches!(
+            self.content_state.borrow().pending,
+            Some(Target::Canvas(_, _))
+        )
+    }
     pub(super) fn publish_content_editors(
         &self,
         group: Option<Uuid>,

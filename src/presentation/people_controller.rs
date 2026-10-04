@@ -139,6 +139,9 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_people_window(true);
         let c = self.clone();
         window.on_person_selected(move |id| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             match id.parse() {
                 Ok(id) => {
                     let _ = c.select_person(id);
@@ -151,10 +154,16 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_new(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             c.request_new_person();
         });
         let c = self.clone();
         window.on_person_edited(move |form| {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let mut error = None;
             c.edit_person(|editor| {
                 error = editor.read_form(form).err();
@@ -166,11 +175,17 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_applied(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let _ = c.apply_person();
             c.sync_people_window(true);
         });
         let c = self.clone();
         window.on_person_discarded(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             c.discard_person();
             c.sync_people_window(true);
         });
@@ -186,6 +201,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_delete_requested(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             if let Ok(impact) = c.request_delete()
                 && let Some(window) = c.window.borrow().as_ref().and_then(Weak::upgrade)
             {
@@ -199,6 +217,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_person_delete_confirmed(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             let _ = c.confirm_delete();
             c.sync_people_window(true);
         });
@@ -209,6 +230,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let c = self.clone();
         window.on_photo_import_requested(move || {
+            if c.canvas_selection_pending() {
+                return;
+            }
             c.import_editor_photo();
         });
     }
