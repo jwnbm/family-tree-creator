@@ -1,6 +1,6 @@
-# Slint parity acceptance — preparation checkpoint
+# Slint parity acceptance — code cutover, acceptance pending
 
-Status on 2026-10-04: **CUTOVER BLOCKED**. No manual parity item has been accepted. The representative performance PC has not been agreed with the user. The legacy entry point, modules, and dependencies must remain until every required gate passes. This is Task 7 Step 1/2 preparation, not Step 3/4/5 cutover completion.
+Status on 2026-10-04: **CODE CUTOVER IMPLEMENTED; ACCEPTANCE/DISTRIBUTION BLOCKED**. The user explicitly requested removal of all old eframe/egui code and replacement of the default entry point with Slint, superseding the original manual-before-deletion timing. Slint is now the sole `family-tree-creator` executable. No manual parity item has been accepted and the representative performance PC has not been agreed. Code deletion does not waive manual, performance/I/O or notice/package approval.
 
 Record manual evidence per row as `PASS/FAIL`, tester, date, commit, steps/observations, and screenshot or recording path. All rows currently have manual status **PENDING**. Ordinary automated status means code-level assertions only, never visual inspection, native file-dialog acceptance, or manual sign-off. The separately recorded native pan and zoom harnesses exercise real rendering but do not approve manual feature parity. Fresh command evidence is committed below; the ignored local `.superpowers/sdd/2026-09-19-slint-canvas-cutover/task-7-report.md` is only an additional session record.
 
@@ -10,10 +10,10 @@ Build/run from the redesign worktree (an interactive desktop launch requires exe
 
 ```powershell
 Set-Location 'D:\work\Rust\family-tree-creator\.worktrees\slint-sqlite-redesign'
-cargo run --release -j 1 --bin slint_app
+cargo run --release -j 1
 ```
 
-Use the release build for shipping-profile manual acceptance and performance observations. `cargo build --release -j 1 --bin slint_app` was verified cleanly (0.36s); `target/release/slint_app.exe` is ready but has not been manually accepted. A dev run (`cargo run -j 1 --bin slint_app`) is appropriate for functional diagnostics/debug telemetry, not representative shipping-performance qualification; dev zoom measured below 30 FPS while release passed on this provisional host.
+Use the release build for shipping-profile manual acceptance and performance observations; build it with `cargo build --release -j 1`. The current executable is `target/release/family-tree-creator.exe`. Earlier `slint_app` build/performance evidence below is historical pre-cutover evidence, not a claim that the renamed release executable has been rebuilt or manually accepted. A dev run (`cargo run -j 1`) is appropriate for functional diagnostics/debug telemetry, not representative shipping-performance qualification; dev zoom measured below 30 FPS while release passed on this provisional host.
 
 Create an empty temporary acceptance folder with `New-Item -ItemType Directory`, and use copies of existing projects. Do not open the only copy of a real family tree. Settings normally persist to `%APPDATA%\FamilyTreeCreator\settings.toml`; retain a copy of existing settings before testing persisted language/theme/grid changes. In a fresh terminal you can instead set `$env:APPDATA` to an absolute acceptance folder before launch; this applies only to that process and its children.
 
@@ -62,7 +62,7 @@ sqlite3 'D:/absolute/acceptance/legacy.sqlite' '.read tests/fixtures/legacy_v1.s
 Get-FileHash -Algorithm SHA256 'D:/absolute/acceptance/legacy.sqlite'
 ```
 
-Beside that DB create a `photos` directory containing a valid image named `readable.png`, no `missing.png`, and a text file named `unreadable.png`. The fixture should convert three persons (Ada/Babbage/Child), one adoptive parentage, one union, Pioneers group, Invention event, and three event relations with preserved memos/directions. Ada has a BCE birth; Child's malformed raw dates remain read-only and preserved in the candidate UI. Inspect source hash again after conversion. If sqlite3 is absent, use the retained legacy executable to create a small project with these photo cases, or install SQLite CLI before this manual check; automated tests already create temporary fixture DBs but do not replace this check.
+Beside that DB create a `photos` directory containing a valid image named `readable.png`, no `missing.png`, and a text file named `unreadable.png`. The fixture should convert three persons (Ada/Babbage/Child), one adoptive parentage, one union, Pioneers group, Invention event, and three event relations with preserved memos/directions. Ada has a BCE birth; Child's malformed raw dates remain read-only and preserved in the candidate UI. Inspect source hash again after conversion. This step requires an available SQLite CLI or a copied existing v1 project with these photo cases; the removed legacy executable is no longer a supported fixture-creation route. Automated tests create temporary fixture DBs using test-only SQL/support but do not replace this manual check.
 
 ## Automated and performance gates
 
@@ -73,10 +73,10 @@ cargo fmt --all -- --check
 cargo clippy -j 1 --all-targets --all-features -- -D warnings
 cargo test -j 1 --all-targets --all-features
 cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture
-cargo build -j 1 --bin slint_app
+cargo build -j 1 --bin family-tree-creator
 ```
 
-### Final preparation command evidence
+### Historical pre-cutover preparation command evidence
 
 Date: **2026-10-04**. Tested source revision: base **710e964** plus the frozen Task 7 preparation sources committed together with this checklist on `feat/slint-sqlite-redesign`. Source files stayed unchanged after the About-context fix throughout these final gates; subsequent changes only record evidence in documentation. Obtain the source checkpoint hash from repository history with `git log -1 --format=%H -- ui/main-window.slint`. Earlier superseded runs are not used for this table.
 
@@ -146,9 +146,29 @@ Application code remains MIT. Slint desktop distribution uses **LicenseRef-Slint
 | Every manual row F1–S1 | PENDING |
 | Representative-PC agreement and performance qualification (pan and measured zoom) | PENDING |
 | ZP1 ≥30 FPS zoom measurement harness + agreed-machine execution | PENDING — harness implemented; provisional release **37.45 PASS**, dev **16.79 FAIL**; agreed-machine qualification missing |
-| Packaged dependency notices + actual Help/About inspection | PENDING — local 460-package/859-text candidate assembled; four exact missing texts and manual inspection remain; see [inventory summary](../dependency-notice-inventory.md) |
-| Replace entry point/delete listed obsolete modules/dependencies | DEFERRED until all above pass |
-| Post-deletion fmt/strict Clippy/full suite and inverse dependencies | DEFERRED; egui/eframe/runtime serde_json still intentionally present |
-| Final cutover commit | DEFERRED; preparation commit is not cutover |
+| Packaged dependency notices + actual Help/About inspection | PENDING — historical 460-package/859-text candidate is not the new executable/graph; final regeneration, four exact missing texts and manual inspection remain; see [inventory summary](../dependency-notice-inventory.md) |
+| Replace entry point/delete obsolete modules/dependencies | IMPLEMENTED at explicit user request; Slint main, no egui/eframe, direct serde_json dev-only |
+| Post-deletion fmt/strict Clippy/full suite and dependency checks | Current frozen cutover verification recorded separately below; historical table is not reused |
+| Code-cutover commit | Subject to fresh review; does not approve manual acceptance or distribution |
 
-After approval, follow Task 7's exact deletion list and decide separately whether a feature-gated JSON converter remains. Run `cargo tree -i egui`, `cargo tree -i eframe`, `cargo tree -i serde_json`; absence is required except documented separately feature-gated converter serde_json. Update startup/file format/screenshots/dependency/migration docs at actual cutover. Never treat a preparation-only commit as `feat: switch Family Tree Creator to Slint`.
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-slint-cutover.ps1` to check real locked Cargo targets/runtime graph and the direct dev-only serde_json declaration. `cargo tree --locked --offline -i egui` and `-i eframe` must report no matching package. `cargo tree --locked --offline -i serde_json` is intentionally not absent: serializer regressions use it as a dev-dependency, and Slint's `i-slint-core-macros` needs it in its host proc-macro dependency graph. No runtime JSON repository or standalone JSON converter remains. Old packages/inventory hashes are historical and must be regenerated from the final release executable/lock before shipping. No automated result or deletion is a manual parity or legal-compliance sign-off.
+
+## Frozen code-cutover verification — 2026-10-04
+
+Source checkpoint: base **1b58690** plus the frozen changes committed as `feat: switch Family Tree Creator to Slint`; locate the exact commit with `git log -1 --format=%H -- src/main.rs`. Source inputs were unchanged across these gates. No GUI was launched. Single-job locked/offline commands used existing cached dependencies, not network resolution.
+
+| Command | Exit / result |
+| --- | --- |
+| `cargo fmt --all -- --check` | **0**, clean |
+| `cargo clippy --locked --offline -j 1 --all-targets --all-features -- -D warnings` | **0**, no warnings, 2m10s |
+| `cargo test --locked --offline -j 1 --all-targets --all-features` | **0**, **255 passed / 0 failed / 4 ignored**, 31 target summaries, compile 8m27s |
+| `cargo build --locked --offline -j 1` | **0**, default Slint main builds, 2m55s |
+| `cargo test --locked --offline --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture` | **0**, 1 passed, compile 5m27s, test 4.75s; scene p95 **0.098 ms**, max **255 people / 577 edges**, buffered pan **0 index rebuilds** |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-slint-cutover.ps1` | **0**, **3/3** actual metadata/runtime-graph/dev-only checks (RED 0/3 before cutover) |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-notice-tools.ps1` | **0**, **18/18**; real fixture package contains hashed `family-tree-creator.exe`, not old executable name |
+| `cargo tree --locked --offline -i egui`, `-i eframe` | Expected **101** each: package not present |
+| `cargo tree --locked --offline -i serde_json` | **0**, root dev dependency and Slint host proc-macro paths, no production JSON repository |
+
+The 32-test reduction from the pre-cutover **287** passes is exactly deleted obsolete-module unit tests: 22 legacy layout, 5 old i18n, 2 old SQLite writer, and 1 each JSON writer/photo texture/tree file service. All **225 integration passes** remain; three integration fixture consumers now use test-only frozen v1 SQL, retaining schema constraints/index checks and real source-preserving conversion regressions. Four ignored tests are photo cold-cache timing, scene performance, native pan and native zoom; only the non-GUI scene gate was explicitly rerun here. Release SQLite save/load **1384.885/957.805 ms**, selection median/p95 **6.452/8.384 ms**, committed drag **2.364/3.759 ms** are observations without agreed I/O/subjective thresholds, not representative-machine acceptance.
+
+Cargo pruned **63** orphan package/version pairs (**696 → 633**, zero additions/version updates); current conservative Windows metadata has **411 packages**, not a collected/approved notice bundle. Cargo.lock SHA256: `E8C1C9A071370A1B552B1916954A3E175808DF2F0522D9BC12A62E0A462439E4`. Root `ui/` Slint sources are unchanged. No fresh production package/notices, native FPS or manual sign-off is inferred from these gates; all outstanding rows/gaps above remain open.

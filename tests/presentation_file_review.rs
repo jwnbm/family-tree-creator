@@ -1,17 +1,15 @@
 use family_tree_creator::{
-    application::{DocumentRepository, DocumentSession, RepositoryError, TreeRepository},
-    core::tree::FamilyTree,
+    application::{DocumentRepository, DocumentSession, RepositoryError},
     domain::TreeDocument,
-    infrastructure::{
-        sqlite_tree_repository::SqliteTreeRepository,
-        sqlite_v2::{ConversionReport, SqliteDocumentRepository},
-    },
+    infrastructure::sqlite_v2::{ConversionReport, SqliteDocumentRepository},
     presentation::{
         AppController, ConverterPort, DateKind, FileDecision, FileDialogPort, FileOutcome,
         MainWindow, SqliteConverter,
     },
 };
 use slint::{ComponentHandle, Model};
+#[path = "support/legacy_sqlite.rs"]
+mod legacy_sqlite;
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
@@ -105,9 +103,7 @@ fn legacy_destination_is_untouched_until_current_save_and_validation_complete() 
             let source = dir.path().join("legacy.sqlite");
             let converted = dir.path().join("converted.sqlite");
             let current = dir.path().join("current.sqlite");
-            SqliteTreeRepository
-                .save(source.to_str().unwrap(), &FamilyTree::default())
-                .unwrap();
+            legacy_sqlite::create_empty(&source).unwrap();
             let source_bytes = std::fs::read(&source).unwrap();
             if existing {
                 std::fs::write(&converted, b"existing destination must survive").unwrap();

@@ -4,7 +4,7 @@ Import-Module (Join-Path $PSScriptRoot 'notice-tools.psm1') -Force -DisableNameC
 $project = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 if (-not $PackageName) { $PackageName = 'slint-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8) }
 $output = Resolve-NewPackagePath $project $PackageName
-if (-not $CandidateExe) { $CandidateExe = Join-Path $project 'target/release/slint_app.exe' }
+if (-not $CandidateExe) { $CandidateExe = Join-Path $project 'target/release/family-tree-creator.exe' }
 $exe = (Resolve-Path -LiteralPath $CandidateExe).Path
 if ($MetadataPath) {
     $metadataFile = (Resolve-Path -LiteralPath $MetadataPath).Path
@@ -53,7 +53,7 @@ foreach ($relative in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/slint-distrib
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $project 'docs/licenses') -File) {
     Copy-PackageFile $file.FullName ('docs/licenses/' + $file.Name)
 }
-Copy-PackageFile $exe 'slint_app.exe'
+Copy-PackageFile $exe 'family-tree-creator.exe'
 Copy-PackageFile $lock 'docs/dependency-notices/Cargo.lock'
 $trees = @{}
 $downloads = @{}

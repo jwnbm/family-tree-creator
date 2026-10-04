@@ -4,8 +4,7 @@ use std::{
 };
 
 use family_tree_creator::{
-    application::{DocumentRepository, RepositoryError, TreeRepository},
-    core::tree::FamilyTree,
+    application::{DocumentRepository, RepositoryError},
     domain::{
         ConversionIssue, Event, EventLineDirection, EventParticipation, EventParticipationKey,
         Gender, LegacyConversion, LegacyDisplayMode, ParentageKind, Person, RgbColor, UnionKind,
@@ -13,14 +12,13 @@ use family_tree_creator::{
         date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
         geometry::Point,
     },
-    infrastructure::{
-        sqlite_tree_repository::SqliteTreeRepository,
-        sqlite_v2::{SqliteDocumentRepository, convert_legacy},
-    },
+    infrastructure::sqlite_v2::{SqliteDocumentRepository, convert_legacy},
 };
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 use uuid::Uuid;
+#[path = "support/legacy_sqlite.rs"]
+mod legacy_sqlite;
 
 const ADA: Uuid = Uuid::from_u128(1);
 const BABBAGE: Uuid = Uuid::from_u128(2);
@@ -406,14 +404,12 @@ fn rejects_hard_link_source_destination_aliases_before_writing() {
 }
 
 #[test]
-fn fixture_schema_matches_the_production_legacy_repository() {
+fn fixture_schema_matches_the_frozen_v1_contract() {
     // Break caught: a simplified fixture can allow inputs the real v1 schema rejects.
     let directory = tempdir().unwrap();
     let fixture = create_legacy_project(directory.path());
     let production = directory.path().join("production.sqlite");
-    SqliteTreeRepository
-        .save(production.to_str().unwrap(), &FamilyTree::default())
-        .unwrap();
+    legacy_sqlite::create_empty(&production).unwrap();
     let fixture = rusqlite::Connection::open(fixture).unwrap();
     let production = rusqlite::Connection::open(production).unwrap();
     let tables = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";

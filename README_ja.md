@@ -1,305 +1,48 @@
 # 家系図クリエイター
 
-Rustとeguiで構築された、モダンでインタラクティブな家系図可視化アプリケーションです。
+Rust / Slint による家系図・歴史的関係の編集用デスクトップアプリです。現在の受け入れ対象は Windows です。他の OS は未検証です。
 
-Slint/SQLite 再設計版は `cargo run -j 1 --bin slint_app` で受け入れテストできます。既定の実行ファイルと以下のスクリーンショットは保持中の旧 UI です。最終切り替えは手動の機能一致確認と代表 PC の性能確認後に行います。候補版は SQLite、写真の埋め込み、および旧 SQLite の変換コピーを使用します。[受け入れチェックリスト](docs/acceptance/slint-parity-checklist.md)と [Slint 配布手順](docs/slint-distribution.md)を参照してください。アプリのソースは MIT のままです。Slint は Royalty-free License 2.0 を選び、トップレベルの Help / ヘルプから About / このアプリについてを表示できます。
+[English](README.md)
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Rust](https://img.shields.io/badge/rust-2024-orange.svg)
+## 起動
 
-[English](README.md) | 日本語
+Rust 1.92 以上と Cargo が必要です。リポジトリのルートから実行します。
 
-## 📸 スクリーンショット
-
-![メインキャンバス](screenshots/main-view.png)
-*4世代にわたる人物、家族、イベントを表示したインタラクティブキャンバス*
-
-![人物エディタ](screenshots/person-editor.png)
-*関係エディタとインライン編集機能を備えた人物管理*
-
-![家族グループ](screenshots/family-groups.png)
-*色のカスタマイズとメンバー管理機能を備えた家族グループエディタ*
-
-![イベント](screenshots/events.png)
-*タイムラインイベントと人物関係を管理するイベント機能*
-
-## 🌟 機能
-
-### コア機能
-- **インタラクティブキャンバス**: ドラッグ&ドロップで家系図のノードを配置
-- **パン＆ズーム**: 大きな家系図もスムーズに操作（Ctrl+ホイールでズーム）
-- **視覚的な関係性**: 親、子、配偶者を明確な線で接続
-- **多世代対応**: 無制限の世代数をサポート
-
-### 人物管理
-- **詳細なプロフィール**: 名前、性別、生年月日、没年月日、カスタムメモ
-- **故人ステータス**: 故人には特別なマーカー（†）を表示
-- **年齢計算**: 生存者と故人の年齢を自動計算
-- **関係追跡**: 親（実親/養親）、子供、配偶者の管理
-- **関係編集**: 関係の種類（実親、養親など）や配偶者メモをインライン編集
-- **スマート配置**: 新しい人物は現在のキャンバス表示領域の左上に追加されます
-
-### イベント管理
-- **タイムラインイベント**: 名前、日付、説明、カスタムカラーでイベントを作成
-- **イベント-人物関係**: イベントと人物を視覚的に結びつけ
-- **柔軟な矢印**: 直線、人物への矢印（→）、人物からの矢印（←）を選択可能
-- **スマート配置**: 新しいイベントは現在のキャンバス表示領域の左上に追加されます
-- **ドラッグ可能なノード**: イベントノードをキャンバス上で独立して移動可能
-
-### 家族グループ
-- **色分けグループ**: カスタムカラーで家族をグループ化
-- **視覚的な境界**: 家族グループを色付き背景で表示
-- **柔軟なメンバーシップ**: 一人が複数の家族に所属可能
-
-### ユーザーインターフェース
-- **バイリンガル対応**: 日本語と英語のインターフェース
-- **4パネルレイアウト**: 人物、家族、イベント、設定の各タブ
-- **グリッド整列**: オプションのグリッド表示とスナップ機能
-- **ダーク/ライトテーマ**: システムテーマに自動追従
-
-### データ管理
-- **JSON保存**: 人間が読めるJSON形式で保存・読込
-- **サンプルデータ**: `examples/sample.json` に事前入力された例示用家系図（4世代13人）
-- **位置記憶**: 手動で配置したノードの位置を保存
-- **包括的なテスト**: コア機能をカバーする40個のユニットテスト
-
-## 🚀 はじめ方
-
-### 必要環境
-
-- **対応OS**: Windows（現在サポート）
-  - その他のプラットフォーム（macOS、Linux）も動作する可能性がありますが、公式にはテストされていません
-- [Rust](https://www.rust-lang.org/ja/tools/install) (2024 edition以降)
-- Cargo (Rustに付属)
-
-### インストール
-
-1. リポジトリをクローン:
-```bash
-git clone https://github.com/yourusername/family-tree-creator.git
-cd family-tree-creator
+```powershell
+cargo run --release -j 1
 ```
 
-2. ビルドして実行:
-```bash
-cargo run --release
+唯一の対応エントリーポイントは `src/main.rs`、Windows 実行ファイルは `target/release/family-tree-creator.exe` です。2026-10-04 の明示的な依頼により旧 eframe / egui UI と実行時 JSON リポジトリを削除しました。ただし、これは**手動受け入れ・配布承認ではありません**。27 項目の手動確認、代表 PC の性能・入出力基準、About 表示・ネイティブ実行環境・配布ライセンス確認は未承認です。[受け入れチェックリスト](docs/acceptance/slint-parity-checklist.md)を参照してください。
+
+## プロジェクトの編集と保存
+
+ファイルメニューから新規作成し、人物の編集内容を適用します。親子関係・Union、表示グループ、イベントを編集できます。イベントと人物の線は両方向の矢印または矢印なしを指定できます。人物・イベントのドラッグ、Ctrl+クリックによる複数選択、Ctrl+ホイールによるズーム、Fit / ダブルクリックによる全体表示に対応します。設定には日英切り替え、標準・高コントラストテーマ、グリッド表示・サイズがあります。Snap はセッション中のみ有効です。写真は元のパスへの依存ではなくプロジェクト内のメディアとして保存します。
+
+保存・名前を付けて保存は SQLite v2 (`.sqlite`) 形式です。新規・開く・保存・名前を付けて保存のショートカットは Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S です。未適用の編集には適用・破棄・キャンセルの確認があります。実データの唯一のコピーで受け入れテストしないでください。
+
+旧 SQLite v1 を開くと、元データを保持した**別ファイル**への SQLite v2 変換を選択できます。欠損・破損写真や旧日付の問題は警告として報告します。JSON（旧 `examples/sample.json` を含む）は実行時の読込・保存に**非対応**で、単独の JSON 変換ツールも配布しません。旧シリアライズ互換型と JSON 回帰テストは残しますが、旧 JSON リポジトリは残しません。
+
+Windows の設定は `%APPDATA%\FamilyTreeCreator\settings.toml`、フォールバックは `.family-tree-creator/settings.toml` です。言語・テーマ・グリッドの設定を保持します。正確な各項目・日付・編集・キャンセル・再起動の手順と設定の隔離方法はチェックリストを参照してください。
+
+## 構成と依存関係
+
+`src/main.rs` が Slint を起動し、`presentation::AppController` を `DocumentSession` と `sqlite_v2::SqliteDocumentRepository` に接続します。`ui/` は Slint 定義、`src/presentation/` は表示・コマンド連携、`src/domain/` はグラフ・日付・コマンド規則、`src/application/` はセッション・設定です。`src/core/tree.rs` と `domain::legacy` は読み取り専用の旧 DB 変換用互換型として保持します。旧 UI ではありません。
+
+Slint / slint-build 1.18、rusqlite / rusqlite_migration、petgraph、rstar、image、rfd、chrono、uuid、serde / TOML、tracing を使用します。直接の serde_json はシリアライズ回帰テスト用の dev-dependency のみです。ビルドツールの推移的 JSON 依存は Cargo のグラフで別途確認します。
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy -j 1 --all-targets --all-features -- -D warnings
+cargo test -j 1 --all-targets --all-features
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-slint-cutover.ps1
 ```
 
-### クイックスタート
+## スクリーンショット
 
-1. **サンプルデータを読込**: ファイルパス欄に `examples/sample.json` と入力して「読込」をクリックすると、4世代13人の例示用家系図が表示されます
-2. **人物を追加**: 「人物」タブで「➕ 新しい人物を追加」をクリック
-3. **関係を編集**: 人物を選択し、関係コントロールで親、子、配偶者を追加
-4. **ノードを配置**: キャンバス上でノードをドラッグして位置調整
-5. **保存**: ファイル名を入力して「保存」をクリック
+既存の[キャンバス](screenshots/main-view.png)、[人物編集](screenshots/person-editor.png)、[家族グループ](screenshots/family-groups.png)、[イベント](screenshots/events.png)画像は**旧 egui UI の履歴資料**です。現在の Slint の表示確認ではありません。新しい画像は実際の手動確認後に撮影し、未確認の画像を作りません。
 
-## 📖 使い方ガイド
+## ライセンスと配布の承認
 
-### 家系図の作成
+アプリのソースは [MIT](LICENSE) です。Slint は Royalty-free 2.0 デスクトップライセンスを選択し、トップレベルのヘルプ / About に公式 AboutSlint を表示します。[第三者通知](THIRD_PARTY_NOTICES.md)、[配布手順](docs/slint-distribution.md)、[通知インベントリ](docs/dependency-notice-inventory.md)を参照してください。既存のローカル候補パッケージは切り替え前の履歴資料です。最終実行ファイルとロック済み依存グラフから再生成・確認するまで配布を承認しません。
 
-#### 人物の追加
-
-1. **人物**タブに移動
-2. **➕ 新しい人物を追加**をクリック
-3. 詳細を入力:
-   - **名前**: フルネーム
-   - **性別**: 男性、女性、不明
-   - **生年月日**: `YYYY-MM-DD`形式（例：`1990-05-15`）
-   - **故人**: 故人の場合はチェック
-   - **没年月日**: `YYYY-MM-DD`形式（故人の場合のみ）
-   - **メモ**: 追加メモ
-4. **更新**をクリックして保存
-
-#### 関係の追加
-
-1. リストから人物を選択
-2. **関係**セクションまでスクロール
-3. 既存の関係を表示:
-   - **親**: 父親、母親、またはその他の親（関係の種類付き）
-   - **配偶者**: 結婚年月日/メモ付き
-   - ✏️ボタンで関係の種類や配偶者メモを編集
-   - ❌ボタンで関係を削除
-4. 新しい関係を追加:
-   - **親を追加**: 親を選択し、関係の種類を指定（実親/養親）
-   - **子を追加**: 子を選択し、関係の種類を指定
-   - **配偶者を追加**: 配偶者を選択し、結婚年月日/メモを追加
-
-#### 家族グループの作成
-
-1. **家族**タブに移動
-2. **➕ 新しい家族を追加**をクリック
-3. 家族名を入力し、色を選択
-4. ドロップダウンから家族メンバーを選択
-5. **更新**をクリックして保存
-
-#### イベントの追加
-
-1. **イベント**タブに移動
-2. **➕ 新しいイベントを追加**をクリック
-3. 詳細を入力:
-   - **名前**: イベント名
-   - **日付**: `YYYY-MM-DD`形式（任意）
-   - **説明**: イベントの詳細
-   - **色**: カスタムカラーを選択
-4. **追加**をクリックしてイベントを作成
-5. 人物をイベントにリンク:
-   - イベントを選択
-   - ドロップダウンから人物を選択
-   - 関係の種類を選択: 直線、矢印 → 人物、または矢印 ← 人物
-   - 任意でメモを追加
-   - **追加**をクリックしてリンクを作成
-
-### キャンバスの操作
-
-- **パン**: キャンバスの空白部分をクリック＆ドラッグ
-- **ズーム**: Ctrlキーを押しながらマウスホイールをスクロール
-- **ノード移動**: 任意の人物ノードをクリック＆ドラッグ
-- **人物選択**: ノードをクリックして選択・編集
-
-### 設定
-
-**設定**タブで以下を設定可能:
-- **言語**: 日本語と英語を切り替え
-- **グリッド**: グリッド表示の切替とグリッドサイズの調整
-- **レイアウト**: すべての位置を自動計算レイアウトにリセット
-
-#### 設定ファイル（TOML）
-
-- **保存場所**: `.family-tree-creator/settings.toml`
-- **読込タイミング**: アプリ起動時に自動読込
-- **保存タイミング**: 設定タブの値を変更したときに自動保存
-- **ファイルがない場合**: デフォルト設定を使用
-
-保存されるキーは以下です:
-
-```toml
-language = "Japanese"          # Japanese | English
-show_grid = true                # true | false
-grid_size = 50.0                # 10.0 - 200.0
-node_color_theme = "Default"   # Default | HighContrast
-```
-
-## 🏗️ プロジェクト構成
-
-```
-family-tree-creator/
-├── src/
-│   ├── main.rs       # エントリーポイント
-│   ├── app.rs        # アプリケーション状態
-│   ├── ui/           # UIモジュール（トレイトベース）
-│   │   ├── persons_tab.rs
-│   │   ├── families_tab.rs
-│   │   ├── events_tab.rs
-│   │   ├── settings_tab.rs
-│   │   └── canvas.rs
-│   └── core/         # コアドメインロジック
-│       ├── tree.rs   # データモデル
-│       ├── layout.rs # レイアウトエンジン
-│       └── i18n.rs   # 国際化
-├── examples/
-│   └── sample.json   # サンプル家系図データ
-├── Cargo.toml
-└── README.md
-```
-
-アプリケーションは**トレイトベースUIアーキテクチャ**を使用しています。各UIコンポーネント（人物タブ、家族タブ、イベントタブ、設定、キャンバス）は`App`構造体上のトレイトとして実装され、UIコードをモジュラーで保守しやすい状態に保っています。コアドメインロジックは`core/`モジュールに分離されています。
-
-## 🛠️ 技術スタック
-
-- **言語**: Rust 2024 edition
-- **GUIフレームワーク**: [egui](https://github.com/emilk/egui) 0.33.3 / [eframe](https://github.com/emilk/egui/tree/master/crates/eframe) 0.33.3
-- **シリアライゼーション**: [serde](https://serde.rs/) with JSON
-- **ID生成**: [uuid](https://github.com/uuid-rs/uuid)
-
-### 主な依存関係
-
-```toml
-[dependencies]
-eframe = "0.33.3"
-egui = "0.33.3"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-uuid = { version = "1.11", features = ["v4", "serde"] }
-```
-
-## 📊 データ形式
-
-家系図はJSON形式で以下の構造で保存されます:
-
-```json
-{
-  "persons": {
-    "uuid": {
-      "id": "uuid",
-      "name": "山田太郎",
-      "gender": "Male",
-      "birth": "1990-05-15",
-      "deceased": false,
-      "death": null,
-      "memo": "メモ",
-      "position": [100.0, 200.0]
-    }
-  },
-  "edges": [
-    {
-      "parent": "parent-uuid",
-      "child": "child-uuid",
-      "kind": "biological"
-    }
-  ],
-  "spouses": [
-    {
-      "person1": "person1-uuid",
-      "person2": "person2-uuid",
-      "memo": "1990"
-    }
-  ],
-  "families": [
-    {
-      "id": "family-uuid",
-      "name": "山田家",
-      "members": ["uuid1", "uuid2"],
-      "color": [200, 150, 100]
-    }
-  ]
-}
-```
-
-## 🔮 ロードマップ
-
-計画中の機能については[TODO.md](TODO.md)を参照してください:
-
-- 古代家系図用のBC/AD表記
-- 拡張された日付入力（年のみの形式）
-- GEDCOM形式のインポート/エクスポート
-- 人物への写真添付
-- タイムラインビュー
-- 印刷用レイアウト
-
-## 🤝 貢献
-
-貢献を歓迎します！プルリクエストをお気軽に送信してください。
-
-1. リポジトリをフォーク
-2. フィーチャーブランチを作成 (`git checkout -b feature/AmazingFeature`)
-3. 変更をコミット (`git commit -m 'Add some AmazingFeature'`)
-4. ブランチにプッシュ (`git push origin feature/AmazingFeature`)
-5. プルリクエストを開く
-
-## 📝 ライセンス
-
-このプロジェクトはMITライセンスの下でライセンスされています - 詳細はLICENSEファイルを参照してください。
-
-## 🙏 謝辞
-
-- [egui](https://github.com/emilk/egui) - イミディエイトモードGUIフレームワーク
-- [eframe](https://github.com/emilk/egui/tree/master/crates/eframe) - egui用アプリケーションフレームワーク
-- 優れたツールとライブラリを提供するRustコミュニティ
-
-## 📧 連絡先
-
-プロジェクトリンク: [https://github.com/yourusername/family-tree-creator](https://github.com/yourusername/family-tree-creator)
-
----
-
-**注意**: これはMVP（Minimum Viable Product）版です。今後のリリースでさらなる機能を追加予定です！
+今後の要求は [TODO.md](TODO.md) と[再設計ロードマップ](docs/superpowers/plans/2026-09-19-family-tree-redesign-roadmap.md)に記録しています。

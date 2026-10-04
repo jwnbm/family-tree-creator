@@ -98,6 +98,9 @@ Check 'assembled package preserves notice bytes, reports unresolved crate and ha
     Equal $manifest.unresolved.Count 1
     Equal $manifest.unresolved[0].crate 'fixture-missing@1.0.0'
     Equal $manifest.executable_sha256 (Get-FileHash (Join-Path $fixture 'workspace/acceptance-package/existing/keep.txt') -Algorithm SHA256).Hash
+    Equal (Test-Path -LiteralPath (Join-Path $output 'family-tree-creator.exe')) $true
+    Equal (Test-Path -LiteralPath (Join-Path $output 'slint_app.exe')) $false
+    Equal (Get-FileHash (Join-Path $output 'family-tree-creator.exe')).Hash $manifest.executable_sha256
     Equal (Get-FileHash (Join-Path $output 'docs/dependency-notices/crates/fixture-notices-1.0.0/fonts/Hack-Regular.txt')).Hash (Get-FileHash (Join-Path $fixture 'supplied/fonts/Hack-Regular.txt')).Hash
     Equal (@(Get-MissingNoticeLinks $output)).Count 0
     Equal (Select-String -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Pattern 'MANIFEST.json' -Quiet) $true

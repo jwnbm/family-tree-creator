@@ -29,7 +29,7 @@ cargo test --release -j 1 --test canvas_render_performance rendered_pan_5000 -- 
 cargo test --release -j 1 --test canvas_render_performance rendered_zoom_5000 -- --ignored --nocapture --test-threads=1
 ```
 
-For dev-build runtime diagnostics, set `FAMILY_TREE_FRAME_TELEMETRY=1` before running `slint_app`. Only debug builds install this opt-in notifier. It reports median/p95 intervals for batches of 120 rendered callbacks; idle periods may appear in the intervals. These rolling diagnostics do not count a complete ten-second zoom workload or establish its FPS. Release builds contain no runtime telemetry module.
+For dev-build runtime diagnostics, set `FAMILY_TREE_FRAME_TELEMETRY=1` before `cargo run -j 1`. Slint is now the default executable (`family-tree-creator`); any `slint_app` build/launch evidence below is historical pre-cutover evidence. Only debug builds install this opt-in notifier. It reports median/p95 intervals for batches of 120 rendered callbacks; idle periods may appear in the intervals. These rolling diagnostics do not count a complete ten-second zoom workload or establish its FPS. Release builds contain no runtime telemetry module.
 
 ### Historical pre-zoom-review qualification status
 

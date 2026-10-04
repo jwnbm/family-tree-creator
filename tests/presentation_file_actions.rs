@@ -1,3 +1,6 @@
+#[path = "support/legacy_sqlite.rs"]
+mod legacy_sqlite;
+
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession, RepositoryError},
     domain::{DomainCommand, PersonDraft, TreeDocument},
@@ -625,19 +628,12 @@ fn dialog_failure_preserves_state_and_emits_a_safe_notice() {
 #[test]
 fn real_legacy_conversion_keeps_source_bytes_and_only_opens_valid_v2() {
     use family_tree_creator::{
-        application::TreeRepository,
-        core::tree::FamilyTree,
-        infrastructure::{
-            sqlite_tree_repository::SqliteTreeRepository, sqlite_v2::SqliteDocumentRepository,
-        },
-        presentation::SqliteConverter,
+        infrastructure::sqlite_v2::SqliteDocumentRepository, presentation::SqliteConverter,
     };
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("legacy.sqlite");
     let destination = dir.path().join("v2.sqlite");
-    SqliteTreeRepository
-        .save(source.to_str().unwrap(), &FamilyTree::default())
-        .unwrap();
+    legacy_sqlite::create_empty(&source).unwrap();
     let original = std::fs::read(&source).unwrap();
     let c = AppController::new(DocumentSession::new(SqliteDocumentRepository::new()));
     let dialogs = Rc::new(Dialogs::default());

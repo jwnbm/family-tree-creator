@@ -5,10 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-eframe = "0.33.3"
-egui = "0.33.3"
 serde = { version = "1.0.228", features = ["derive", "rc"] }
-serde_json = "1.0.149"
 uuid = { version = "1.19.0", features = ["v4", "serde"] }
 rfd = "0.15"
 image = "0.25"
@@ -28,6 +25,7 @@ tracing-subscriber = "0.3"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
+serde_json = "1.0.149"
 sha2 = "0.10"
 i-slint-core = "=1.18.0"
 

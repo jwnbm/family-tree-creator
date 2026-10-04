@@ -1,47 +1,40 @@
-use family_tree_creator::app::App;
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
-fn main() -> eframe::Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Family Tree")
-            .with_inner_size([1100.0, 700.0]),
-        ..Default::default()
-    };
-    eframe::run_native(
-        "Family Tree",
-        options,
-        Box::new(|cc| {
-            // 日本語フォントが含まれるようにする
-            setup_fonts(&cc.egui_ctx);
-            Ok(Box::new(App::default()))
-        }),
-    )
-}
+use family_tree_creator::{
+    application::DocumentSession,
+    infrastructure::sqlite_v2::SqliteDocumentRepository,
+    presentation::{AppController, MainWindow, SafeLogLayer},
+};
+use slint::ComponentHandle;
+use tracing_subscriber::prelude::*;
 
-fn setup_fonts(ctx: &eframe::egui::Context) {
-    let mut fonts = eframe::egui::FontDefinitions::default();
+fn main() -> Result<(), slint::PlatformError> {
+    let logs = SafeLogLayer::default();
+    let _ = tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer())
+        .with(logs.clone())
+        .try_init();
 
-    // Noto Sans JPフォントを追加
-    fonts.font_data.insert(
-        "noto_sans_jp".to_owned(),
-        std::sync::Arc::new(eframe::egui::FontData::from_static(include_bytes!(
-            "../fonts/NotoSansJP-Regular.ttf"
-        ))),
+    let session = DocumentSession::new(SqliteDocumentRepository::new());
+    let controller = AppController::new(session);
+    let window = MainWindow::new()?;
+    #[cfg(debug_assertions)]
+    if std::env::var_os("FAMILY_TREE_FRAME_TELEMETRY").is_some()
+        && let Err(error) =
+            family_tree_creator::presentation::canvas::telemetry::attach(window.window())
+    {
+        tracing::debug!(target: "canvas", %error, "render telemetry unavailable");
+    }
+    controller.bind(&window);
+    let log_model = controller.operation_log();
+    let timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(200),
+        move || log_model.drain(&logs),
     );
-
-    // Proportionalフォントファミリーの最優先に設定
-    fonts
-        .families
-        .entry(eframe::egui::FontFamily::Proportional)
-        .or_default()
-        .insert(0, "noto_sans_jp".to_owned());
-
-    // Monospaceフォントファミリーにも追加
-    fonts
-        .families
-        .entry(eframe::egui::FontFamily::Monospace)
-        .or_default()
-        .push("noto_sans_jp".to_owned());
-
-    ctx.set_fonts(fonts);
+    if let Err(error) = controller.load_settings_from_default_path() {
+        controller.report_settings_error(&error);
+    }
+    window.run()
 }

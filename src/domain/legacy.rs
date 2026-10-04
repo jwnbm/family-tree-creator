@@ -1,4 +1,4 @@
-//! Loss-aware conversion at the boundary between the legacy egui tree and the domain model.
+//! Loss-aware conversion at the boundary between the legacy v1 tree and the domain model.
 
 use std::collections::BTreeSet;
 
