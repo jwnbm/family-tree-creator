@@ -7,6 +7,7 @@ pub mod geometry;
 pub mod graph;
 pub mod group;
 pub mod ids;
+pub mod layout;
 pub mod legacy;
 pub mod person;
 pub mod relationship;
