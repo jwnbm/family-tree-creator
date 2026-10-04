@@ -16,7 +16,7 @@ The central viewport is 1920×1080 at zoom 1 with pan (-19040, -6960). The exist
 
 Scene timing measures 300 warmed `SceneBuilder::build` calls and gates nearest-rank p95 ≤33 ms. Controller pan timing includes model publication but is not rendered FPS. SQLite load/save, layout, index creation, selection, and completed drags are additional observations, without invented thresholds.
 
-The native harness shows a real MainWindow, warms up for one second, then pans sinusoidally for ten seconds and terminates itself. `AfterRendering` notifications count completed render callbacks; intervals include scheduling and presentation gaps. Separate BeforeRendering→AfterRendering durations exclude buffer swap, as documented by Slint 1.18. Neither measurement proves scanout/presentation FPS. The gate requires ≥30 completed rendered callbacks per second, ≤400 published nodes, and no index rebuild during pan.
+The native harness shows a real MainWindow, warms up for one second, then pans sinusoidally for ten seconds and terminates itself. It validates the resize-callback-updated canvas size as 1920×1080 (±1 logical pixel per dimension) at sampling start, every measured timer tick, and completion. Invalid size stores a failure and quits the event loop before asserting outside the callback. `AfterRendering` notifications count completed render callbacks; intervals include scheduling and presentation gaps. Separate BeforeRendering→AfterRendering durations exclude buffer swap, as documented by Slint 1.18. Neither measurement proves scanout/presentation FPS. The gate requires ≥30 completed rendered callbacks per second, ≤400 published nodes, and no index rebuild during pan.
 
 ## Reproduction
 
@@ -32,11 +32,11 @@ For dev-build runtime diagnostics, set `FAMILY_TREE_FRAME_TELEMETRY=1` before ru
 
 ## Evidence
 
-### Approved native dev run, final fixture
+### Historical approved native dev run — workload qualification invalidated
 
-`cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` ran with desktop escalation approval and exited 0. The process printed pid 5592, backend winit, renderer femtovg, GraphicsAPI::NativeOpenGL, dev profile, scale 1, logical window 2650×1182, and actual canvas 1920×1080. One background single-job release dependency build was active; this is provisional evidence, not an isolated representative-machine qualification.
+`cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` ran with desktop escalation approval and exited 0. The process printed pid 5592, backend winit, renderer femtovg, GraphicsAPI::NativeOpenGL, dev profile, scale 1, logical window 2650×1182, and an initial controller viewport of 1920×1080 **before the event loop**. Review found that later resize callbacks replace this size. A strengthened approved rerun with the same window request proved the actual canvas was **1920×1060**, and rejected it before sampling. The prior 1920×1080 claim is invalid; these historical rates are reference only and do not qualify the target workload. One background single-job release dependency build was active.
 
-- 452 AfterRendering callbacks in the ten-second sampling window: **45.20 rendered callbacks/sec**, passing the ≥30 gate.
+- 452 AfterRendering callbacks in the ten-second sampling window: **45.20 rendered callbacks/sec**, not a qualified 1920×1080 gate result.
 - Frame intervals: 451 samples, median **21.948 ms**, p95 **24.522 ms**.
 - BeforeRendering→AfterRendering: 452 samples, median **16.996 ms**, p95 **19.233 ms**, excluding buffer swap.
 - Maximum people rows **255** including buffer, nine reculls, zero index rebuilds.
@@ -76,15 +76,24 @@ The final release canvas command was repeated after the mechanical strict-lint c
 
 SQLite save 1521.672 ms / load 913.512 ms; layout 6.269 ms; bulk indexes 5.964 ms. Max 255 people / 577 edges; zero buffered-pan reculls, index rebuilds, structural/reset notifications; 76,245 people-row / 172,523 edge-row changes. A concurrent single-job full-suite build was active. The name-only fixture's before/after timing differences are ordinary run variation, not evidence of photo-driven scene improvement.
 
-### Approved post-optimization native run
+### Historical post-optimization native run — workload qualification invalidated
 
-The native dev command above was run once more with desktop escalation approval and the retained code, exiting 0 (1/1, whole test 26.33 s). pid 28784; winit/femtovg / NativeOpenGL / dev / scale 1; actual canvas 1920×1080. A concurrent single-job release target build was active.
+The native dev command above was run once more with desktop escalation approval and the retained code, exiting 0 (1/1, whole test 26.33 s). pid 28784; winit/femtovg / NativeOpenGL / dev / scale 1. Its logged 1920×1080 was also the pre-event-loop controller size, not an asserted actual canvas; the same 2650×1182 request was subsequently proven to yield 1920×1060. These rates are reference only, not target-workload qualification. A concurrent single-job release target build was active.
 
 - **462** rendered callbacks / ten seconds = **46.20 rendered callbacks/sec**.
 - Frame intervals: n=461, median **21.606 ms**, p95 **23.822 ms**.
 - BeforeRendering→AfterRendering: n=462, median **16.842 ms**, p95 **18.571 ms**.
 - Max **255** people rows, **9** reculls, **0** index rebuilds.
 
-Scene p95, node bound, pan index stability, and actual rendered-callback FPS pass on this provisional host. Full functional/lint/build verification is recorded in the task report. The native runs use the dev profile; no release-rendered or display-scanout FPS is claimed.
+### Corrected approved native gate — actual size continuously verified
 
-The subsequent strict-lint normalization affected drag completion, incremental group moves, dirty-selection checks, and benchmark release guards; the native scripted-pan/render paths and production photo decode method were unchanged. The final release scene gate above includes that cleanup. No additional native timing run was needed.
+Review caught the false workload pass: the strengthened gate with the old height exited 1 in 16.63 s, reported actual 1920×1060 and zero measured ticks, and self-terminated before asserting outside the callback. The native menu reserves another 20 logical pixels beyond the 30+44px headers and 28px status bar. Only the test window request changed to 2650×1202; no production code changed.
+
+The same approved native dev command then exited 0 (1/1, whole test **26.75 s**). pid **8892**, winit/femtovg / NativeOpenGL / dev / scale **1**, logical window **2650×1202**. After warmup, sampling-start and final actual canvas were both **1920×1080**, with **454** validated timer ticks and no workload failure. A short targeted Clippy check overlapped startup, not the ten-second sampling interval.
+
+- **452** rendered callbacks / ten seconds = **45.20 rendered callbacks/sec**, passing the target-workload gate.
+- Frame intervals: n=451, median **22.126 ms**, p95 **24.946 ms**.
+- BeforeRendering→AfterRendering: n=452, median **17.303 ms**, p95 **19.606 ms**.
+- Max **255** people rows, **9** reculls, **0** index rebuilds.
+
+The focused size-validation regression failed before implementation by accepting 1280×720, then passed for valid/rounding sizes while rejecting smaller and nonfinite sizes (including 1920×1060). Targeted strict Clippy and formatting passed. The original 282-pass full-suite result applies to the production commit; only this harness and evidence changed afterward, and no full-suite rerun was requested. Scene p95, node bound, pan index stability, and now size-qualified rendered-callback FPS pass on this provisional host. Representative-machine qualification remains pending. Native evidence uses the dev profile; no release-rendered or display-scanout FPS is claimed.

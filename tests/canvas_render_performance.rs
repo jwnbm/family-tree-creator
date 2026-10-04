@@ -4,6 +4,7 @@ mod large_fixture;
 
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession},
+    domain::geometry::Size,
     infrastructure::sqlite_v2::SqliteDocumentRepository,
     presentation::{AppController, MainWindow},
 };
@@ -23,6 +24,36 @@ struct Frames {
     render_times: Vec<Duration>,
     count: usize,
     graphics: String,
+}
+
+fn validate_render_workload_size(size: Size) -> Result<(), String> {
+    // Allow only logical-pixel rounding, not a smaller rendering workload.
+    if (size.width - 1920.0).abs() <= 1.0 && (size.height - 1080.0).abs() <= 1.0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "actual canvas {size:?} is not approximately 1920x1080 (tolerance 1 logical pixel)"
+        ))
+    }
+}
+
+#[test]
+fn render_workload_size_rejects_smaller_actual_canvas() {
+    for (width, height, valid) in [
+        (1920.0, 1080.0, true),
+        (1919.5, 1080.5, true),
+        (1280.0, 720.0, false),
+        (1920.0, 900.0, false),
+        (1920.0, 1060.0, false),
+        (1600.0, 1080.0, false),
+        (f32::NAN, 1080.0, false),
+    ] {
+        assert_eq!(
+            validate_render_workload_size(Size { width, height }).is_ok(),
+            valid,
+            "actual canvas {width}x{height}"
+        );
+    }
 }
 
 fn percentiles(label: &str, values: &mut [Duration]) {
@@ -52,9 +83,12 @@ fn rendered_pan_5000() {
     let controller = AppController::new(DocumentSession::open(repo, &path).unwrap());
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
+    // This native backend also reserves 20px for the menu, besides the
+    // 30px + 44px headers and 28px status bar. Validate the resulting canvas
+    // after layout rather than treating this request as the measured size.
     window
         .window()
-        .set_size(slint::LogicalSize::new(2650.0, 1182.0));
+        .set_size(slint::LogicalSize::new(2650.0, 1202.0));
     controller.set_canvas_viewport(large_fixture::central_viewport());
     let frames = Rc::new(RefCell::new(Frames::default()));
     let notifier_frames = frames.clone();
@@ -85,7 +119,7 @@ fn rendered_pan_5000() {
         .expect("native renderer must support rendering notifications");
     window.show().unwrap();
     println!(
-        "render harness pid={} backend=winit renderer=femtovg profile={} scale={} logical_window={:?} viewport={:?}",
+        "render harness pid={} backend=winit renderer=femtovg profile={} scale={} logical_window={:?} initial_requested_viewport={:?}",
         std::process::id(),
         if cfg!(debug_assertions) {
             "dev"
@@ -108,23 +142,37 @@ fn rendered_pan_5000() {
     let culls = controller.canvas_scene_builds();
     let max_nodes = Rc::new(std::cell::Cell::new(0usize));
     let nodes = max_nodes.clone();
+    let workload_failure = Rc::new(RefCell::new(None::<String>));
+    let tick_failure = workload_failure.clone();
+    let measured_ticks = Rc::new(std::cell::Cell::new(0usize));
+    let ticks = measured_ticks.clone();
     timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(8),
         move || {
             let elapsed = start.elapsed();
+            let mut viewport = tick_controller.canvas_viewport();
+            if elapsed >= Duration::from_secs(1) {
+                if let Err(error) = validate_render_workload_size(viewport.size) {
+                    *tick_failure.borrow_mut() = Some(error);
+                    // Quit first; asserting inside a callback could strand the native loop.
+                    let _ = slint::quit_event_loop();
+                    return;
+                }
+                ticks.set(ticks.get() + 1);
+            }
             if tick_frames
                 .borrow()
                 .start
                 .is_some_and(|start| start.elapsed() >= Duration::from_secs(10))
             {
-                slint::quit_event_loop().unwrap();
+                let _ = slint::quit_event_loop();
                 return;
             }
             if elapsed >= Duration::from_secs(1) && tick_frames.borrow().start.is_none() {
+                println!("sampling_start_actual_canvas={:?}", viewport.size);
                 tick_frames.borrow_mut().start = Some(Instant::now());
             }
-            let mut viewport = tick_controller.canvas_viewport();
             let phase = elapsed.as_secs_f32() * std::f32::consts::TAU / 5.0;
             viewport.pan.x = large_fixture::central_viewport().pan.x + phase.sin() * 2400.0;
             viewport.pan.y = large_fixture::central_viewport().pan.y + phase.cos() * 600.0;
@@ -138,6 +186,18 @@ fn rendered_pan_5000() {
     slint::run_event_loop().unwrap();
     timer.stop();
     window.hide().unwrap();
+    let actual_size = controller.canvas_viewport().size;
+    println!(
+        "sampling_final_actual_canvas={actual_size:?} checked_ticks={} workload_failure={:?}",
+        measured_ticks.get(),
+        workload_failure.borrow()
+    );
+    assert!(
+        workload_failure.borrow().is_none(),
+        "native rendering workload invalid: {:?}",
+        workload_failure.borrow()
+    );
+    validate_render_workload_size(actual_size).expect("final actual rendering workload");
     let mut frames = frames.borrow_mut();
     let fps = frames.count as f64 / 10.0;
     println!(
