@@ -86,20 +86,30 @@ Date: **2026-10-04**. Tested source revision: base **710e964** plus the frozen T
 | `cargo test -j 1 --test presentation_about -- --nocapture` | 0 / PASS | **1 passed**: lifecycle preserves editor; Japanese app About and date qualifier distinct; English both About |
 | `cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture` | 0 / PASS | **1 passed**, 4.12s; scene p95 **0.087 ms**, max **255 nodes / 577 edges**, zero buffered-pan index rebuilds |
 | `cargo build -j 1 --bin slint_app` | 0 / PASS | Candidate dev executable builds; 0.34s |
-| `cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` | 0 / PASS, approved desktop execution | **1 passed**, 26.66s; **45.40 rendered callbacks/sec**; actual **1920×1080**, **456 validated ticks**, no workload failure; max **255 nodes**, 9 reculls, **0 index rebuilds** |
+| `cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1` | 0 / PASS, approved desktop execution, pan-only | **1 passed**, 26.66s; **45.40 rendered callbacks/sec during pan at fixed zoom 1**; actual **1920×1080**, **456 validated ticks**, no workload failure; max **255 nodes**, 9 reculls, **0 index rebuilds**; zoom FPS not measured |
 
 The full-suite ignored tests are `performance_photo_cold_cache`, `performance_5000`, and `rendered_pan_5000`. Scene and native gates were explicitly run as shown; photo timing was not repeated because the photo implementation is unchanged and its prior release evidence remains in the baseline. Native final-source evidence: pid **28200**, winit/femtovg, NativeOpenGL, dev profile, scale **1**, window **2650×1202**, start/final canvas **1920×1080**, **454 completed render callbacks over ten seconds**, no overlapping Cargo workload. Render intervals n=453 median/p95 **22.075/25.060 ms**; BeforeRendering→AfterRendering n=454 **17.217/19.223 ms**, excluding buffer swap. This confirms the final UI's provisional native workload, not scanout FPS or representative-machine acceptance.
 
 Automated release observations without agreed thresholds: SQLite save/load **1292.307/893.530 ms**; layout/index construction **6.476/5.450 ms**; selection median/p95 **5.590/5.929 ms**; committed drag median/p95 **1.767/2.877 ms**. The gate script parses successfully and never deletes files; the equivalent commands were executed individually above. Its focused release-target deviation is explicitly approved and documented.
 
-The fixed workload is 5,000 people / 10,000 relationships, 1920×1080 actual canvas at zoom 1, buffer included, at most 400 published nodes, scene p95 at most 33 ms, no pan index rebuild, and at least 30 rendered callbacks/sec. [Performance baseline](../performance-baseline.md) records the prior size-qualified **45.20** result and the final UI's fresh **45.40 rendered callbacks/sec on the current provisional host**, not representative-machine approval, release rendering, or scanout FPS. The user must agree the representative Windows PC and load/save thresholds, then record performance and perceived selection/drag-start latency there. The fresh native gate checks the final UI's new top-level menu/conditional About overlay geometry; it remains automated provisional-host evidence, separate from manual parity.
+The fixed pan workload is 5,000 people / 10,000 relationships, 1920×1080 actual canvas at zoom 1, buffer included, at most 400 published nodes, scene p95 at most 33 ms, no pan index rebuild, and at least 30 rendered callbacks/sec. The ≤400 node bound belongs to this fixed-zoom-1 fixture, not every zoom level: the world-space buffer and visible count change with zoom. [Performance baseline](../performance-baseline.md) records the prior size-qualified **45.20** result and the final UI's fresh **45.40 rendered callbacks/sec during pan only on the current provisional host**, not measured zoom FPS, representative-machine approval, release rendering, or scanout FPS. The user must agree the representative Windows PC and load/save thresholds, then record both pan and zoom performance and perceived selection/drag-start latency there. The fresh native gate checks the final UI's new top-level menu/conditional About overlay geometry; it remains automated provisional-host evidence, separate from manual parity.
 
-When a representative PC is agreed, run alone on its interactive desktop and capture printed actual canvas size/backend/renderer/profile:
+When a representative PC is agreed, run these scene and **pan-only** commands alone on its interactive desktop and capture printed actual canvas size/backend/renderer/profile. Neither command measures rendered zoom FPS:
 
 ```powershell
 cargo test --release -j 1 --test canvas_performance performance_5000 -- --ignored --nocapture
 cargo test -j 1 --test canvas_render_performance rendered_pan_5000 -- --ignored --nocapture --test-threads=1
 ```
+
+### ZP1 — measured zoom qualification: PENDING
+
+C1/C4 test zoom function and LOD appearance, not the required **≥30 FPS during zoom**. `rendered_pan_5000` changes only pan; the gate script and commands above do not satisfy ZP1. A separate rendering-notification zoom measurement harness is not currently available. Implement it, record its exact ready-to-run command and source commit, and execute it before legacy deletion; this documentation checkpoint does not implement it or claim a zoom pass.
+
+On the user-agreed Windows machine, run the future native zoom harness alone on the interactive desktop with the same deterministic **5,000 people / 10,000 relationships** fixture and an **actual 1920×1080 canvas** (±1 logical pixel, validated after layout, at sampling start/every update/end). Start at the central viewport without offscreen selection. Drive timed Ctrl+wheel-equivalent zoom around canvas center `(960,540)`, retaining the world point under the pointer: on an 8 ms requested timer cadence, sweep logarithmically **0.3 → 3.0 → 0.3 every five seconds**. Invoke the actual control-wheel callback with finite `dx=0`, `control=true`, and `dy=600*ln(next_zoom/current_zoom)`, rather than bypassing zoom behavior. Record observed zoom extrema and crossings of distant `<0.5`, medium `0.5..<1.5`, and near `≥1.5` LOD bands. Scheduling may delay timer ticks; count completed renders, not requested updates.
+
+Warm up for at least one second, then sample a full **ten seconds** of continuous zoom (two complete five-second sweeps) using monotonic start/end timestamps and Slint `AfterRendering` notifications, requesting redraw after each update. Capture completed callback count and actual sample duration; calculate FPS as count / measured seconds, and require **≥30 completed rendered callbacks/sec during the measured zoom workload**. Record frame-interval median/p95, actual canvas size, machine/OS/GPU, backend, renderer/graphics API, build profile, scale, source commit, command/exit, zoom extrema/LOD crossings, max published nodes and scene/index activity. Frame p95 is recorded evidence, not a newly invented threshold; the fixed-zoom-1 ≤400 bound is not an all-zoom assertion. These notifications are the same rendered-FPS proxy used by the pan gate, not display-scanout FPS.
+
+Runtime `FAMILY_TREE_FRAME_TELEMETRY=1` only logs rolling 120-callback median/p95 intervals (which may include idle time); it cannot establish this ten-second FPS result. No existing command or rolling interval report may be relabeled a zoom pass. Keep ZP1 **PENDING** until the separate measurement exists and passes on the agreed machine, alongside the separate pan qualification and subjective selection/drag checks.
 
 ## Distribution and final cutover gates
 
@@ -109,7 +119,8 @@ Application code remains MIT. Slint desktop distribution uses **LicenseRef-Slint
 | --- | --- |
 | Automated pre-deletion commands | PASS — final command evidence above; focused release variant approved |
 | Every manual row F1–S1 | PENDING |
-| Representative-PC agreement and performance qualification | PENDING |
+| Representative-PC agreement and performance qualification (pan and measured zoom) | PENDING |
+| ZP1 ≥30 FPS zoom measurement harness + agreed-machine execution | PENDING — not implemented/measured by existing pan commands |
 | Packaged dependency notices + actual Help/About inspection | PENDING |
 | Replace entry point/delete listed obsolete modules/dependencies | DEFERRED until all above pass |
 | Post-deletion fmt/strict Clippy/full suite and inverse dependencies | DEFERRED; egui/eframe/runtime serde_json still intentionally present |
