@@ -762,3 +762,36 @@ msgstr "Apply or discard changes before changing document history?"
 
 msgid "Could not change document history. Correct invalid edits or cancel."
 msgstr "Could not change document history. Correct invalid edits or cancel."
+
+msgid "Apply these changes?"
+msgstr "Apply these changes?"
+
+msgid "Discard these changes? Unsaved edits will be lost."
+msgstr "Discard these changes? Unsaved edits will be lost."
+
+msgid "Group memberships will be removed. People will be retained."
+msgstr "Group memberships will be removed. People will be retained."
+
+msgid "Event participations will be removed. People will be retained."
+msgstr "Event participations will be removed. People will be retained."
+
+msgid "The union and its memberships will be removed. People will be retained."
+msgstr "The union and its memberships will be removed. People will be retained."
+
+msgid "Delete this group?"
+msgstr "Delete this group?"
+
+msgid "Delete this event?"
+msgstr "Delete this event?"
+
+msgid "Delete this parent-child relationship?"
+msgstr "Delete this parent-child relationship?"
+
+msgid "Delete this union?"
+msgstr "Delete this union?"
+
+msgid "Remove this participation or membership?"
+msgstr "Remove this participation or membership?"
+
+msgid "Cancel to return to editing and correct the fields."
+msgstr "Cancel to return to editing and correct the fields."

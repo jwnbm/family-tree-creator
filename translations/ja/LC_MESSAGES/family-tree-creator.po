@@ -766,3 +766,36 @@ msgstr "文書の履歴を移動する前に、変更を適用または破棄し
 
 msgid "Could not change document history. Correct invalid edits or cancel."
 msgstr "文書の履歴を移動できませんでした。入力内容を修正するか、キャンセルしてください。"
+
+msgid "Apply these changes?"
+msgstr "変更を適用しますか？"
+
+msgid "Discard these changes? Unsaved edits will be lost."
+msgstr "変更を破棄しますか？未適用の編集内容は失われます。"
+
+msgid "Group memberships will be removed. People will be retained."
+msgstr "グループと所属情報を削除します。人物は削除されません。"
+
+msgid "Event participations will be removed. People will be retained."
+msgstr "イベントと参加情報を削除します。人物は削除されません。"
+
+msgid "The union and its memberships will be removed. People will be retained."
+msgstr "関係とその参加情報を削除します。人物は削除されません。"
+
+msgid "Delete this group?"
+msgstr "このグループを削除しますか？"
+
+msgid "Delete this event?"
+msgstr "このイベントを削除しますか？"
+
+msgid "Delete this parent-child relationship?"
+msgstr "この親子関係を削除しますか？"
+
+msgid "Delete this union?"
+msgstr "この婚姻・パートナー関係を削除しますか？"
+
+msgid "Remove this participation or membership?"
+msgstr "この参加・所属を解除しますか？"
+
+msgid "Cancel to return to editing and correct the fields."
+msgstr "「キャンセル」で編集に戻り、入力内容を修正してください。"

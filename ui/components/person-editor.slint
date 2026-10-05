@@ -54,7 +54,7 @@ export component PersonEditor inherits Rectangle {
                     HistoryTextEdit { enabled: root.editing-enabled; text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
                     ThemedButton { enabled: root.editing-enabled; text: @tr("Import photo"); clicked => { root.photo-import-requested(); } }
                 }
-                if root.selected-tab == 1 : RelationshipEditor { enabled: root.enabled && root.existing-person; }
+                if root.selected-tab == 1 : RelationshipEditor { enabled: root.enabled && root.existing-person; person-name: root.data.name; }
                 if root.selected-tab == 1 && !root.existing-person : Text { text: @tr("Apply the person before editing relationships."); color: AppSettings.foreground; wrap: word-wrap; }
                 if root.selected-tab == 2 : VerticalLayout {
                     spacing: 8px;

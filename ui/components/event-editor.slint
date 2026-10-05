@@ -1,3 +1,4 @@
+import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
 import { HistoryTextEdit } from "history-text-input.slint";
 import { ScrollView, ListView, ComboBox } from "std-widgets.slint";
 import { ContentUi } from "../globals/content-ui.slint";
@@ -31,9 +32,9 @@ export component EventEditor inherits ScrollView {
                 LabeledInput { enabled: root.editing-enabled; label: @tr("Blue (0–255)"); value <=> ContentUi.event-form.blue; edited => { ContentUi.event-edited(ContentUi.event-form); } }
             }
             HorizontalLayout {
-                ThemedButton { text: @tr("Apply"); enabled: root.editing-enabled; primary: true; clicked => { ContentUi.event-apply(); } }
-                ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled; clicked => { ContentUi.event-discard(); } }
-                ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (ContentUi.selected-event != ""); clicked => { ContentUi.event-delete(ContentUi.selected-event); } }
+                ThemedButton { text: @tr("Apply"); enabled: root.editing-enabled; primary: true; clicked => { ConfirmationUi.request(ConfirmAction.event-apply, "", ContentUi.event-form.name); } }
+                ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.event-discard, "", ContentUi.event-form.name); } }
+                ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (ContentUi.selected-event != ""); clicked => { ConfirmationUi.request(ConfirmAction.event-delete, ContentUi.selected-event, ContentUi.event-form.name); } }
             }
             VerticalLayout {
                 spacing: 6px;
@@ -44,7 +45,7 @@ export component EventEditor inherits ScrollView {
                     Text { text: @tr("Line direction"); color: AppSettings.foreground; }
                     ComboBox { enabled: root.membership-enabled; model: [@tr("Person to event"), @tr("Event to person"), @tr("Plain line")]; current-index: person.direction; accessible-label: @tr("Line direction") + ": " + RelationshipUi.person-name(person.name); selected => { ContentUi.participation-update(person.id, self.current-index, person.note); } }
                     LabeledInput { enabled: root.membership-enabled; label: @tr("Memo"); accessible-name: @tr("Memo") + ": " + RelationshipUi.person-name(person.name); value: person.note; edited => { ContentUi.participation-update(person.id, person.direction, self.value); } }
-                    ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(person.name); clicked => { ContentUi.participation-remove(person.id); } }
+                    ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(person.name); clicked => { ConfirmationUi.request(ConfirmAction.event-participation-remove, person.id, RelationshipUi.person-name(person.name)); } }
                 } }
                 Text { text: @tr("Add event participant"); color: AppSettings.foreground; }
                 ListView { height: 150px; for person in ContentUi.event-targets : ThemedButton {

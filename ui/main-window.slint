@@ -1,16 +1,19 @@
+import { MessageDialog } from "components/message-dialog.slint";
+import { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
+export { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
 import { HistoryDialog } from "components/history-dialog.slint";
 import { HistoryLineEdit } from "components/history-text-input.slint";
 import { Navigation } from "components/navigation.slint";
 import { HistoryUi } from "globals/history-ui.slint";
 export { HistoryUi } from "globals/history-ui.slint";
-import { NoticeDialog, NoticeMessages } from "components/notice-dialog.slint";
+import { NoticeMessages } from "components/notice-dialog.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "components/notice-dialog.slint";
 import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
-import { ContentUi } from "globals/content-ui.slint";
+import { ContentUi, ContentErrorCode } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
 import { EventEditor } from "components/event-editor.slint";
 export { ContentUi, ContentErrorCode, GroupForm, EventForm, ParticipationRow } from "globals/content-ui.slint";
@@ -33,6 +36,16 @@ export { PersonField, PersonErrorCode, PersonIssue } from "globals/people-messag
 export { DateMessages } from "globals/date-messages.slint";
 
 export component MainWindow inherits Window {
+    // One dialog owns input, including when an apply opens a relationship warning.
+    private property <int> dialog-kind: root.file-confirmation ? 1 : root.delete-confirmation ? 2 : RelationshipUi.confirmation ? 3 : root.selection-confirmation ? 4 : ContentUi.confirmation ? 5 : ConfirmationUi.active ? 6 : root.notice-code != 0 ? 7 : 0;
+    out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible;
+    changed dialog-kind => { if root.dialog-kind != 0 { message-dialog.activate(); } }
+    changed modal-active => { if !root.modal-active { shortcuts.focus(); } }
+    public function resolve-action(accepted: bool) {
+        let action = ConfirmationUi.resolve(accepted);
+        if action == ConfirmAction.person-apply { root.person-applied(); }
+        else if action == ConfirmAction.person-discard { root.person-discarded(); }
+    }
     private property <bool> native-dark: AppSettings.dark-mode;
     init => { Palette.color-scheme = root.native-dark ? ColorScheme.dark : ColorScheme.light; }
     changed native-dark => { Palette.color-scheme = root.native-dark ? ColorScheme.dark : ColorScheme.light; }
@@ -99,7 +112,7 @@ export component MainWindow inherits Window {
     callback file-save-as();
     callback file-close();
     out property <[string]> file-menu-labels: [@tr("New"), @tr("Open"), @tr("Save"), @tr("Save as"), @tr("Close")];
-    out property <bool> file-menu-enabled: !root.file-confirmation && !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
+    out property <bool> file-menu-enabled: !root.modal-active;
     callback file-menu-selected(int);
     file-menu-selected(index) => {
         if root.file-menu-enabled {
@@ -118,6 +131,21 @@ export component MainWindow inherits Window {
     in-out property <bool> editor-visible;
     in-out property <bool> editor-dirty;
     in-out property <bool> selection-confirmation;
+    out property <string> selection-error-message: root.selection-confirmation
+        ? (root.people-error != "" ? root.people-error : RelationshipUi.error-message)
+        : ContentUi.error == ContentErrorCode.relationship-pending && RelationshipUi.error-message != ""
+            ? RelationshipUi.error-message
+            : ContentUi.error == ContentErrorCode.unsaved ? "" : ContentUi.error-message;
+    out property <[string]> selection-dialog-messages: [
+        root.selection-confirmation ? root.person-form.name
+            : ContentUi.group-dirty ? ContentUi.group-form.name
+            : ContentUi.event-dirty ? ContentUi.event-form.name : root.person-form.name,
+        root.selection-error-message,
+        root.people-error != root.selection-error-message ? root.people-error : "",
+        root.selection-error-message != "" ? @tr("Cancel to return to editing and correct the fields.") : "",
+        root.selection-confirmation ? @tr("Apply or discard changes before switching people?")
+            : @tr("Apply or discard changes before continuing.")
+    ];
     out property <bool> relationship-warning-visible: (root.selection-confirmation || ContentUi.confirmation) && RelationshipUi.confirmation;
     out property <bool> inspector-actions-enabled: !ContentUi.confirmation && !root.file-confirmation && !root.selection-confirmation && !root.delete-confirmation;
     in-out property <bool> delete-confirmation;
@@ -183,17 +211,17 @@ export component MainWindow inherits Window {
         }
         Menu {
             title: @tr("Edit");
-            MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.about-visible; activated => { HistoryUi.requested(0); } }
-            MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.about-visible; activated => { HistoryUi.requested(1); } }
+            MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(0); } }
+            MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(1); } }
         }
         Menu {
-            title: @tr("Help"); enabled: !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
+            title: @tr("Help"); enabled: !root.modal-active;
             MenuItem { title: root.about-label; activated => { root.about-open(); } }
         }
     }
 
     shortcuts := FocusScope {
-      enabled: !root.about-visible && !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
+      enabled: !root.modal-active;
       width: parent.width; height: parent.height;
       key-pressed(event) => {
         if event.modifiers.control && !HistoryUi.blocked && !root.file-confirmation {
@@ -240,29 +268,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        if root.file-confirmation || root.notice-code != 0 : NoticeDialog {
-            confirmation: root.file-confirmation; code: root.notice-code; warnings: root.notice-warnings;
-            resolved(choice) => { root.file-resolved(choice); }
-            dismissed => { root.notice-dismissed(); }
-        }
-        if ContentUi.confirmation : VerticalLayout {
-            padding: 8px; spacing: 6px;
-            if !root.relationship-warning-visible : VerticalLayout {
-                Text { text: @tr("Apply or discard changes before continuing."); color: AppSettings.foreground; }
-                HorizontalLayout {
-                    ThemedButton { text: @tr("Apply"); clicked => { ContentUi.selection-resolved(0); } }
-                    ThemedButton { text: @tr("Discard"); clicked => { ContentUi.selection-resolved(1); } }
-                    ThemedButton { text: @tr("Cancel"); clicked => { ContentUi.selection-resolved(2); } }
-                }
-            }
-            if root.relationship-warning-visible : VerticalLayout {
-                for warning in RelationshipUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
-                HorizontalLayout {
-                    ThemedButton { text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
-                    ThemedButton { text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
-                }
-            }
-        }
         if HistoryUi.failed && !HistoryUi.confirmation && !HistoryUi.warning-confirmation : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
         if ContentUi.error-message != "" : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
@@ -370,7 +375,7 @@ export component MainWindow inherits Window {
 
             if root.selected-section == 2 && !root.focus-canvas : GroupEditor { width: 296px; enabled: root.inspector-actions-enabled; }
             if root.selected-section == 3 && !root.focus-canvas : EventEditor { width: 296px; enabled: root.inspector-actions-enabled; }
-            if root.selected-section == 1 && !root.focus-canvas : RelationshipEditor { width: 296px; enabled: root.inspector-actions-enabled && root.selected-person-id != ""; }
+            if root.selected-section == 1 && !root.focus-canvas : RelationshipEditor { width: 296px; enabled: root.inspector-actions-enabled && root.selected-person-id != ""; person-name: root.person-form.name; }
             if root.selected-section == 4 || root.selected-section == 5 : Inspector {
                 width: 270px;
                 section-name: root.active-section-label;
@@ -386,50 +391,15 @@ export component MainWindow inherits Window {
                             color: AppSettings.foreground; wrap: word-wrap;
                         }
                     }
-                    if root.selection-confirmation : VerticalLayout {
-                        padding: 10px; spacing: 8px;
-                        if !root.relationship-warning-visible : VerticalLayout {
-                            Text { text: @tr("Apply or discard changes before switching people?"); color: AppSettings.foreground; wrap: word-wrap; }
-                            HorizontalLayout {
-                                ThemedButton { text: @tr("Apply"); clicked => { root.selection-resolved(0); } }
-                                ThemedButton { text: @tr("Discard"); clicked => { root.selection-resolved(1); } }
-                                ThemedButton { text: @tr("Cancel"); clicked => { root.selection-resolved(2); } }
-                            }
-                        }
-                        if root.relationship-warning-visible : VerticalLayout {
-                            for warning in RelationshipUi.warnings : Text {
-                                text: RelationshipUi.message(warning);
-                                color: AppSettings.foreground;
-                                wrap: word-wrap;
-                            }
-                            HorizontalLayout {
-                                ThemedButton { text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
-                                ThemedButton { text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
-                            }
-                        }
-                    }
-                    if root.delete-confirmation : VerticalLayout {
-                        padding: 10px; spacing: 8px;
-                        Text { text: @tr("Delete this person?"); color: AppSettings.foreground; }
-                        Text { text: @tr("Parentages: ") + root.impact-parentages; color: AppSettings.foreground; }
-                        Text { text: @tr("Union memberships: ") + root.impact-unions; color: AppSettings.foreground; }
-                        if root.impact-unions > 0 : Text { text: @tr("Unions left with fewer than two participants will be deleted."); color: AppSettings.foreground; wrap: word-wrap; }
-                        Text { text: @tr("Group memberships: ") + root.impact-groups; color: AppSettings.foreground; }
-                        Text { text: @tr("Event participations: ") + root.impact-events; color: AppSettings.foreground; }
-                        Text { text: root.impact-photo ? @tr("Photo reference will be removed; media is retained.") : @tr("No photo reference."); color: AppSettings.foreground; wrap: word-wrap; }
-                        HorizontalLayout {
-                            ThemedButton { text: @tr("Delete"); clicked => { root.person-delete-confirmed(); } }
-                            ThemedButton { text: @tr("Cancel"); clicked => { root.person-delete-cancelled(); } }
-                        }
-                    }
+
                     PersonEditor {
                         enabled: root.editor-visible && root.inspector-actions-enabled;
                         data <=> root.person-form;
                         dirty: root.editor-dirty;
                         existing-person: root.selected-person-id != "";
                         edited(data) => { root.person-edited(data); }
-                        applied => { root.person-applied(); }
-                        discarded => { root.person-discarded(); }
+                        applied => { ConfirmationUi.request(ConfirmAction.person-apply, "", root.person-form.name); }
+                        discarded => { ConfirmationUi.request(ConfirmAction.person-discard, "", root.person-form.name); }
                         delete-requested => { root.person-delete-requested(); }
                         photo-import-requested => { root.photo-import-requested(); }
                     }
@@ -446,8 +416,46 @@ export component MainWindow inherits Window {
       }
     }
     public function focus-history-dialog() { history-dialog.activate(); }
-    public function restore-history-focus() { shortcuts.focus(); }
+    public function restore-history-focus() {
+        if root.dialog-kind != 0 { message-dialog.activate(); }
+        else { shortcuts.focus(); }
+    }
     history-dialog := HistoryDialog { width: parent.width; height: parent.height; }
+    message-dialog := MessageDialog {
+        width: parent.width; height: parent.height;
+        active: root.dialog-kind != 0 && !HistoryUi.confirmation && !HistoryUi.warning-confirmation && !root.about-visible;
+        title: root.dialog-kind == 1 ? @tr("Save") : root.dialog-kind == 2 ? @tr("Delete") : root.dialog-kind == 3 ? @tr("Relationships") : root.dialog-kind == 6 ? ConfirmationUi.title : root.dialog-kind == 7 ? root.translated-title : @tr("Unsaved changes");
+        relationship-warnings: root.dialog-kind == 3;
+        messages: root.dialog-kind == 1 ? [root.notice-text, @tr("Save all changes before continuing?")]
+            : root.dialog-kind == 2 ? [@tr("Delete this person?"), root.person-form.name,
+                @tr("Parentages: ") + root.impact-parentages,
+                @tr("Union memberships: ") + root.impact-unions,
+                root.impact-unions > 0 ? @tr("Unions left with fewer than two participants will be deleted.") : "",
+                @tr("Group memberships: ") + root.impact-groups,
+                @tr("Event participations: ") + root.impact-events,
+                root.impact-photo ? @tr("Photo reference will be removed; media is retained.") : @tr("No photo reference.")]
+            : root.dialog-kind == 3 ? []
+            : root.dialog-kind == 4 || root.dialog-kind == 5 ? root.selection-dialog-messages
+            : root.dialog-kind == 6 ? [ConfirmationUi.subject, ConfirmationUi.message, ConfirmationUi.impact]
+            : [root.notice-text];
+        buttons: root.dialog-kind == 1 ? [@tr("Save"), @tr("Discard"), @tr("Cancel")]
+            : root.dialog-kind == 4 || root.dialog-kind == 5 ? [@tr("Apply"), @tr("Discard"), @tr("Cancel")]
+            : root.dialog-kind == 2 ? [@tr("Delete"), @tr("Cancel")]
+            : root.dialog-kind == 3 ? [@tr("Continue"), @tr("Cancel")]
+            : root.dialog-kind == 6 ? [ConfirmationUi.title, @tr("Cancel")]
+            : [@tr("Dismiss")];
+        cancel-index: root.dialog-kind == 1 || root.dialog-kind == 4 || root.dialog-kind == 5 ? 2 : root.dialog-kind == 7 ? 0 : 1;
+        resolved(choice) => {
+            if root.dialog-kind == 1 { root.file-resolved(choice); }
+            else if root.dialog-kind == 2 { if choice == 0 { root.person-delete-confirmed(); } else { root.person-delete-cancelled(); } }
+            else if root.dialog-kind == 3 { if choice == 0 { RelationshipUi.confirm(); } else { RelationshipUi.cancel(); } }
+            else if root.dialog-kind == 4 { root.selection-resolved(choice); }
+            else if root.dialog-kind == 5 { ContentUi.selection-resolved(choice); }
+            else if root.dialog-kind == 6 { root.resolve-action(choice == 0); }
+            else if root.dialog-kind == 7 { root.notice-dismissed(); }
+        }
+    }
+
     if root.about-visible : Rectangle {
         width: parent.width; height: parent.height;
         background: #00000080;

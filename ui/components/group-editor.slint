@@ -1,3 +1,4 @@
+import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
 import { ScrollView, ListView, CheckBox } from "std-widgets.slint";
 import { ContentUi } from "../globals/content-ui.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
@@ -24,16 +25,16 @@ export component GroupEditor inherits ScrollView {
                 LabeledInput { enabled: root.editing-enabled; label: @tr("Blue (0–255)"); value <=> ContentUi.group-form.blue; edited => { ContentUi.group-edited(ContentUi.group-form); } }
             }
             HorizontalLayout {
-                ThemedButton { text: @tr("Apply"); enabled: root.editing-enabled; primary: true; clicked => { ContentUi.group-apply(); } }
-                ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled; clicked => { ContentUi.group-discard(); } }
-                ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (ContentUi.selected-group != ""); clicked => { ContentUi.group-delete(ContentUi.selected-group); } }
+                ThemedButton { text: @tr("Apply"); enabled: root.editing-enabled; primary: true; clicked => { ConfirmationUi.request(ConfirmAction.group-apply, "", ContentUi.group-form.name); } }
+                ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.group-discard, "", ContentUi.group-form.name); } }
+                ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (ContentUi.selected-group != ""); clicked => { ConfirmationUi.request(ConfirmAction.group-delete, ContentUi.selected-group, ContentUi.group-form.name); } }
             }
             VerticalLayout {
                 spacing: 6px;
                 Text { text: @tr("Group members"); color: AppSettings.foreground; }
                 ListView { height: 150px; for member in ContentUi.members : HorizontalLayout {
                     Text { text: RelationshipUi.person-name(member.name); color: AppSettings.foreground; vertical-alignment: center; }
-                    ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(member.name); clicked => { ContentUi.member-remove(member.id); } }
+                    ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(member.name); clicked => { ConfirmationUi.request(ConfirmAction.group-member-remove, member.id, RelationshipUi.person-name(member.name)); } }
                 } }
                 Text { text: @tr("Add group member"); color: AppSettings.foreground; }
                 ListView { height: 150px; for person in ContentUi.group-targets : ThemedButton {

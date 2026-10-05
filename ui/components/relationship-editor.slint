@@ -1,3 +1,4 @@
+import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
 import { ComboBox } from "std-widgets.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { AppSettings } from "../globals/app-settings.slint";
@@ -7,23 +8,18 @@ import { HistoricalDateEditor } from "historical-date-editor.slint";
 import { UnionEditor } from "union-editor.slint";
 export component RelationshipEditor inherits VerticalLayout {
     in property <bool> enabled: true;
+    in property <string> person-name;
     private property <bool> editing-enabled: root.enabled && !RelationshipUi.confirmation;
     spacing: 8px;
     Text { text: @tr("Relationships"); color: AppSettings.foreground; font-size: 20px; }
     if RelationshipUi.error-message != "" : Text { text: RelationshipUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
-    if RelationshipUi.confirmation : VerticalLayout {
-        for warning in RelationshipUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
-        HorizontalLayout {
-            ThemedButton { enabled: root.enabled; text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
-            ThemedButton { enabled: root.enabled; text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
-        }
-    }
+
     Text { text: @tr("Parents"); color: AppSettings.foreground; }
     for row in RelationshipUi.parents : VerticalLayout {
         Text { text: row.name + " · " + RelationshipUi.kind-label(row.kind, row.custom-label); color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
             ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-selected(row.id); } }
-            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-delete(row.id); } }
+            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.parentage-delete, row.id, RelationshipUi.person-name(row.name)); } }
         }
     }
     Text { text: @tr("Children"); color: AppSettings.foreground; }
@@ -31,7 +27,7 @@ export component RelationshipEditor inherits VerticalLayout {
         Text { text: row.name + " · " + RelationshipUi.kind-label(row.kind, row.custom-label); color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
             ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-selected(row.id); } }
-            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-delete(row.id); } }
+            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.parentage-delete, row.id, RelationshipUi.person-name(row.name)); } }
         }
     }
     HorizontalLayout {
@@ -60,7 +56,7 @@ export component RelationshipEditor inherits VerticalLayout {
         LabeledInput { enabled: root.editing-enabled; label: @tr("Relationship note"); value <=> RelationshipUi.parentage-form.note; edited => { RelationshipUi.draft-edited(); } }
         HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid from"); data <=> RelationshipUi.parentage-form.valid-from; edited => { RelationshipUi.draft-edited(); } }
         HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid to"); data <=> RelationshipUi.parentage-form.valid-to; edited => { RelationshipUi.draft-edited(); } }
-        ThemedButton { text: @tr("Apply parentage"); primary: true; enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-save(); } }
+        ThemedButton { text: @tr("Apply parentage"); primary: true; enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.parentage-save, "", @tr("Apply parentage") + ": " + RelationshipUi.person-name(root.person-name) + " / " + (RelationshipUi.parentage-form.target-index >= 0 && RelationshipUi.parentage-form.target-index < RelationshipUi.targets.length ? RelationshipUi.person-name(RelationshipUi.targets[RelationshipUi.parentage-form.target-index].name) : RelationshipUi.parentage-form.parent-id + " / " + RelationshipUi.parentage-form.child-id)); } }
     }
     UnionEditor { enabled: root.enabled; }
 }

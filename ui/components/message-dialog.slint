@@ -1,0 +1,65 @@
+import { ScrollView } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+import { RelationshipUi } from "../globals/relationship-ui.slint";
+
+export component MessageDialog inherits FocusScope {
+    in property <bool> active;
+    in property <string> title;
+    in property <[string]> messages;
+    in property <[string]> buttons;
+    in property <int> cancel-index;
+    in property <bool> relationship-warnings;
+    callback resolved(int);
+    private property <int> choice;
+    enabled: root.active;
+    public function activate() { root.choice = root.cancel-index; root.focus(); }
+    changed active => { if root.active { root.activate(); } }
+    key-pressed(event) => {
+        if !root.active { return reject; }
+        if event.text == Key.Tab {
+            root.choice = Math.mod(root.choice + (event.modifiers.shift ? root.buttons.length - 1 : 1), root.buttons.length);
+            root.focus();
+        } else if event.text == Key.Escape {
+            root.resolved(root.cancel-index);
+        } else if event.text == Key.Return || event.text == Key.Space {
+            root.resolved(root.choice);
+        }
+        return accept;
+    }
+    if root.active : Rectangle {
+        width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { scroll-event(event) => { accept } }
+        Rectangle {
+            width: min(560px, parent.width - 32px);
+            height: min(content.preferred-height, parent.height - 32px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: AppSettings.panel-background;
+            border-color: AppSettings.border-color; border-width: 1px;
+            content := VerticalLayout {
+                padding: 16px; spacing: 12px;
+                Text { text: root.title; color: AppSettings.foreground; font-size: 20px; wrap: word-wrap; }
+                ScrollView {
+                    preferred-height: message-content.preferred-height;
+                    message-content := VerticalLayout {
+                        spacing: 8px;
+                        for message in root.messages : Text { text: message; color: AppSettings.foreground; wrap: word-wrap; }
+                        if root.relationship-warnings : VerticalLayout {
+                            spacing: 8px;
+                            for warning in RelationshipUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    for label[index] in root.buttons : ThemedButton {
+                        text: label; primary: root.choice == index;
+                        clicked => { root.resolved(index); }
+                    }
+                }
+            }
+        }
+    }
+}

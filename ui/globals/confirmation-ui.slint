@@ -1,0 +1,46 @@
+import { ContentUi } from "content-ui.slint";
+import { RelationshipUi } from "relationship-ui.slint";
+
+export enum ConfirmAction { none, person-apply, person-discard, group-apply, group-discard, group-delete, event-apply, event-discard, event-delete, parentage-save, parentage-delete, union-save, union-delete, union-leave, union-member-remove, group-member-remove, event-participation-remove }
+
+export global ConfirmationUi {
+    private property <ConfirmAction> action;
+    private property <string> target;
+    in-out property <string> subject;
+    out property <bool> active: self.action != ConfirmAction.none;
+    out property <bool> applying: self.action == ConfirmAction.person-apply || self.action == ConfirmAction.group-apply || self.action == ConfirmAction.event-apply || self.action == ConfirmAction.parentage-save || self.action == ConfirmAction.union-save;
+    out property <bool> discarding: self.action == ConfirmAction.person-discard || self.action == ConfirmAction.group-discard || self.action == ConfirmAction.event-discard;
+    out property <string> title: self.applying ? @tr("Apply") : self.discarding ? @tr("Discard") : @tr("Delete");
+    out property <string> message: self.applying ? @tr("Apply these changes?") : self.discarding ? @tr("Discard these changes? Unsaved edits will be lost.") : self.action == ConfirmAction.group-delete ? @tr("Delete this group?") : self.action == ConfirmAction.event-delete ? @tr("Delete this event?") : self.action == ConfirmAction.parentage-delete ? @tr("Delete this parent-child relationship?") : self.action == ConfirmAction.union-delete ? @tr("Delete this union?") : @tr("Remove this participation or membership?");
+    out property <string> impact: self.action == ConfirmAction.group-delete ? @tr("Group memberships will be removed. People will be retained.") : self.action == ConfirmAction.event-delete ? @tr("Event participations will be removed. People will be retained.") : self.action == ConfirmAction.union-delete ? @tr("The union and its memberships will be removed. People will be retained.") : self.action == ConfirmAction.union-leave ? @tr("Removing a participant from a two-person union deletes that union.") : "";
+    public function request(action: ConfirmAction, target: string, subject: string) {
+        if self.active { return; }
+        self.target = target;
+        self.subject = subject;
+        self.action = action;
+    }
+    public function resolve(accepted: bool) -> ConfirmAction {
+        // Clear before invoking a controller: it may open a relationship warning.
+        let action = self.action;
+        let target = self.target;
+        self.action = ConfirmAction.none;
+        self.target = "";
+        self.subject = "";
+        if !accepted { return ConfirmAction.none; }
+        if action == ConfirmAction.group-apply { ContentUi.group-apply(); }
+        else if action == ConfirmAction.group-discard { ContentUi.group-discard(); }
+        else if action == ConfirmAction.group-delete { ContentUi.group-delete(target); }
+        else if action == ConfirmAction.event-apply { ContentUi.event-apply(); }
+        else if action == ConfirmAction.event-discard { ContentUi.event-discard(); }
+        else if action == ConfirmAction.event-delete { ContentUi.event-delete(target); }
+        else if action == ConfirmAction.parentage-save { RelationshipUi.parentage-save(); }
+        else if action == ConfirmAction.parentage-delete { RelationshipUi.parentage-delete(target); }
+        else if action == ConfirmAction.union-save { RelationshipUi.union-save(); }
+        else if action == ConfirmAction.union-delete { RelationshipUi.union-delete(target); }
+        else if action == ConfirmAction.union-leave { RelationshipUi.union-leave(target); }
+        else if action == ConfirmAction.union-member-remove { RelationshipUi.member-remove(target); }
+        else if action == ConfirmAction.group-member-remove { ContentUi.member-remove(target); }
+        else if action == ConfirmAction.event-participation-remove { ContentUi.participation-remove(target); }
+        return action;
+    }
+}

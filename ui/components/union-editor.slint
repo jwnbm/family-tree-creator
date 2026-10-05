@@ -1,3 +1,4 @@
+import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
 import { ComboBox } from "std-widgets.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { AppSettings } from "../globals/app-settings.slint";
@@ -13,9 +14,9 @@ export component UnionEditor inherits VerticalLayout {
         Text { text: row.name; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
             ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-selected(row.id); } }
-            ThemedButton { text: @tr("Delete union"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-delete(row.id); } }
+            ThemedButton { text: @tr("Delete union"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.union-delete, row.id, RelationshipUi.person-name(row.name)); } }
         }
-        ThemedButton { text: @tr("Remove my participation"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-leave(row.id); } }
+        ThemedButton { text: @tr("Remove my participation"); enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.union-leave, row.id, RelationshipUi.person-name(row.name)); } }
     }
     Text { text: @tr("Removing a participant from a two-person union deletes that union."); color: AppSettings.foreground; wrap: word-wrap; }
     ThemedButton { text: @tr("Add union"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-new(); } }
@@ -30,11 +31,11 @@ export component UnionEditor inherits VerticalLayout {
         Text { text: @tr("Participants"); color: AppSettings.foreground; }
         for member in RelationshipUi.union-form.members : HorizontalLayout {
             Text { text: RelationshipUi.person-name(member.name); color: AppSettings.foreground; }
-            ThemedButton { enabled: root.editing-enabled; text: @tr("Remove"); clicked => { RelationshipUi.member-remove(member.id); } }
+            ThemedButton { enabled: root.editing-enabled; text: @tr("Remove"); clicked => { ConfirmationUi.request(ConfirmAction.union-member-remove, member.id, RelationshipUi.person-name(member.name)); } }
         }
         Text { text: @tr("Add participant"); color: AppSettings.foreground; }
         picker := ComboBox { enabled: root.editing-enabled; model: RelationshipUi.target-names; current-index: -1; accessible-label: @tr("Add participant"); }
         ThemedButton { text: @tr("Add participant"); enabled: root.editing-enabled && (picker.current-index >= 0); clicked => { RelationshipUi.member-add(RelationshipUi.targets[picker.current-index].id); } }
-        ThemedButton { text: @tr("Apply union"); primary: true; enabled: root.editing-enabled; clicked => { RelationshipUi.union-save(); } }
+        ThemedButton { text: @tr("Apply union"); primary: true; enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.union-save, "", @tr("Participants") + ": " + (RelationshipUi.union-form.members.length > 0 ? RelationshipUi.person-name(RelationshipUi.union-form.members[0].name) : "") + (RelationshipUi.union-form.members.length > 1 ? " / " + RelationshipUi.person-name(RelationshipUi.union-form.members[1].name) : "") + (RelationshipUi.union-form.members.length > 2 ? " …" : "")); } }
     }
 }
