@@ -17,6 +17,7 @@ const MAX_GRID_SIZE: f32 = 200.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemePreset {
     Default,
+    Dark,
     HighContrast,
 }
 

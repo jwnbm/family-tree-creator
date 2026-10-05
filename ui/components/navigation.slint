@@ -1,30 +1,18 @@
 import { AppSettings } from "../globals/app-settings.slint";
-import { ThemedButton } from "themed-button.slint";
-
+import { ComboBox } from "std-widgets.slint";
 export component Navigation inherits Rectangle {
-    in-out property <int> selected-index: 0;
+    in property <int> selected-index: 0;
     callback selected(int);
-
+    out property <int> visible-index: chooser.current-index;
+    public function request-selection(index: int) {
+        chooser.current-index = index;
+        root.selected(index);
+        chooser.current-index = root.selected-index;
+    }
+    changed selected-index => { chooser.current-index = root.selected-index; }
     background: AppSettings.panel-background;
-    border-color: AppSettings.border-color;
-    border-width: 1px;
-
-    VerticalLayout {
-        padding: 10px;
-        spacing: 6px;
-
-        Text {
-            text: @tr("Navigate");
-            color: AppSettings.foreground;
-            font-weight: 700;
-        }
-
-        for section[index] in [@tr("People"), @tr("Relationships"), @tr("Groups"), @tr("Events"), @tr("Settings"), @tr("Logs")]: ThemedButton {
-            text: section;
-            primary: root.selected-index == index;
-            clicked => {
-                root.selected(index);
-            }
-        }
+    VerticalLayout { spacing: 6px;
+        Text { text: @tr("Project"); color: AppSettings.foreground; font-weight: 600; font-size: 13px; }
+        chooser := ComboBox { model: [@tr("People"),@tr("Relationships"),@tr("Groups"),@tr("Events"),@tr("Settings"),@tr("Logs")]; current-index: root.selected-index; accessible-label: @tr("Project section"); selected => { root.request-selection(self.current-index); } }
     }
 }

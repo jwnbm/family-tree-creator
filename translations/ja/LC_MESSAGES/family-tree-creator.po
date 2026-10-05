@@ -643,3 +643,114 @@ msgstr "アプリのライセンス: MIT。著作権および許諾の全文は�
 
 msgid "Slint desktop distribution: Slint Royalty-free License 2.0. See THIRD_PARTY_NOTICES.md and licenses in the distribution."
 msgstr "Slint デスクトップ配布: Slint Royalty-free License 2.0。配布物の THIRD_PARTY_NOTICES.md と licenses を参照してください。"
+
+msgid "A missing death date does not mean alive. Leave confirmation blank if unknown."
+msgstr "没年不詳は存命を意味しません。存命を確認できた年だけを入力してください。"
+
+msgid "Advanced"
+msgstr "詳細設定"
+
+msgid "All years"
+msgstr "全期間"
+
+msgid "Apply the person before editing relationships."
+msgstr "人物を適用してから関係を編集してください。"
+
+msgid "Basic"
+msgstr "基本情報"
+
+msgid "Birth unknown"
+msgstr "生年不詳"
+
+msgid "Birth year order"
+msgstr "生年順"
+
+msgid "Changes applied"
+msgstr "適用済み"
+
+msgid "Compact"
+msgstr "コンパクト"
+
+msgid "Confirmed alive year (optional)"
+msgstr "存命確認年（任意）"
+
+msgid "Dark"
+msgstr "ダーク"
+
+msgid "Death unknown"
+msgstr "没年不詳"
+
+msgid "Display"
+msgstr "表示"
+
+msgid "Display layers"
+msgstr "表示レイヤー"
+
+msgid "Enter signed integer years with start before end."
+msgstr "開始年・終了年を整数で入力してください（開始年 < 終了年）。紀元前は 0＝前1年、-1＝前2年です。"
+
+msgid "Family tree"
+msgstr "家系図"
+
+msgid "Focus canvas"
+msgstr "キャンバスに集中"
+
+msgid "Focus year"
+msgstr "注目年"
+
+msgid "Generation filter"
+msgstr "世代の絞り込み"
+
+msgid "Generation order"
+msgstr "世代順"
+
+msgid "Name order"
+msgstr "名前順"
+
+msgid "No matching people. Add a person or change the filter."
+msgstr "該当する人物がいません。人物を追加するか絞り込みを変更してください。"
+
+msgid "Operation log"
+msgstr "操作ログ"
+
+msgid "Parentages"
+msgstr "親子関係"
+
+msgid "Person / dates"
+msgstr "人物 / 生没年"
+
+msgid "Person order"
+msgstr "人物の並び順"
+
+msgid "Person timeline"
+msgstr "人物年表"
+
+msgid "Project"
+msgstr "プロジェクト"
+
+msgid "Project section"
+msgstr "表示する項目"
+
+msgid "Restore panels"
+msgstr "パネルを戻す"
+
+msgid "Search people by name"
+msgstr "人物名を検索"
+
+msgid "Show"
+msgstr "表示"
+
+msgid "Solid: certain · Hatch: estimated · Open end: unknown · Green arrow: alive confirmed"
+msgstr "実線＝確定区間 ／ 斜線＝推定 ／ 開放端＝不詳 ／ 緑矢印＝存命確認"
+
+msgid "Start year"
+msgstr "開始年"
+
+msgid "Visual groups"
+msgstr "人物グループ"
+
+msgid "Workbench"
+msgstr "ワークベンチ"
+
+msgid "Years"
+msgstr "表示年"

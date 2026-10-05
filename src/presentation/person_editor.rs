@@ -213,6 +213,7 @@ pub struct PersonEditorVm {
     pub birth: HistoricalDateVm,
     pub death: HistoricalDateVm,
     pub deceased: bool,
+    pub alive_confirmed_year: String,
     pub memo: String,
     pub photo_id: String,
     pub display_mode: LegacyDisplayMode,
@@ -237,6 +238,7 @@ impl PersonEditorVm {
             birth: self.birth.form(),
             death: self.death.form(),
             deceased: self.deceased,
+            alive_confirmed_year: self.alive_confirmed_year.clone().into(),
             memo: self.memo.clone().into(),
             photo_id: self.photo_id.clone().into(),
             display_mode: match self.display_mode {
@@ -293,6 +295,7 @@ impl PersonEditorVm {
         candidate.memo = form.memo.into();
         candidate.photo_id = form.photo_id.into();
         candidate.deceased = form.deceased;
+        candidate.alive_confirmed_year = form.alive_confirmed_year.into();
         candidate.photo_scale = form.photo_scale.into();
         candidate.parent_edge_bend = form.parent_edge_bend.into();
         candidate.position_x = form.position_x.into();
@@ -312,6 +315,7 @@ impl PersonEditorVm {
                 birth: person.birth,
                 death: person.death,
                 deceased: person.deceased,
+                alive_confirmed_year: person.alive_confirmed_year,
                 memo: person.memo.clone(),
                 photo_id: person.photo_id,
                 position: person.position,
@@ -331,6 +335,10 @@ impl PersonEditorVm {
             birth: HistoricalDateVm::from_date(draft.birth),
             death: HistoricalDateVm::from_date(draft.death),
             deceased: draft.deceased,
+            alive_confirmed_year: draft
+                .alive_confirmed_year
+                .map(|y| y.to_string())
+                .unwrap_or_default(),
             memo: draft.memo.clone(),
             photo_id: draft.photo_id.map(|id| id.to_string()).unwrap_or_default(),
             display_mode: draft.legacy_display_mode,
@@ -359,6 +367,21 @@ impl PersonEditorVm {
         result.name = self.name.clone();
         result.gender = self.gender;
         result.deceased = self.deceased;
+        result.alive_confirmed_year = if self.alive_confirmed_year.trim().is_empty() {
+            None
+        } else {
+            match self.alive_confirmed_year.trim().parse::<i32>() {
+                Ok(year) => Some(year),
+                Err(_) => {
+                    errors.push(FieldError::new(
+                        PersonField::Date,
+                        PersonErrorCode::InvalidDate,
+                        "Enter a signed confirmed-alive year or leave it blank",
+                    ));
+                    None
+                }
+            }
+        };
         result.memo = self.memo.clone();
         result.legacy_display_mode = self.display_mode;
         for (field, vm, raw, original, target) in [

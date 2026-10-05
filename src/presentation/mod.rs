@@ -4,6 +4,8 @@ mod controller;
 mod event_editor;
 mod file_actions;
 mod notices;
+pub mod timeline;
+mod workbench;
 pub use file_actions::{
     ConverterPort, FileDecision, FileDialogPort, FileOutcome, RfdFileDialogs, SqliteConverter,
 };

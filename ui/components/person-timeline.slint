@@ -1,0 +1,113 @@
+import { ListView, LineEdit, ScrollView, Slider } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+export struct TimelineTick { position: float, label: string }
+export struct TimelineRow {
+    id: string, name: string, dates: string, birth-label: string, death-label: string,
+    birth-position: float, death-position: float, birth-visible: bool, death-visible: bool,
+    birth-symbol: string, death-symbol: string,
+    certain-start: float, certain-width: float, possible-start: float, possible-width: float,
+    birth-open: bool, death-open: bool, unknown-birth: bool, unknown-death: bool,
+    alive: bool, invalid: bool, clipped-left: bool, clipped-right: bool, note: string,
+}
+component Hatching inherits Rectangle {
+    clip: true;
+    background: AppSettings.panel-background;
+    border-color: AppSettings.border-color; border-width: 1px;
+    for line in ceil(root.width / 6px) : Path {
+        x: line * 6px; width: 6px; height: parent.height;
+        viewbox-width: 6; viewbox-height: 12;
+        commands: "M 0 12 L 6 0"; fill: transparent;
+        stroke: AppSettings.foreground; stroke-width: 1px; opacity: 0.5;
+    }
+}
+export component PersonTimeline inherits Rectangle {
+    in property <[TimelineRow]> rows;
+    in property <[TimelineTick]> ticks;
+    in property <string> selected-id;
+    in-out property <string> range-start;
+    in-out property <string> range-end;
+    in property <bool> range-error;
+    in property <int> probe-year;
+    in property <string> probe-label;
+    in property <float> probe-position;
+    in property <string> details;
+    in property <bool> enabled: true;
+    callback selected(string);
+    callback range-selected(string,string);
+    callback fit();
+    callback probe-selected(int);
+    callback probe-position-selected(float);
+    background: AppSettings.canvas-background;
+    VerticalLayout {
+        spacing: 0px;
+        Rectangle {
+            height: 76px; background: AppSettings.inspector-background;
+            VerticalLayout { padding: 8px; spacing: 4px;
+                Text { text: @tr("Person timeline") + " · " + root.rows.length; color: AppSettings.foreground; font-weight: 600; font-size: 15px; }
+                HorizontalLayout { spacing: 6px;
+                    Text { text: @tr("Years"); color: AppSettings.foreground; vertical-alignment: center; }
+                    LineEdit { width: 78px; text <=> root.range-start; accessible-label: @tr("Start year"); enabled: root.enabled; }
+                    Text { text: "—"; color: AppSettings.foreground; vertical-alignment: center; }
+                    LineEdit { width: 78px; text <=> root.range-end; accessible-label: @tr("End year"); enabled: root.enabled; }
+                    ThemedButton { text: @tr("Show"); enabled: root.enabled; clicked => { root.range-selected(root.range-start,root.range-end); } }
+                    ThemedButton { text: @tr("All years"); enabled: root.enabled; clicked => { root.fit(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        if root.range-error : Text { text: @tr("Enter signed integer years with start before end."); color: AppSettings.foreground; wrap: word-wrap; }
+        Rectangle { height: 30px; background: AppSettings.panel-background;
+            Text { x: 8px; width: parent.width - 16px; height: parent.height; text: @tr("Solid: certain · Hatch: estimated · Open end: unknown · Green arrow: alive confirmed"); color: AppSettings.foreground; font-size: 10px; vertical-alignment: center; overflow: elide; }
+        }
+        Rectangle { height: 32px; background: AppSettings.panel-background;
+            Text { x: 8px; width: 130px; height: parent.height; text: @tr("Person / dates"); color: AppSettings.foreground; vertical-alignment: center; font-size: 11px; }
+            Rectangle { x: 150px; width: max(1px,parent.width - 160px); height: parent.height;
+                for tick in root.ticks : Text { x: min(parent.width - 46px,max(0px,tick.position * parent.width - 23px)); width: 46px; height: parent.height; text: tick.label; color: AppSettings.foreground; font-size: 10px; vertical-alignment: center; horizontal-alignment: center; }
+            }
+        }
+        ListView {
+            vertical-stretch: 1;
+            for person in root.rows : Rectangle {
+                height: AppSettings.compact ? 46px : 58px;
+                background: person.id == root.selected-id ? AppSettings.control-pressed-background : AppSettings.inspector-background;
+                border-width: 1px; border-color: AppSettings.border-color;
+                if person.id == root.selected-id : Rectangle { width: 3px; height: parent.height; background: AppSettings.accent; }
+                name-button := ThemedButton { x: 6px; y: 4px; width: 138px; height: 26px; text: person.name == "" ? @tr("Unnamed person") : person.name; enabled: root.enabled; clicked => { root.selected(person.id); } }
+                Text { x: 8px; y: 31px; width: 134px; text: person.dates; color: AppSettings.foreground; font-size: 10px; overflow: elide; }
+                plot := Rectangle { x: 150px; width: max(1px,parent.width - 160px); height: parent.height; clip: true;
+                    for tick in root.ticks : Rectangle { x: tick.position * parent.width; width: 1px; height: parent.height; background: AppSettings.border-color; opacity: 0.5; }
+                    if person.possible-width > 0 : Hatching { x: person.possible-start * parent.width; y: 26px; width: person.possible-width * parent.width; height: 12px; }
+                    if person.certain-width > 0 : Rectangle { x: person.certain-start * parent.width; y: 26px; width: person.certain-width * parent.width; height: 12px; background: person.alive ? AppSettings.alive-color : AppSettings.accent; }
+                    if person.unknown-birth && person.death-visible : Hatching { x: max(0px,person.death-position * parent.width - 28px); y: 26px; width: 28px; height: 12px; opacity: 0.45; }
+                    if person.unknown-death && person.birth-visible : Hatching { x: person.birth-position * parent.width; y: 26px; width: 28px; height: 12px; opacity: 0.45; }
+                    if person.birth-open && !person.unknown-birth && person.birth-visible : Hatching { x: person.birth-position * parent.width - (person.birth-symbol == "‹" ? 28px : 0px); y: 26px; width: 28px; height: 12px; opacity: 0.45; }
+                    if person.death-open && !person.unknown-death && person.death-visible : Hatching { x: person.death-position * parent.width - (person.death-symbol == "‹" ? 28px : 0px); y: 26px; width: 28px; height: 12px; opacity: 0.45; }
+                    if person.birth-visible : Text { x: min(parent.width - 72px,max(0px,person.birth-position * parent.width)); y: 3px; width: 72px; height: 18px; text: person.birth-label; font-size: 10px; color: AppSettings.foreground; overflow: elide; }
+                    if person.death-visible : Text { x: min(parent.width - 98px,max(0px,person.death-position * parent.width - 44px)); y: 3px; width: 98px; height: 18px; text: person.death-label; font-size: 10px; color: AppSettings.foreground; horizontal-alignment: right; overflow: elide; }
+                    if person.birth-visible : Text { x: person.birth-position * parent.width - 4px; y: 20px; width: 12px; height: 23px; text: person.birth-symbol; color: AppSettings.accent; font-size: 18px; }
+                    if person.death-visible : Text { x: min(parent.width - 12px,person.death-position * parent.width - 4px); y: 20px; width: 12px; height: 23px; text: person.death-symbol; color: person.alive ? AppSettings.alive-color : AppSettings.foreground; font-size: 18px; }
+                    if !AppSettings.compact && person.unknown-death && person.birth-visible : Text { x: min(parent.width - 110px,max(0px,person.birth-position * parent.width)); y: 40px; width: 110px; height: 15px; text: @tr("Death unknown"); color: AppSettings.foreground; font-size: 10px; }
+                    if !AppSettings.compact && person.unknown-birth && person.death-visible : Text { x: min(parent.width - 110px,max(0px,person.death-position * parent.width - 110px)); y: 40px; width: 110px; height: 15px; text: @tr("Birth unknown"); color: AppSettings.foreground; font-size: 10px; }
+                    if person.clipped-left : Text { x: 0px; y: 20px; width: 12px; height: 24px; text: "‹"; color: AppSettings.foreground; font-size: 18px; }
+                    if person.clipped-right : Text { x: parent.width - 12px; y: 20px; width: 12px; height: 24px; text: "›"; color: AppSettings.foreground; font-size: 18px; }
+                    if person.note != "" : Text { x: 4px; width: parent.width - 8px; height: parent.height; text: person.note; color: AppSettings.foreground; vertical-alignment: center; font-size: 11px; overflow: elide; }
+                    Rectangle { x: root.probe-position * parent.width; width: 1px; height: parent.height; background: AppSettings.foreground; opacity: 0.5; }
+                    TouchArea { enabled: root.enabled; clicked => { root.selected(person.id); } }
+                }
+            }
+        }
+        if root.rows.length == 0 : Text { text: @tr("No matching people. Add a person or change the filter."); color: AppSettings.foreground; wrap: word-wrap; }
+        Rectangle { height: 42px; background: AppSettings.panel-background;
+            HorizontalLayout { padding: 4px; spacing: 6px;
+                Text { text: @tr("Focus year") + ": " + root.probe-label; color: AppSettings.foreground; vertical-alignment: center; horizontal-stretch: 1; }
+                Slider { minimum: 0; maximum: 1; value: root.probe-position; enabled: root.enabled; accessible-label: @tr("Focus year"); changed => { root.probe-position-selected(self.value); } }
+                ThemedButton { text: "−"; enabled: root.enabled; clicked => { root.probe-selected(root.probe-year > -2147483647 ? root.probe-year - 1 : root.probe-year); } }
+                ThemedButton { text: "+"; enabled: root.enabled; clicked => { root.probe-selected(root.probe-year < 2147483647 ? root.probe-year + 1 : root.probe-year); } }
+            }
+        }
+        Rectangle { height: 88px; background: AppSettings.inspector-background;
+            ScrollView { Text { text: root.details; color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; } }
+        }
+    }
+}

@@ -118,6 +118,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
     assert_eq!(media.bytes.as_ref(), one_pixel_png());
     for expected in [
         Person {
+            alive_confirmed_year: None,
             id: ADA,
             name: "Ada".into(),
             gender: Gender::Female,
@@ -134,6 +135,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             legacy_death_date_raw: None,
         },
         Person {
+            alive_confirmed_year: None,
             id: BABBAGE,
             name: "Babbage".into(),
             gender: Gender::Male,
@@ -150,6 +152,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             legacy_death_date_raw: None,
         },
         Person {
+            alive_confirmed_year: None,
             id: CHILD,
             name: "Child".into(),
             gender: Gender::Unknown,
@@ -317,7 +320,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        3
+        4
     );
     assert!(
         connection

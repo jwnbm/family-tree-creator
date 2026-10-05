@@ -1,6 +1,6 @@
 //! Runtime bridge: caches layout per document revision and publishes culled models.
 use super::{
-    SceneBuilder, SceneDetail, Viewport, VisibleScene,
+    LayerVisibility, SceneBuilder, SceneDetail, Viewport, VisibleScene,
     interaction::{CanvasInteraction, CanvasTarget, hit_test},
     rendering::{PhotoCache, layout_hints, render},
 };
@@ -27,6 +27,7 @@ pub(in crate::presentation) struct CanvasState {
     revision: Option<u64>,
     builder: Option<SceneBuilder>,
     visible: Option<VisibleScene>,
+    layers: LayerVisibility,
     projected: Option<Viewport>,
     selected: Vec<uuid::Uuid>,
     target: Option<CanvasTarget>,
@@ -254,6 +255,9 @@ impl<R: DocumentRepository> AppController<R> {
                     self.replace_canvas_people_target(CanvasTarget::Person(id))
                         .map_err(error)?;
                 }
+                if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+                    window.set_timeline_view(false);
+                }
                 self.set_navigation_index(0);
                 self.sync_people_window(true);
             }
@@ -317,6 +321,21 @@ impl<R: DocumentRepository> AppController<R> {
     where
         R: 'static,
     {
+        let controller = self.clone();
+        window.on_canvas_layers_changed(move |parentages, unions, groups, events| {
+            controller.cancel_canvas_drag();
+            let mut state = controller.canvas_state.borrow_mut();
+            state.layers = LayerVisibility {
+                parentages,
+                unions,
+                groups,
+                events,
+            };
+            state.visible = None;
+            state.projected = None;
+            drop(state);
+            controller.sync_canvas();
+        });
         {
             let state = self.canvas_state.borrow();
             window.set_canvas_people(state.people.clone().into());
@@ -547,6 +566,7 @@ impl<R: DocumentRepository> AppController<R> {
             });
         if recull {
             let mut scene = builder.build(&viewport, &selected);
+            state.layers.apply(&mut scene);
             if let Some(CanvasTarget::Participation { event, person }) = state.interaction.target()
             {
                 for edge in &mut scene.edges {

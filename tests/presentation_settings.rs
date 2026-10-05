@@ -8,6 +8,32 @@ use family_tree_creator::{
 use tempfile::tempdir;
 
 #[test]
+fn dark_theme_is_persisted_and_keeps_text_legible() {
+    let settings = AppSettings {
+        node_color_theme: ThemePreset::Dark,
+        ..AppSettings::default()
+    };
+    let encoded = toml::to_string(&settings).unwrap();
+    assert_eq!(
+        toml::from_str::<AppSettings>(&encoded)
+            .unwrap()
+            .node_color_theme,
+        ThemePreset::Dark
+    );
+    let mapped = SlintSettings::from(&settings);
+    assert!(contrast_ratio(mapped.palette.foreground, mapped.palette.canvas_background) >= 7.0);
+    assert!(contrast_ratio(mapped.palette.accent_foreground, mapped.palette.accent) >= 4.5);
+    assert_focus_ring_contrast(
+        mapped.palette.focus_ring,
+        [
+            mapped.palette.canvas_background,
+            mapped.palette.panel_background,
+            mapped.palette.accent,
+        ],
+    );
+}
+
+#[test]
 fn slint_settings_clamp_grid_and_map_bundled_language_keys() {
     let japanese = SlintSettings::from(&AppSettings {
         language: Language::Japanese,

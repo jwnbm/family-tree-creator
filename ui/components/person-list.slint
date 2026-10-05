@@ -1,12 +1,13 @@
 import { ListView } from "std-widgets.slint";
 import { ThemedButton } from "themed-button.slint";
+import { AppSettings } from "../globals/app-settings.slint";
 export struct PersonRowVm { id: string, name: string }
 export component PersonList inherits ListView {
     in property <[PersonRowVm]> people;
     in property <string> selected-id;
     callback selected(string);
     for person in root.people : ThemedButton {
-        height: 40px;
+        height: AppSettings.compact ? 30px : 40px;
         text: person.name;
         primary: person.id == root.selected-id;
         clicked => { root.selected(person.id); }

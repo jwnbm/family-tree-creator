@@ -8,11 +8,15 @@ pub(super) fn migrations() -> Migrations<'static> {
             "../../../migrations/0003_event_legacy_date.sql"
         ))
         .foreign_key_check(),
+        M::up(include_str!(
+            "../../../migrations/0004_alive_confirmed_year.sql"
+        ))
+        .foreign_key_check(),
     ])
 }
 
 pub(super) const fn expected_user_version() -> i64 {
-    3
+    4
 }
 
 /// Recognize a project before any write-capable connection or migration is used.
@@ -80,6 +84,11 @@ pub(super) fn recognize(
         connection
             .prepare("SELECT legacy_date_raw FROM events LIMIT 0")
             .map_err(|source| database(path, "recognize event compatibility schema", source))?;
+    }
+    if version >= 4 {
+        connection
+            .prepare("SELECT alive_confirmed_year FROM persons LIMIT 0")
+            .map_err(|source| database(path, "recognize timeline schema", source))?;
     }
     Ok(version)
 }

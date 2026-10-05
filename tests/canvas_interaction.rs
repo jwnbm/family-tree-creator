@@ -250,6 +250,7 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
     assert!(window.get_canvas_snap());
     // Dispatch backend events through the real TouchArea, including keyboard modifiers
     // and Slint's double-click detector. No direct callback invocation in this section.
+    window.set_timeline_view(false);
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     window
         .window()
@@ -345,9 +346,9 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
         .find(|p| p.id == a.to_string())
         .unwrap();
     assert_eq!((projected.x, projected.y), (50.0, 200.0));
-    // Canvas origin is (370, 74): navigation + people list, then 30+44px headers.
-    let down = slint::LogicalPosition::new(430.0, 284.0);
-    let up = slint::LogicalPosition::new(450.0, 304.0);
+    // Canvas origin is (232, 113): unified explorer, 30+44px headers and 39px view tabs.
+    let down = slint::LogicalPosition::new(292.0, 323.0);
+    let up = slint::LogicalPosition::new(312.0, 343.0);
     window
         .window()
         .dispatch_event(WindowEvent::PointerMoved { position: down });

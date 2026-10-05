@@ -124,6 +124,7 @@ fn fixture() -> TreeDocument {
             (
                 person_one,
                 Person {
+                    alive_confirmed_year: None,
                     id: person_one,
                     name: "Ada Byron".into(),
                     gender: Gender::Female,
@@ -151,6 +152,7 @@ fn fixture() -> TreeDocument {
             (
                 person_two,
                 Person {
+                    alive_confirmed_year: None,
                     id: person_two,
                     name: "Charles Babbage".into(),
                     gender: Gender::Male,
@@ -186,6 +188,7 @@ fn fixture() -> TreeDocument {
             (
                 person_three,
                 Person {
+                    alive_confirmed_year: None,
                     id: person_three,
                     name: "Child".into(),
                     gender: Gender::NonBinary,

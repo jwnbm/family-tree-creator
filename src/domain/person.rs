@@ -27,6 +27,9 @@ pub struct Person {
     pub death: Option<HistoricalDate>,
     #[serde(default)]
     pub deceased: bool,
+    /// Explicit evidence of being alive in this signed year; absence means unknown.
+    #[serde(default)]
+    pub alive_confirmed_year: Option<i32>,
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
@@ -50,6 +53,9 @@ pub struct PersonDraft {
     pub death: Option<HistoricalDate>,
     #[serde(default)]
     pub deceased: bool,
+    /// Optional confirmed-alive year, independent of a missing death date.
+    #[serde(default)]
+    pub alive_confirmed_year: Option<i32>,
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
@@ -79,6 +85,7 @@ impl PersonDraft {
             birth: None,
             death: None,
             deceased: false,
+            alive_confirmed_year: None,
             memo: String::new(),
             position: Point::default(),
             photo_id: None,

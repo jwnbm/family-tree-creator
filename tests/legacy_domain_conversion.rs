@@ -354,6 +354,7 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
     document.persons.insert(
         first,
         Person {
+            alive_confirmed_year: None,
             id: first,
             name: "First".to_string(),
             gender: family_tree_creator::domain::Gender::NonBinary,
@@ -381,6 +382,7 @@ fn reverse_conversion_rejects_new_domain_features_legacy_cannot_encode() {
     document.persons.insert(
         second,
         Person {
+            alive_confirmed_year: None,
             id: second,
             name: "Second".to_string(),
             gender: family_tree_creator::domain::Gender::Unknown,

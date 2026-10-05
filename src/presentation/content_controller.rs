@@ -592,6 +592,7 @@ impl<R: DocumentRepository> AppController<R> {
     }
     pub(super) fn sync_content_models(&self) {
         self.sync_canvas();
+        self.sync_workbench();
         let session = self.session.borrow();
         let doc = session.document();
         let state = self.content_state.borrow();

@@ -17,6 +17,7 @@ pub fn large_document(people: usize, relations: usize) -> TreeDocument {
         document.persons.insert(
             id,
             Person {
+                alive_confirmed_year: None,
                 id,
                 name: format!("Person {i:04}"),
                 gender: Gender::Unknown,

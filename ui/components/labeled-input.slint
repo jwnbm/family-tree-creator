@@ -7,5 +7,5 @@ export component LabeledInput inherits VerticalLayout {
     callback edited();
     spacing: 2px;
     Text { text: root.label; color: AppSettings.foreground; }
-    LineEdit { text <=> root.value; accessible-label: root.accessible-name; edited => { root.edited(); } }
+    LineEdit { min-width: 80px; text <=> root.value; accessible-label: root.accessible-name; edited => { root.edited(); } }
 }

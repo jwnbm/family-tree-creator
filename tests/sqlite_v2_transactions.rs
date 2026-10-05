@@ -369,6 +369,7 @@ fn fixture() -> TreeDocument {
 
 fn person(id: Uuid, name: &str) -> Person {
     Person {
+        alive_confirmed_year: None,
         id,
         name: name.into(),
         gender: Gender::Unknown,

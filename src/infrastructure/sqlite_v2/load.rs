@@ -83,7 +83,7 @@ fn load_persons(
     path: &Path,
     document: &mut TreeDocument,
 ) -> Result<(), RepositoryError> {
-    let sql = "SELECT id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id, legacy_display_mode, legacy_photo_scale, legacy_parent_edge_bend_percent, legacy_birth_date_raw, legacy_death_date_raw FROM persons ORDER BY id";
+    let sql = "SELECT id, name, gender, birth_present, birth_qualifier, birth_precision, birth_start_year, birth_start_month, birth_start_day, birth_end_year, birth_end_month, birth_end_day, birth_calendar, death_present, death_qualifier, death_precision, death_start_year, death_start_month, death_start_day, death_end_year, death_end_month, death_end_day, death_calendar, deceased, memo, position_x, position_y, photo_id, legacy_display_mode, legacy_photo_scale, legacy_parent_edge_bend_percent, legacy_birth_date_raw, legacy_death_date_raw, alive_confirmed_year FROM persons ORDER BY id";
     let mut statement = connection
         .prepare(sql)
         .map_err(|source| database(path, "prepare persons query", source))?;
@@ -112,6 +112,13 @@ fn load_persons(
             ));
         }
         let person = Person {
+            alive_confirmed_year: field(
+                row.get(33),
+                path,
+                "persons",
+                &key,
+                "confirmed alive year",
+            )?,
             id,
             name: field(row.get(1), path, "persons", &key, "name")?,
             gender: parse_gender(

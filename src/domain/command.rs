@@ -552,6 +552,7 @@ fn person(id: PersonId, draft: PersonDraft) -> Person {
         birth: draft.birth,
         death: draft.death,
         deceased: draft.deceased,
+        alive_confirmed_year: draft.alive_confirmed_year,
         memo: draft.memo,
         position: draft.position,
         photo_id: draft.photo_id,

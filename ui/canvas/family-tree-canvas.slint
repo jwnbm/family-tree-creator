@@ -95,7 +95,7 @@ export component FamilyTreeCanvas inherits Rectangle {
         }
     }
     HorizontalLayout {
-        x: 8px; y: 8px; width: min(parent.width - 16px, 410px); height: 32px; spacing: 4px;
+        x: 8px; y: max(8px,parent.height - 40px); width: min(parent.width - 16px, 410px); height: 32px; spacing: 4px;
         ThemedButton { enabled: root.enabled; text: @tr("Fit"); clicked => { root.fit(); } }
         ThemedButton { enabled: root.enabled; text: @tr("Grid"); primary: AppSettings.show-grid; clicked => { root.grid-changed(!AppSettings.show-grid,AppSettings.grid-size,root.snap); } }
         ThemedButton { enabled: root.enabled; text: "−"; clicked => { root.grid-changed(AppSettings.show-grid,max(10,AppSettings.grid-size - 10),root.snap); } }

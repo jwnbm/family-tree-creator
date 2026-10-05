@@ -16,6 +16,12 @@ The only supported entry point is `src/main.rs`; the Windows executable is `targ
 
 ## Work with projects
 
+The workbench has a searchable explorer with generation/order filters, a central tree/timeline switch, and Basic/Relationships/Display inspector tabs with fixed Apply/Discard controls. The timeline places years horizontally and people vertically. All years fits the range; the focus-year slider and person selection reveal details. Signed inputs use `0` for 1 BCE and `-1` for 2 BCE.
+
+Solid spans show certain intervals; hatching shows estimates. Unknown endpoints use short symbolic tails, and entirely unknown dates keep their row without a bar. About dates have no invented tolerance. Alive confirmation ends at an explicitly recorded year; missing death alone never implies alive. The axis uses source calendar years without calendar conversion or exact age calculation. Compact, dark, focus, log and display-layer controls affect the view. Hidden layers also lose their pointer targets.
+
+Confirmed-alive persistence raises SQLite `user_version` to 4. Existing v2 projects follow the repository's established migration-on-open behavior with a backup. Applications supporting only schema 3 cannot open updated files.
+
 Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/high-contrast themes, grid visibility and grid size; Snap is session-only. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.
@@ -39,7 +45,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-slint-cutover.p
 
 ## Screenshots
 
-The existing [main canvas](screenshots/main-view.png), [person editor](screenshots/person-editor.png), [family groups](screenshots/family-groups.png) and [events](screenshots/events.png) screenshots are **historical egui UI**, not evidence of current Slint rendering. New Slint screenshots require actual manual inspection and have not been fabricated.
+The Slint workbench follows the [adopted HTML design](docs/design/2026-10-04-cad-workbench.html). Its minimum window size is 1100 × 640 logical pixels.
+
+Native Slint windows displaying fixture data were captured and visually inspected in [light](docs/design/2026-10-04-slint-workbench-native.png), [dark](docs/design/2026-10-04-slint-workbench-native-dark.png) and [compact](docs/design/2026-10-04-slint-workbench-native-compact.png) modes. Full manual acceptance remains tracked separately in the checklist.
+
+The existing [main canvas](screenshots/main-view.png), [person editor](screenshots/person-editor.png), [family groups](screenshots/family-groups.png) and [events](screenshots/events.png) screenshots are **historical egui UI**.
 
 ## License and release gates
 

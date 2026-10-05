@@ -487,6 +487,7 @@ impl<R: DocumentRepository> AppController<R> {
             ),
         };
         self.session.borrow_mut().publish(document, path);
+        self.reset_workbench_view();
         self.publish_people_editor(None, true);
         self.publish_content_editors(None, None, true);
         self.reset_relationships();

@@ -36,18 +36,18 @@ pub struct ThemePalette {
 }
 
 const DEFAULT_PALETTE: ThemePalette = ThemePalette {
-    canvas_background: (255, 255, 255),
-    chrome_background: (44, 62, 80),
+    canvas_background: (248, 250, 252),
+    chrome_background: (244, 246, 248),
     panel_background: (244, 246, 248),
-    inspector_background: (250, 251, 252),
-    status_background: (238, 241, 244),
-    border: (215, 220, 226),
-    foreground: (16, 24, 32),
-    chrome_foreground: (255, 255, 255),
-    accent: (0, 95, 204),
+    inspector_background: (255, 255, 255),
+    status_background: (244, 246, 248),
+    border: (206, 214, 223),
+    foreground: (32, 45, 60),
+    chrome_foreground: (32, 45, 60),
+    accent: (22, 93, 203),
     accent_foreground: (255, 255, 255),
-    control_hover_background: (237, 243, 250),
-    control_pressed_background: (219, 233, 247),
+    control_hover_background: (234, 242, 255),
+    control_pressed_background: (234, 242, 255),
     primary_hover_background: (0, 75, 159),
     primary_pressed_background: (0, 58, 124),
     focus_ring: (17, 17, 17),
@@ -71,6 +71,24 @@ const HIGH_CONTRAST_PALETTE: ThemePalette = ThemePalette {
     focus_ring: (0, 95, 204),
 };
 
+const DARK_PALETTE: ThemePalette = ThemePalette {
+    canvas_background: (24, 34, 45),
+    chrome_background: (28, 38, 50),
+    panel_background: (28, 38, 50),
+    inspector_background: (34, 45, 58),
+    status_background: (28, 38, 50),
+    border: (67, 81, 100),
+    foreground: (228, 235, 244),
+    chrome_foreground: (228, 235, 244),
+    accent: (38, 107, 211),
+    accent_foreground: (255, 255, 255),
+    control_hover_background: (38, 63, 95),
+    control_pressed_background: (38, 63, 95),
+    primary_hover_background: (32, 92, 184),
+    primary_pressed_background: (23, 72, 152),
+    focus_ring: (255, 255, 255),
+};
+
 /// GUI-ready application settings, normalized before they reach Slint.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SlintSettings {
@@ -89,6 +107,7 @@ impl From<&AppSettings> for SlintSettings {
             show_grid: settings.show_grid,
             palette: match settings.node_color_theme {
                 ThemePreset::Default => DEFAULT_PALETTE,
+                ThemePreset::Dark => DARK_PALETTE,
                 ThemePreset::HighContrast => HIGH_CONTRAST_PALETTE,
             },
         }
@@ -150,6 +169,7 @@ pub struct AppController<R> {
     pub(super) session: Rc<RefCell<DocumentSession<R>>>,
     pub(super) people_state: Rc<RefCell<super::people_controller::PeopleState>>,
     pub(super) people_model: super::PersonListModel,
+    pub(super) workbench_state: super::workbench::SharedWorkbench,
     pub(super) relationship_state: Rc<RefCell<super::relationship_editor::RelationshipState>>,
     pub(super) content_state: Rc<RefCell<super::content_controller::ContentState>>,
     pub(super) canvas_state: Rc<RefCell<super::canvas::bindings::CanvasState>>,
@@ -166,6 +186,7 @@ impl<R> Clone for AppController<R> {
             session: self.session.clone(),
             people_state: self.people_state.clone(),
             people_model: self.people_model.clone(),
+            workbench_state: self.workbench_state.clone(),
             relationship_state: self.relationship_state.clone(),
             content_state: self.content_state.clone(),
             canvas_state: self.canvas_state.clone(),
@@ -185,6 +206,7 @@ impl<R: DocumentRepository> AppController<R> {
             session: Rc::new(RefCell::new(session)),
             people_state: Default::default(),
             people_model,
+            workbench_state: Default::default(),
             relationship_state: Default::default(),
             content_state: Default::default(),
             canvas_state: Default::default(),
@@ -249,6 +271,19 @@ impl<R: DocumentRepository> AppController<R> {
         self.bind_content(window);
         self.bind_files(window);
         self.bind_canvas(window);
+        self.bind_workbench(window);
+        let c = self.clone();
+        window.on_dark_selected(move |dark| {
+            c.settings.borrow_mut().node_color_theme = if dark {
+                ThemePreset::Dark
+            } else {
+                ThemePreset::Default
+            };
+            c.apply_settings_to_window();
+            if let Err(error) = c.settings.borrow().save_to_default_path() {
+                c.report_settings_error(&SettingsChangeError::Persistence(error));
+            }
+        });
 
         let controller = self.clone();
         window.on_navigation_selected(move |index| {
@@ -267,6 +302,7 @@ impl<R: DocumentRepository> AppController<R> {
                 }
             }
             relationship_controller.sync_relationships();
+            relationship_controller.sync_workbench();
         });
 
         let settings = Rc::clone(&self.settings);
@@ -356,6 +392,14 @@ fn change_language_with(
 
 fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     let global = window.global::<SlintAppSettings>();
+    global.set_dark_mode(settings.palette == DARK_PALETTE);
+    global.set_alive_color(if settings.palette == HIGH_CONTRAST_PALETTE {
+        color(settings.palette.accent)
+    } else if settings.palette == DARK_PALETTE {
+        color((100, 184, 153))
+    } else {
+        color((53, 126, 104))
+    });
     global.set_grid_size(settings.grid_size);
     global.set_show_grid(settings.show_grid);
     global.set_canvas_background(color(settings.palette.canvas_background));

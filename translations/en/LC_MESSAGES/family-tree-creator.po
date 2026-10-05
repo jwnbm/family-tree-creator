@@ -633,3 +633,120 @@ msgstr "Workspace summary"
 
 msgid "Could not display the tree geometry."
 msgstr "Could not display the tree geometry."
+
+msgid "A missing death date does not mean alive. Leave confirmation blank if unknown."
+msgstr "A missing death date does not mean alive. Leave confirmation blank if unknown."
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "All years"
+msgstr "All years"
+
+msgid "Application license: MIT. See LICENSE in the distribution for the full copyright and permission notice."
+msgstr "Application license: MIT. See LICENSE in the distribution for the full copyright and permission notice."
+
+msgid "Apply the person before editing relationships."
+msgstr "Apply the person before editing relationships."
+
+msgid "Basic"
+msgstr "Basic"
+
+msgid "Birth unknown"
+msgstr "Birth unknown"
+
+msgid "Birth year order"
+msgstr "Birth year order"
+
+msgid "Changes applied"
+msgstr "Changes applied"
+
+msgid "Compact"
+msgstr "Compact"
+
+msgid "Confirmed alive year (optional)"
+msgstr "Confirmed alive year (optional)"
+
+msgid "Dark"
+msgstr "Dark"
+
+msgid "Death unknown"
+msgstr "Death unknown"
+
+msgid "Display"
+msgstr "Display"
+
+msgid "Display layers"
+msgstr "Display layers"
+
+msgid "Enter signed integer years with start before end."
+msgstr "Enter signed integer years with start before end."
+
+msgid "Family tree"
+msgstr "Family tree"
+
+msgid "Focus canvas"
+msgstr "Focus canvas"
+
+msgid "Focus year"
+msgstr "Focus year"
+
+msgid "Generation filter"
+msgstr "Generation filter"
+
+msgid "Generation order"
+msgstr "Generation order"
+
+msgid "Name order"
+msgstr "Name order"
+
+msgid "No matching people. Add a person or change the filter."
+msgstr "No matching people. Add a person or change the filter."
+
+msgid "Operation log"
+msgstr "Operation log"
+
+msgid "Parentages"
+msgstr "Parentages"
+
+msgid "Person / dates"
+msgstr "Person / dates"
+
+msgid "Person order"
+msgstr "Person order"
+
+msgid "Person timeline"
+msgstr "Person timeline"
+
+msgid "Project"
+msgstr "Project"
+
+msgid "Project section"
+msgstr "Project section"
+
+msgid "Restore panels"
+msgstr "Restore panels"
+
+msgid "Search people by name"
+msgstr "Search people by name"
+
+msgid "Show"
+msgstr "Show"
+
+msgid "Slint desktop distribution: Slint Royalty-free License 2.0. See THIRD_PARTY_NOTICES.md and licenses in the distribution."
+msgstr "Slint desktop distribution: Slint Royalty-free License 2.0. See THIRD_PARTY_NOTICES.md and licenses in the distribution."
+
+msgid "Solid: certain · Hatch: estimated · Open end: unknown · Green arrow: alive confirmed"
+msgstr "Solid: certain · Hatch: estimated · Open end: unknown · Green arrow: alive confirmed"
+
+msgid "Start year"
+msgstr "Start year"
+
+msgid "Visual groups"
+msgstr "Visual groups"
+
+msgid "Workbench"
+msgstr "Workbench"
+
+msgid "Years"
+msgstr "Years"

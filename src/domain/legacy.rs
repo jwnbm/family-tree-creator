@@ -144,6 +144,7 @@ impl LegacyConversion {
                     birth,
                     death,
                     deceased: legacy_person.deceased,
+                    alive_confirmed_year: None,
                     memo: legacy_person.memo.clone(),
                     position: crate::domain::geometry::Point {
                         x: legacy_person.position.0,
