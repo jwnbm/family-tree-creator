@@ -38,7 +38,13 @@ export component HistoricalDateEditor inherits VerticalLayout {
                 accessible-label: root.label + ": " + @tr("Calendar");
                 selected => { root.edited(); }
             }
-            Text { text: @tr("Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision."); color: AppSettings.foreground; wrap: word-wrap; }
+            Text {
+                text: @tr("Signed year: 0 = 1 BCE, -1 = 2 BCE. Blank month/day reduces precision.");
+                color: AppSettings.foreground;
+                wrap: word-wrap;
+                // Include wrapped lines in the height of the enclosing date editor.
+                min-height: self.preferred-height;
+            }
             HorizontalLayout {
                 LabeledInput { enabled: root.enabled; label: @tr("Year"); accessible-name: root.label + ": " + @tr("Year"); value <=> root.data.year; edited => { root.edited(); } }
                 LabeledInput { enabled: root.enabled; label: @tr("Month"); accessible-name: root.label + ": " + @tr("Month"); value <=> root.data.month; edited => { root.edited(); } }
