@@ -5,36 +5,39 @@ import { AppSettings } from "../globals/app-settings.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { ThemedButton } from "themed-button.slint";
 export component GroupEditor inherits ScrollView {
+    private property <bool> editing-enabled: root.enabled && ContentUi.group-visible && !ContentUi.confirmation;
+    private property <bool> membership-enabled: root.editing-enabled && ContentUi.selected-group != "";
     VerticalLayout {
         padding: 10px; spacing: 8px;
         Text { text: @tr("Visual group"); color: AppSettings.foreground; font-size: 20px; }
         Text { text: @tr("Presentation grouping only; not a house or dynasty."); color: AppSettings.foreground; wrap: word-wrap; }
         if ContentUi.group-dirty : Text { text: @tr("Unsaved changes"); color: AppSettings.foreground; }
         if !ContentUi.group-visible : Text { text: @tr("Select a group or add a new group."); color: AppSettings.foreground; wrap: word-wrap; }
-        if ContentUi.group-visible : VerticalLayout {
+        VerticalLayout {
             spacing: 8px;
             Text { text: ContentUi.selected-group; color: AppSettings.foreground; wrap: word-wrap; accessible-label: @tr("Group UUID"); }
-            LabeledInput { label: @tr("Name"); value <=> ContentUi.group-form.name; edited => { ContentUi.group-edited(ContentUi.group-form); } }
-            CheckBox { text: @tr("Use group color"); checked <=> ContentUi.group-form.has-color; toggled => { ContentUi.group-edited(ContentUi.group-form); } }
+            LabeledInput { enabled: root.editing-enabled; label: @tr("Name"); value <=> ContentUi.group-form.name; edited => { ContentUi.group-edited(ContentUi.group-form); } }
+            CheckBox { enabled: root.editing-enabled; text: @tr("Use group color"); checked <=> ContentUi.group-form.has-color; toggled => { ContentUi.group-edited(ContentUi.group-form); } }
             if ContentUi.group-form.has-color : HorizontalLayout {
-                LabeledInput { label: @tr("Red (0–255)"); value <=> ContentUi.group-form.red; edited => { ContentUi.group-edited(ContentUi.group-form); } }
-                LabeledInput { label: @tr("Green (0–255)"); value <=> ContentUi.group-form.green; edited => { ContentUi.group-edited(ContentUi.group-form); } }
-                LabeledInput { label: @tr("Blue (0–255)"); value <=> ContentUi.group-form.blue; edited => { ContentUi.group-edited(ContentUi.group-form); } }
+                LabeledInput { enabled: root.editing-enabled; label: @tr("Red (0–255)"); value <=> ContentUi.group-form.red; edited => { ContentUi.group-edited(ContentUi.group-form); } }
+                LabeledInput { enabled: root.editing-enabled; label: @tr("Green (0–255)"); value <=> ContentUi.group-form.green; edited => { ContentUi.group-edited(ContentUi.group-form); } }
+                LabeledInput { enabled: root.editing-enabled; label: @tr("Blue (0–255)"); value <=> ContentUi.group-form.blue; edited => { ContentUi.group-edited(ContentUi.group-form); } }
             }
             HorizontalLayout {
-                ThemedButton { text: @tr("Apply"); primary: true; clicked => { ContentUi.group-apply(); } }
-                ThemedButton { text: @tr("Discard"); clicked => { ContentUi.group-discard(); } }
-                ThemedButton { text: @tr("Delete"); enabled: ContentUi.selected-group != ""; clicked => { ContentUi.group-delete(ContentUi.selected-group); } }
+                ThemedButton { text: @tr("Apply"); enabled: root.editing-enabled; primary: true; clicked => { ContentUi.group-apply(); } }
+                ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled; clicked => { ContentUi.group-discard(); } }
+                ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (ContentUi.selected-group != ""); clicked => { ContentUi.group-delete(ContentUi.selected-group); } }
             }
-            if ContentUi.selected-group != "" : VerticalLayout {
+            VerticalLayout {
                 spacing: 6px;
                 Text { text: @tr("Group members"); color: AppSettings.foreground; }
                 ListView { height: 150px; for member in ContentUi.members : HorizontalLayout {
                     Text { text: RelationshipUi.person-name(member.name); color: AppSettings.foreground; vertical-alignment: center; }
-                    ThemedButton { text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(member.name); clicked => { ContentUi.member-remove(member.id); } }
+                    ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(member.name); clicked => { ContentUi.member-remove(member.id); } }
                 } }
                 Text { text: @tr("Add group member"); color: AppSettings.foreground; }
                 ListView { height: 150px; for person in ContentUi.group-targets : ThemedButton {
+                    enabled: root.membership-enabled;
                     text: RelationshipUi.person-name(person.name); accessible-label: @tr("Add group member") + ": " + self.text;
                     clicked => { ContentUi.member-add(person.id); }
                 } }

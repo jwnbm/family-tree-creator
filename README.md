@@ -20,6 +20,8 @@ The workbench has a searchable explorer with generation/order filters, a central
 
 Solid spans show certain intervals; hatching shows estimates. Unknown endpoints use short symbolic tails, and entirely unknown dates keep their row without a bar. About dates have no invented tolerance. Alive confirmation ends at an explicitly recorded year; missing death alone never implies alive. The axis uses source calendar years without calendar conversion or exact age calculation. Compact, dark, focus, log and display-layer controls affect the view. Hidden layers also lose their pointer targets.
 
+Basic forms and common actions remain visible and become disabled when no record is selected or a confirmation is pending. UI specific to a feature, such as tab contents, custom relationship labels, range end dates and group colors, appears when needed.
+
 Confirmed-alive persistence raises SQLite `user_version` to 4. Existing v2 projects follow the repository's established migration-on-open behavior with a backup. Applications supporting only schema 3 cannot open updated files.
 
 Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, including people, relationships, groups, events, photos and positions. A multi-person drag or a deletion with related records is one operation. Text inputs handle their own Undo/Redo. Pending edits offer Apply/Discard/Cancel; applying before Undo immediately undoes those newly applied edits.

@@ -4,6 +4,7 @@ import { HistoricalDateEditor, DateForm } from "historical-date-editor.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { ThemedButton } from "themed-button.slint";
 import { AppSettings } from "../globals/app-settings.slint";
+import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { RelationshipEditor } from "relationship-editor.slint";
 export { DateForm } from "historical-date-editor.slint";
 export struct PersonForm {
@@ -14,6 +15,8 @@ export struct PersonForm {
 }
 export component PersonEditor inherits Rectangle {
     in-out property <PersonForm> data;
+    in property <bool> enabled: true;
+    private property <bool> editing-enabled: root.enabled && !RelationshipUi.confirmation;
     in property <bool> existing-person;
     in property <bool> dirty;
     in-out property <int> selected-tab: 0;
@@ -30,39 +33,39 @@ export component PersonEditor inherits Rectangle {
             Text { x: 10px; width: parent.width - 20px; height: parent.height; text: root.data.name == "" ? @tr("Person details") : root.data.name; color: AppSettings.foreground; font-size: 15px; font-weight: 600; vertical-alignment: center; overflow: elide; }
         }
         HorizontalLayout { padding: 6px; spacing: 4px;
-            ThemedButton { text: @tr("Basic"); primary: root.selected-tab == 0; clicked => { root.selected-tab = 0; } }
-            ThemedButton { text: @tr("Relationships"); primary: root.selected-tab == 1; clicked => { root.selected-tab = 1; } }
-            ThemedButton { text: @tr("Display"); primary: root.selected-tab == 2; clicked => { root.selected-tab = 2; } }
+            ThemedButton { enabled: root.editing-enabled; text: @tr("Basic"); primary: root.selected-tab == 0; clicked => { root.selected-tab = 0; } }
+            ThemedButton { enabled: root.editing-enabled; text: @tr("Relationships"); primary: root.selected-tab == 1; clicked => { root.selected-tab = 1; } }
+            ThemedButton { enabled: root.editing-enabled; text: @tr("Display"); primary: root.selected-tab == 2; clicked => { root.selected-tab = 2; } }
         }
         ScrollView {
             vertical-stretch: 1;
             VerticalLayout { padding: 10px; spacing: AppSettings.compact ? 5px : 8px;
                 if root.selected-tab == 0 : VerticalLayout {
                     spacing: 8px;
-                    LabeledInput { label: @tr("Name"); value <=> root.data.name; edited => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Name"); value <=> root.data.name; edited => { root.edited(root.data); } }
                     Text { text: @tr("Gender"); color: AppSettings.foreground; }
-                    ComboBox { model: [@tr("Unknown"),@tr("Male"),@tr("Female"),@tr("Non-binary")]; current-index <=> root.data.gender; accessible-label: @tr("Gender"); selected => { root.edited(root.data); } }
-                    HistoricalDateEditor { label: @tr("Birth"); data <=> root.data.birth; legacy-raw: root.data.birth-raw; legacy-conflict: root.data.birth-conflict; edited => { root.edited(root.data); } }
-                    CheckBox { text: @tr("Deceased"); checked <=> root.data.deceased; toggled => { root.edited(root.data); } }
-                    HistoricalDateEditor { label: @tr("Death"); data <=> root.data.death; legacy-raw: root.data.death-raw; legacy-conflict: root.data.death-conflict; edited => { root.edited(root.data); } }
-                    LabeledInput { label: @tr("Confirmed alive year (optional)"); value <=> root.data.alive-confirmed-year; edited => { root.edited(root.data); } }
+                    ComboBox { enabled: root.editing-enabled; model: [@tr("Unknown"),@tr("Male"),@tr("Female"),@tr("Non-binary")]; current-index <=> root.data.gender; accessible-label: @tr("Gender"); selected => { root.edited(root.data); } }
+                    HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Birth"); data <=> root.data.birth; legacy-raw: root.data.birth-raw; legacy-conflict: root.data.birth-conflict; edited => { root.edited(root.data); } }
+                    CheckBox { enabled: root.editing-enabled; text: @tr("Deceased"); checked <=> root.data.deceased; toggled => { root.edited(root.data); } }
+                    HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Death"); data <=> root.data.death; legacy-raw: root.data.death-raw; legacy-conflict: root.data.death-conflict; edited => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Confirmed alive year (optional)"); value <=> root.data.alive-confirmed-year; edited => { root.edited(root.data); } }
                     Text { text: @tr("A missing death date does not mean alive. Leave confirmation blank if unknown."); color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; }
                     Text { text: @tr("Memo"); color: AppSettings.foreground; }
-                    HistoryTextEdit { text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
-                    ThemedButton { text: @tr("Import photo"); clicked => { root.photo-import-requested(); } }
+                    HistoryTextEdit { enabled: root.editing-enabled; text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
+                    ThemedButton { enabled: root.editing-enabled; text: @tr("Import photo"); clicked => { root.photo-import-requested(); } }
                 }
-                if root.selected-tab == 1 && root.existing-person : RelationshipEditor { }
+                if root.selected-tab == 1 : RelationshipEditor { enabled: root.enabled && root.existing-person; }
                 if root.selected-tab == 1 && !root.existing-person : Text { text: @tr("Apply the person before editing relationships."); color: AppSettings.foreground; wrap: word-wrap; }
                 if root.selected-tab == 2 : VerticalLayout {
                     spacing: 8px;
                     Text { text: @tr("Display mode"); color: AppSettings.foreground; }
-                    ComboBox { model: [@tr("Name only"),@tr("Name and photo")]; current-index <=> root.data.display-mode; accessible-label: @tr("Display mode"); selected => { root.edited(root.data); } }
-                    LabeledInput { label: @tr("Photo scale (positive)"); value <=> root.data.photo-scale; edited => { root.edited(root.data); } }
-                    LabeledInput { label: @tr("Parent edge bend (0–100%)"); value <=> root.data.parent-edge-bend; edited => { root.edited(root.data); } }
-                    LabeledInput { label: @tr("Position X"); value <=> root.data.position-x; edited => { root.edited(root.data); } }
-                    LabeledInput { label: @tr("Position Y"); value <=> root.data.position-y; edited => { root.edited(root.data); } }
-                    ThemedButton { text: @tr("Advanced"); primary: root.advanced-visible; clicked => { root.advanced-visible = !root.advanced-visible; } }
-                    if root.advanced-visible : LabeledInput { label: @tr("Photo media UUID"); value <=> root.data.photo-id; edited => { root.edited(root.data); } }
+                    ComboBox { enabled: root.editing-enabled; model: [@tr("Name only"),@tr("Name and photo")]; current-index <=> root.data.display-mode; accessible-label: @tr("Display mode"); selected => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Photo scale (positive)"); value <=> root.data.photo-scale; edited => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Parent edge bend (0–100%)"); value <=> root.data.parent-edge-bend; edited => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Position X"); value <=> root.data.position-x; edited => { root.edited(root.data); } }
+                    LabeledInput { enabled: root.editing-enabled; label: @tr("Position Y"); value <=> root.data.position-y; edited => { root.edited(root.data); } }
+                    ThemedButton { enabled: root.editing-enabled; text: @tr("Advanced"); primary: root.advanced-visible; clicked => { root.advanced-visible = !root.advanced-visible; } }
+                    if root.advanced-visible : LabeledInput { enabled: root.editing-enabled; label: @tr("Photo media UUID"); value <=> root.data.photo-id; edited => { root.edited(root.data); } }
                 }
             }
         }
@@ -70,9 +73,9 @@ export component PersonEditor inherits Rectangle {
             VerticalLayout { padding: 8px; spacing: 5px;
                 Text { text: root.dirty ? @tr("Unsaved changes") : @tr("Changes applied"); color: AppSettings.foreground; font-size: 11px; }
                 HorizontalLayout { spacing: 4px;
-                    ThemedButton { text: @tr("Apply"); primary: true; enabled: root.dirty; clicked => { root.applied(); } }
-                    ThemedButton { text: @tr("Discard"); enabled: root.dirty; clicked => { root.discarded(); } }
-                    ThemedButton { text: @tr("Delete"); enabled: root.existing-person; clicked => { root.delete-requested(); } }
+                    ThemedButton { text: @tr("Apply"); primary: true; enabled: root.editing-enabled && (root.dirty); clicked => { root.applied(); } }
+                    ThemedButton { text: @tr("Discard"); enabled: root.editing-enabled && (root.dirty); clicked => { root.discarded(); } }
+                    ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled && (root.existing-person); clicked => { root.delete-requested(); } }
                 }
             }
         }

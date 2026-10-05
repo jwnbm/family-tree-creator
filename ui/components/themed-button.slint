@@ -24,11 +24,12 @@ export component ThemedButton inherits Rectangle {
     states [
         disabled when !root.enabled : {
             background: AppSettings.panel-background;
+            opacity: 0.5;
         }
         pressed when root.pressed : {
             background: root.primary ? AppSettings.primary-pressed-background : AppSettings.control-pressed-background;
         }
-        hover when touch.has-hover : {
+        hover when root.enabled && touch.has-hover : {
             background: root.primary ? AppSettings.primary-hover-background : AppSettings.control-hover-background;
         }
     ]
@@ -42,7 +43,7 @@ export component ThemedButton inherits Rectangle {
     }
 
     touch := TouchArea {
-        clicked => { root.clicked(); }
+        clicked => { if root.enabled { root.clicked(); } }
     }
 
     focus-scope := FocusScope {

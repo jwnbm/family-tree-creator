@@ -5,34 +5,36 @@ import { ThemedButton } from "themed-button.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { HistoricalDateEditor } from "historical-date-editor.slint";
 export component UnionEditor inherits VerticalLayout {
+    in property <bool> enabled: true;
+    private property <bool> editing-enabled: root.enabled && !RelationshipUi.confirmation;
     spacing: 8px;
     Text { text: @tr("Unions"); color: AppSettings.foreground; }
     for row in RelationshipUi.unions : VerticalLayout {
         Text { text: row.name; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
-            ThemedButton { text: @tr("Edit"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.union-selected(row.id); } }
-            ThemedButton { text: @tr("Delete union"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.union-delete(row.id); } }
+            ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-selected(row.id); } }
+            ThemedButton { text: @tr("Delete union"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-delete(row.id); } }
         }
-        ThemedButton { text: @tr("Remove my participation"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.union-leave(row.id); } }
+        ThemedButton { text: @tr("Remove my participation"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-leave(row.id); } }
     }
     Text { text: @tr("Removing a participant from a two-person union deletes that union."); color: AppSettings.foreground; wrap: word-wrap; }
-    ThemedButton { text: @tr("Add union"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.union-new(); } }
+    ThemedButton { text: @tr("Add union"); enabled: root.editing-enabled; clicked => { RelationshipUi.union-new(); } }
     if RelationshipUi.union-editing : VerticalLayout {
         Text { text: @tr("Union kind"); color: AppSettings.foreground; }
-        ComboBox { model: [@tr("Marriage"), @tr("Partnership"), @tr("Custom")]; current-index <=> RelationshipUi.union-form.kind; accessible-label: @tr("Union kind"); selected => { RelationshipUi.draft-edited(); } }
-        if RelationshipUi.union-form.kind == 2 : LabeledInput { label: @tr("Custom label"); value <=> RelationshipUi.union-form.custom-label; edited => { RelationshipUi.draft-edited(); } }
-        HistoricalDateEditor { label: @tr("Union start"); data <=> RelationshipUi.union-form.started; edited => { RelationshipUi.draft-edited(); } }
-        HistoricalDateEditor { label: @tr("Union end"); data <=> RelationshipUi.union-form.ended; edited => { RelationshipUi.draft-edited(); } }
-        LabeledInput { label: @tr("End reason"); value <=> RelationshipUi.union-form.ended-reason; edited => { RelationshipUi.draft-edited(); } }
-        LabeledInput { label: @tr("Union note"); value <=> RelationshipUi.union-form.note; edited => { RelationshipUi.draft-edited(); } }
+        ComboBox { enabled: root.editing-enabled; model: [@tr("Marriage"), @tr("Partnership"), @tr("Custom")]; current-index <=> RelationshipUi.union-form.kind; accessible-label: @tr("Union kind"); selected => { RelationshipUi.draft-edited(); } }
+        if RelationshipUi.union-form.kind == 2 : LabeledInput { enabled: root.editing-enabled; label: @tr("Custom label"); value <=> RelationshipUi.union-form.custom-label; edited => { RelationshipUi.draft-edited(); } }
+        HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Union start"); data <=> RelationshipUi.union-form.started; edited => { RelationshipUi.draft-edited(); } }
+        HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Union end"); data <=> RelationshipUi.union-form.ended; edited => { RelationshipUi.draft-edited(); } }
+        LabeledInput { enabled: root.editing-enabled; label: @tr("End reason"); value <=> RelationshipUi.union-form.ended-reason; edited => { RelationshipUi.draft-edited(); } }
+        LabeledInput { enabled: root.editing-enabled; label: @tr("Union note"); value <=> RelationshipUi.union-form.note; edited => { RelationshipUi.draft-edited(); } }
         Text { text: @tr("Participants"); color: AppSettings.foreground; }
         for member in RelationshipUi.union-form.members : HorizontalLayout {
             Text { text: RelationshipUi.person-name(member.name); color: AppSettings.foreground; }
-            ThemedButton { text: @tr("Remove"); clicked => { RelationshipUi.member-remove(member.id); } }
+            ThemedButton { enabled: root.editing-enabled; text: @tr("Remove"); clicked => { RelationshipUi.member-remove(member.id); } }
         }
         Text { text: @tr("Add participant"); color: AppSettings.foreground; }
-        picker := ComboBox { model: RelationshipUi.target-names; current-index: -1; accessible-label: @tr("Add participant"); }
-        ThemedButton { text: @tr("Add participant"); enabled: picker.current-index >= 0; clicked => { RelationshipUi.member-add(RelationshipUi.targets[picker.current-index].id); } }
-        ThemedButton { text: @tr("Apply union"); primary: true; enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.union-save(); } }
+        picker := ComboBox { enabled: root.editing-enabled; model: RelationshipUi.target-names; current-index: -1; accessible-label: @tr("Add participant"); }
+        ThemedButton { text: @tr("Add participant"); enabled: root.editing-enabled && (picker.current-index >= 0); clicked => { RelationshipUi.member-add(RelationshipUi.targets[picker.current-index].id); } }
+        ThemedButton { text: @tr("Apply union"); primary: true; enabled: root.editing-enabled; clicked => { RelationshipUi.union-save(); } }
     }
 }

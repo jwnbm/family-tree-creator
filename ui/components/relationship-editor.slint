@@ -6,35 +6,37 @@ import { LabeledInput } from "labeled-input.slint";
 import { HistoricalDateEditor } from "historical-date-editor.slint";
 import { UnionEditor } from "union-editor.slint";
 export component RelationshipEditor inherits VerticalLayout {
+    in property <bool> enabled: true;
+    private property <bool> editing-enabled: root.enabled && !RelationshipUi.confirmation;
     spacing: 8px;
     Text { text: @tr("Relationships"); color: AppSettings.foreground; font-size: 20px; }
     if RelationshipUi.error-message != "" : Text { text: RelationshipUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
     if RelationshipUi.confirmation : VerticalLayout {
         for warning in RelationshipUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
-            ThemedButton { text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
-            ThemedButton { text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
+            ThemedButton { enabled: root.enabled; text: @tr("Continue"); clicked => { RelationshipUi.confirm(); } }
+            ThemedButton { enabled: root.enabled; text: @tr("Cancel"); clicked => { RelationshipUi.cancel(); } }
         }
     }
     Text { text: @tr("Parents"); color: AppSettings.foreground; }
     for row in RelationshipUi.parents : VerticalLayout {
         Text { text: row.name + " · " + RelationshipUi.kind-label(row.kind, row.custom-label); color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
-            ThemedButton { text: @tr("Edit"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-selected(row.id); } }
-            ThemedButton { text: @tr("Delete"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-delete(row.id); } }
+            ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-selected(row.id); } }
+            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-delete(row.id); } }
         }
     }
     Text { text: @tr("Children"); color: AppSettings.foreground; }
     for row in RelationshipUi.children : VerticalLayout {
         Text { text: row.name + " · " + RelationshipUi.kind-label(row.kind, row.custom-label); color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
-            ThemedButton { text: @tr("Edit"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-selected(row.id); } }
-            ThemedButton { text: @tr("Delete"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-delete(row.id); } }
+            ThemedButton { text: @tr("Edit"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-selected(row.id); } }
+            ThemedButton { text: @tr("Delete"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-delete(row.id); } }
         }
     }
     HorizontalLayout {
-        ThemedButton { text: @tr("Add parent"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-new(0); } }
-        ThemedButton { text: @tr("Add child"); enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-new(1); } }
+        ThemedButton { text: @tr("Add parent"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-new(0); } }
+        ThemedButton { text: @tr("Add child"); enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-new(1); } }
     }
     if RelationshipUi.parentage-editing : VerticalLayout {
         if RelationshipUi.parentage-form.id == "" : VerticalLayout {
@@ -43,21 +45,22 @@ export component RelationshipEditor inherits VerticalLayout {
                 model: RelationshipUi.target-names;
                 current-index <=> RelationshipUi.parentage-form.target-index;
                 accessible-label: @tr("Related person");
-                enabled: !RelationshipUi.confirmation;
+                enabled: root.editing-enabled;
                 selected => { RelationshipUi.parentage-form.target-id = RelationshipUi.targets[self.current-index].id; RelationshipUi.draft-edited(); }
             }
         }
         Text { text: @tr("Parentage kind"); color: AppSettings.foreground; }
         ComboBox {
+            enabled: root.editing-enabled;
             model: [@tr("Biological"), @tr("Adoptive"), @tr("Foster"), @tr("Step"), @tr("Guardian"), @tr("Unknown"), @tr("Custom")];
             current-index <=> RelationshipUi.parentage-form.kind; accessible-label: @tr("Parentage kind");
             selected => { RelationshipUi.draft-edited(); }
         }
-        if RelationshipUi.parentage-form.kind == 6 : LabeledInput { label: @tr("Custom label"); value <=> RelationshipUi.parentage-form.custom-label; edited => { RelationshipUi.draft-edited(); } }
-        LabeledInput { label: @tr("Relationship note"); value <=> RelationshipUi.parentage-form.note; edited => { RelationshipUi.draft-edited(); } }
-        HistoricalDateEditor { label: @tr("Valid from"); data <=> RelationshipUi.parentage-form.valid-from; edited => { RelationshipUi.draft-edited(); } }
-        HistoricalDateEditor { label: @tr("Valid to"); data <=> RelationshipUi.parentage-form.valid-to; edited => { RelationshipUi.draft-edited(); } }
-        ThemedButton { text: @tr("Apply parentage"); primary: true; enabled: !RelationshipUi.confirmation; clicked => { RelationshipUi.parentage-save(); } }
+        if RelationshipUi.parentage-form.kind == 6 : LabeledInput { enabled: root.editing-enabled; label: @tr("Custom label"); value <=> RelationshipUi.parentage-form.custom-label; edited => { RelationshipUi.draft-edited(); } }
+        LabeledInput { enabled: root.editing-enabled; label: @tr("Relationship note"); value <=> RelationshipUi.parentage-form.note; edited => { RelationshipUi.draft-edited(); } }
+        HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid from"); data <=> RelationshipUi.parentage-form.valid-from; edited => { RelationshipUi.draft-edited(); } }
+        HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid to"); data <=> RelationshipUi.parentage-form.valid-to; edited => { RelationshipUi.draft-edited(); } }
+        ThemedButton { text: @tr("Apply parentage"); primary: true; enabled: root.editing-enabled; clicked => { RelationshipUi.parentage-save(); } }
     }
-    UnionEditor { }
+    UnionEditor { enabled: root.enabled; }
 }
