@@ -1,4 +1,5 @@
 pub mod app_settings;
+mod document_history;
 pub mod document_repository;
 pub mod document_session;
 pub mod move_entities;

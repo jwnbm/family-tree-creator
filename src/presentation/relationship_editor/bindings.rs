@@ -105,6 +105,18 @@ impl<R: DocumentRepository> AppController<R> {
         &self,
         document: &TreeDocument,
     ) -> Result<TreeDocument, String> {
+        let candidate = self.stage_relationships_for_review(document)?;
+        let before = document.validate();
+        if candidate.validate().iter().any(|i| !before.contains(i)) {
+            return Err("relationship validation requires explicit review".into());
+        }
+        Ok(candidate)
+    }
+
+    pub(in crate::presentation) fn stage_relationships_for_review(
+        &self,
+        document: &TreeDocument,
+    ) -> Result<TreeDocument, String> {
         if self.relationship_confirmation_pending() {
             return Err("pending relationship warning".into());
         }
@@ -143,8 +155,13 @@ impl<R: DocumentRepository> AppController<R> {
                 execute(&mut tx, &Operation::Union(vm)).map_err(|e| e.detail)?;
             }
         }
-        if tx.document().validate().iter().any(|i| !before.contains(i)) {
-            return Err("relationship validation requires explicit review".into());
+        if let Some(issue) = tx
+            .document()
+            .validate()
+            .iter()
+            .find(|i| i.severity == IssueSeverity::Error && !before.contains(i))
+        {
+            return Err(issue.message.clone());
         }
         Ok(tx.document().clone())
     }
@@ -272,6 +289,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.parentage_navigation_dirty() || self.union_navigation_dirty()
     }
     pub(in crate::presentation) fn sync_relationships(&self) {
+        self.sync_history();
         self.sync_canvas();
         let selected = self.selected_person();
         let session = self.session.borrow();

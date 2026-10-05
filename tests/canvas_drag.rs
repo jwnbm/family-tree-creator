@@ -151,7 +151,9 @@ fn bound_node_drag_previews_commits_cancels_and_preserves_draft() {
     use family_tree_creator::{
         application::{DocumentRepository, DocumentSession},
         infrastructure::sqlite_v2::SqliteDocumentRepository,
-        presentation::{AppController, ContentUi, MainWindow, SelectionDecision},
+        presentation::{
+            AppController, ContentUi, HistoryAction, HistoryOutcome, MainWindow, SelectionDecision,
+        },
     };
     use slint::{
         ComponentHandle, Model,
@@ -193,6 +195,10 @@ fn bound_node_drag_previews_commits_cancels_and_preserves_draft() {
     };
     pointer(Kind::Down, 10.0, 10.0);
     pointer(Kind::Move, 110.0, 70.0);
+    assert_eq!(
+        controller.request_history(HistoryAction::Undo).unwrap(),
+        HistoryOutcome::Blocked
+    );
     assert_eq!(
         controller.relationship_document().persons[&person].position,
         Point::default()

@@ -100,7 +100,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_canvas();
     }
     fn begin_canvas_drag(&self, target: CanvasTarget, pointer: Point) {
-        if self.content_pending() || self.people_pending() {
+        if self.history_pending() || self.content_pending() || self.people_pending() {
             return;
         }
         let retained = {
@@ -364,6 +364,9 @@ impl<R: DocumentRepository> AppController<R> {
         });
         let controller = self.clone();
         window.on_canvas_pointer(move |event, x, y| {
+            if controller.history_pending() {
+                return;
+            }
             use slint::language::{PointerEventButton as Button, PointerEventKind as Kind};
             // Cancellation does not require a meaningful pointer location.
             if event.kind == Kind::Cancel {
@@ -481,6 +484,7 @@ impl<R: DocumentRepository> AppController<R> {
     }
 
     pub(in crate::presentation) fn sync_canvas(&self) {
+        self.sync_history();
         let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
             return;
         };

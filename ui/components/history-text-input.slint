@@ -1,0 +1,20 @@
+import { LineEdit, TextEdit } from "std-widgets.slint";
+
+// Consume text history keys even when the input's own history is empty.
+export component HistoryLineEdit inherits LineEdit {
+    key-pressed(event) => {
+        if event.modifiers.control {
+            if event.text == "z" || event.text == "Z" {
+                if event.modifiers.shift { self.redo(); } else { self.undo(); }
+                return accept;
+            }
+            if event.text == "y" || event.text == "Y" { self.redo(); return accept; }
+        }
+        return reject;
+    }
+}
+
+export component HistoryTextEdit inherits TextEdit {
+    // Slint's TextInput consumes Undo/Redo unconditionally, including empty history.
+    // TextEdit does not expose public undo()/redo() in the Fluent widget API.
+}

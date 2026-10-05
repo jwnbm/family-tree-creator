@@ -130,6 +130,192 @@ fn document_with_parentage() -> (TreeDocument, uuid::Uuid, uuid::Uuid) {
 }
 
 #[test]
+fn undo_redo_restores_document_and_ids() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    let id = session.apply(add_person("神・人物")).unwrap().created[0];
+    let expected = session.document().clone();
+    let revision = session.revision();
+    assert!(session.undo());
+    assert_eq!(session.document(), &TreeDocument::default());
+    assert!(!session.is_dirty());
+    assert!(session.revision() > revision);
+    assert!(session.redo());
+    assert_eq!(session.document(), &expected);
+    assert!(session.document().persons.contains_key(&id));
+}
+
+#[test]
+fn transaction_is_one_history_entry() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    session
+        .transact(|tx| -> Result<(), DomainError> {
+            tx.apply(add_person("A"))?;
+            tx.apply(add_person("B"))?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(session.undo());
+    assert!(session.document().persons.is_empty());
+    assert!(!session.can_undo());
+    assert!(session.redo());
+    assert_eq!(session.document().persons.len(), 2);
+}
+
+#[test]
+fn failed_and_noop_edits_preserve_redo() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    session.apply(add_person("A")).unwrap();
+    session.undo();
+    let revision = session.revision();
+    assert!(
+        session
+            .apply(DomainCommand::RemovePerson(uuid::Uuid::nil()))
+            .is_err()
+    );
+    session
+        .transact(|_| -> Result<(), DomainError> { Ok(()) })
+        .unwrap();
+    assert!(session.can_redo());
+    assert_eq!(session.revision(), revision);
+    session.apply(add_person("B")).unwrap();
+    assert!(!session.can_redo());
+}
+
+#[test]
+fn saved_baseline_survives_eviction_and_branching() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    session.save_as("history.sqlite").unwrap();
+    for i in 0..101 {
+        session.apply(add_person(&format!("P{i}"))).unwrap();
+    }
+    for _ in 0..100 {
+        assert!(session.undo());
+    }
+    assert!(!session.undo());
+    assert_eq!(session.document().persons.len(), 1);
+    assert!(session.is_dirty());
+    session.apply(add_person("branch")).unwrap();
+    assert!(!session.can_redo());
+}
+
+#[test]
+fn same_content_via_new_branch_is_clean() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    let id = session.apply(add_person("A")).unwrap().created[0];
+    session.save_as("history.sqlite").unwrap();
+    session
+        .apply(DomainCommand::UpdatePerson {
+            id,
+            draft: PersonDraft::named("B"),
+        })
+        .unwrap();
+    session
+        .apply(DomainCommand::UpdatePerson {
+            id,
+            draft: PersonDraft::named("A"),
+        })
+        .unwrap();
+    assert!(!session.is_dirty());
+    assert!(session.can_undo());
+}
+
+#[test]
+fn undo_deletion_restores_related_records_and_photo() {
+    use family_tree_creator::domain::{
+        EventDraft, EventLineDirection, MediaDraft, UnionDraft, VisualGroupDraft,
+    };
+    let repo = FakeRepository::default();
+    let (mut doc, parent, child) = document_with_parentage();
+    let media = doc
+        .apply(DomainCommand::AddMedia(MediaDraft::new(
+            "photo.png",
+            "image/png",
+            vec![1, 2, 3],
+        )))
+        .unwrap()
+        .created[0];
+    doc.persons.get_mut(&child).unwrap().photo_id = Some(media);
+    let group = doc
+        .apply(DomainCommand::AddVisualGroup(VisualGroupDraft::named("G")))
+        .unwrap()
+        .created[0];
+    doc.apply(DomainCommand::AddVisualGroupMember {
+        group,
+        person: child,
+    })
+    .unwrap();
+    let event = doc
+        .apply(DomainCommand::AddEvent(EventDraft::named("E")))
+        .unwrap()
+        .created[0];
+    doc.apply(DomainCommand::AddEventParticipation {
+        event,
+        person: child,
+        direction: EventLineDirection::Line,
+        note: "N".into(),
+    })
+    .unwrap();
+    let union = doc
+        .apply(DomainCommand::AddUnion(UnionDraft::named("U")))
+        .unwrap()
+        .created[0];
+    for person in [parent, child] {
+        doc.apply(DomainCommand::AddUnionParticipant { union, person })
+            .unwrap();
+    }
+    repo.state.borrow_mut().document_to_load = doc.clone();
+    let mut session = DocumentSession::open(repo, "test.sqlite").unwrap();
+    session.apply(DomainCommand::RemovePerson(child)).unwrap();
+    assert!(!session.document().persons.contains_key(&child));
+    assert!(session.undo());
+    assert_eq!(session.document(), &doc);
+    assert!(session.redo());
+    assert!(!session.document().persons.contains_key(&child));
+}
+
+#[test]
+fn failed_save_and_save_as_preserve_both_history_directions() {
+    let repository = FakeRepository::default();
+    let mut session = DocumentSession::new(repository.clone());
+    session.apply(add_person("A")).unwrap();
+    session.save_as("original.sqlite").unwrap();
+    let saved = session.document().clone();
+    session.apply(add_person("B")).unwrap();
+    let next = session.document().clone();
+    session.undo();
+    let revision = session.revision();
+    repository.fail_next_save();
+    assert!(session.save().is_err());
+    repository.fail_next_save_as();
+    assert!(session.save_as("other.sqlite").is_err());
+    assert_eq!(session.path(), Some(Path::new("original.sqlite")));
+    assert_eq!(session.revision(), revision);
+    assert_eq!(session.document(), &saved);
+    assert!(!session.is_dirty());
+    assert!(session.can_undo());
+    assert!(session.can_redo());
+    assert!(session.undo());
+    assert!(session.document().persons.is_empty());
+    assert!(session.redo());
+    assert_eq!(session.document(), &saved);
+    assert!(session.redo());
+    assert_eq!(session.document(), &next);
+}
+
+#[test]
+fn save_preserves_undo_and_clean_marker() {
+    let mut session = DocumentSession::new(FakeRepository::default());
+    session.apply(add_person("A")).unwrap();
+    session.save_as("new.sqlite").unwrap();
+    assert!(session.can_undo());
+    assert!(session.undo());
+    assert!(session.is_dirty());
+    assert_eq!(session.path(), Some(Path::new("new.sqlite")));
+    assert!(session.redo());
+    assert!(!session.is_dirty());
+}
+
+#[test]
 fn open_loads_document_records_path_and_starts_clean() {
     let repository = FakeRepository::default();
     let mut loaded = TreeDocument::default();

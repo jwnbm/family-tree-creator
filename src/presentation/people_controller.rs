@@ -356,6 +356,9 @@ impl<R: DocumentRepository> AppController<R> {
         })
     }
     fn select_target(&self, target: SelectionTarget) -> Result<(), SelectionError> {
+        if self.history_pending() {
+            return Err(SelectionError::UnsavedEditor);
+        }
         let dirty = match target {
             SelectionTarget::Person(_) | SelectionTarget::NewPerson => {
                 self.editor().is_some_and(|editor| editor.is_dirty())

@@ -1,0 +1,59 @@
+import { HistoryUi } from "../globals/history-ui.slint";
+import { RelationshipUi } from "../globals/relationship-ui.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+
+export component HistoryDialog inherits FocusScope {
+    in property <bool> active: HistoryUi.confirmation || HistoryUi.warning-confirmation;
+    enabled: root.active;
+    private property <int> choice: 0;
+    public function activate() { root.choice = 0; root.focus(); }
+    changed active => { if root.active { root.activate(); } }
+    key-pressed(event) => {
+        if !root.active { return reject; }
+        if event.text == Key.Tab {
+            root.choice = Math.mod(root.choice + (event.modifiers.shift ? (HistoryUi.confirmation ? 2 : 1) : 1), HistoryUi.confirmation ? 3 : 2);
+            root.focus();
+        } else if event.text == Key.Escape {
+            if HistoryUi.confirmation { HistoryUi.resolved(2); }
+            else { HistoryUi.warning-resolved(false); }
+        } else if event.text == Key.Return || event.text == Key.Space {
+            if HistoryUi.confirmation { HistoryUi.resolved(root.choice); }
+            else { HistoryUi.warning-resolved(root.choice == 0); }
+        }
+        return accept;
+    }
+    if HistoryUi.confirmation || HistoryUi.warning-confirmation : Rectangle {
+        width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { }
+        Rectangle {
+            width: min(560px, parent.width - 32px);
+            height: content.preferred-height + 32px;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            background: AppSettings.panel-background;
+            border-color: AppSettings.border-color; border-width: 1px;
+            content := VerticalLayout {
+                padding: 16px; spacing: 12px;
+                if HistoryUi.failed : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
+                if HistoryUi.confirmation : VerticalLayout {
+                    spacing: 12px;
+                    Text { text: @tr("Apply or discard changes before changing document history?"); color: AppSettings.foreground; wrap: word-wrap; }
+                    HorizontalLayout {
+                        ThemedButton { text: @tr("Apply"); primary: root.choice == 0; clicked => { HistoryUi.resolved(0); } }
+                        ThemedButton { text: @tr("Discard"); primary: root.choice == 1; clicked => { HistoryUi.resolved(1); } }
+                        ThemedButton { text: @tr("Cancel"); primary: root.choice == 2; clicked => { HistoryUi.resolved(2); } }
+                    }
+                }
+                if HistoryUi.warning-confirmation : VerticalLayout {
+                    spacing: 12px;
+                    for warning in HistoryUi.warnings : Text { text: RelationshipUi.message(warning); color: AppSettings.foreground; wrap: word-wrap; }
+                    HorizontalLayout {
+                        ThemedButton { text: @tr("Continue"); primary: root.choice == 0; clicked => { HistoryUi.warning-resolved(true); } }
+                        ThemedButton { text: @tr("Cancel"); primary: root.choice == 1; clicked => { HistoryUi.warning-resolved(false); } }
+                    }
+                }
+            }
+        }
+    }
+}

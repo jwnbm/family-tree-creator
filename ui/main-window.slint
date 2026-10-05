@@ -1,9 +1,13 @@
+import { HistoryDialog } from "components/history-dialog.slint";
+import { HistoryLineEdit } from "components/history-text-input.slint";
 import { Navigation } from "components/navigation.slint";
+import { HistoryUi } from "globals/history-ui.slint";
+export { HistoryUi } from "globals/history-ui.slint";
 import { NoticeDialog, NoticeMessages } from "components/notice-dialog.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "components/notice-dialog.slint";
-import { ListView, AboutSlint, ScrollView, LineEdit, ComboBox, CheckBox, Palette } from "std-widgets.slint";
+import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
 import { ContentUi } from "globals/content-ui.slint";
@@ -95,7 +99,7 @@ export component MainWindow inherits Window {
     callback file-save-as();
     callback file-close();
     out property <[string]> file-menu-labels: [@tr("New"), @tr("Open"), @tr("Save"), @tr("Save as"), @tr("Close")];
-    out property <bool> file-menu-enabled: !root.file-confirmation;
+    out property <bool> file-menu-enabled: !root.file-confirmation && !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
     callback file-menu-selected(int);
     file-menu-selected(index) => {
         if root.file-menu-enabled {
@@ -160,7 +164,7 @@ export component MainWindow inherits Window {
     callback language-selected(string);
     callback theme-selected(bool);
 
-    title: root.translated-title;
+    title: root.translated-title + (HistoryUi.document-dirty ? " *" : "");
     forward-focus: shortcuts;
     min-width: 1100px;
     min-height: 640px;
@@ -178,15 +182,24 @@ export component MainWindow inherits Window {
             MenuItem { title: root.file-menu-labels[4]; enabled: root.file-menu-enabled; activated => { root.file-menu-selected(4); } }
         }
         Menu {
-            title: @tr("Help");
+            title: @tr("Edit");
+            MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.about-visible; activated => { HistoryUi.requested(0); } }
+            MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.about-visible; activated => { HistoryUi.requested(1); } }
+        }
+        Menu {
+            title: @tr("Help"); enabled: !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
             MenuItem { title: root.about-label; activated => { root.about-open(); } }
         }
     }
 
     shortcuts := FocusScope {
-      enabled: !root.about-visible;
+      enabled: !root.about-visible && !HistoryUi.confirmation && !HistoryUi.warning-confirmation;
       width: parent.width; height: parent.height;
       key-pressed(event) => {
+        if event.modifiers.control && !HistoryUi.blocked && !root.file-confirmation {
+            if event.text == "z" || event.text == "Z" { HistoryUi.requested(0); return accept; }
+            if event.text == "y" || event.text == "Y" { HistoryUi.requested(1); return accept; }
+        }
         if event.modifiers.control && !root.file-confirmation {
             if event.text == "n" || event.text == "N" { root.file-menu-selected(0); return accept; }
             if event.text == "o" || event.text == "O" { root.file-menu-selected(1); return accept; }
@@ -250,6 +263,7 @@ export component MainWindow inherits Window {
                 }
             }
         }
+        if HistoryUi.failed && !HistoryUi.confirmation && !HistoryUi.warning-confirmation : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
         if ContentUi.error-message != "" : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
             vertical-stretch: 1;
@@ -264,7 +278,7 @@ export component MainWindow inherits Window {
                     Navigation { height: 74px; selected-index: root.selected-section; selected(index) => { root.navigation-selected(index); } }
                     if root.selected-section == 0 || root.selected-section == 1 : VerticalLayout {
                         spacing: 6px; vertical-stretch: 1;
-                        LineEdit { text <=> root.people-query; placeholder-text: @tr("Search people by name"); accessible-label: @tr("Search people by name"); edited => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
+                        HistoryLineEdit { text <=> root.people-query; placeholder-text: @tr("Search people by name"); accessible-label: @tr("Search people by name"); edited => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
                         ComboBox { model: root.generation-labels; current-index <=> root.people-generation; accessible-label: @tr("Generation filter"); selected => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
                         ComboBox { model: [@tr("Birth year order"),@tr("Name order"),@tr("Generation order")]; current-index <=> root.people-sort; accessible-label: @tr("Person order"); selected => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
                         Text { text: @tr("People") + " · " + root.filtered-people.length; color: AppSettings.foreground; font-size: 11px; }
@@ -430,6 +444,9 @@ export component MainWindow inherits Window {
         }
       }
     }
+    public function focus-history-dialog() { history-dialog.activate(); }
+    public function restore-history-focus() { shortcuts.focus(); }
+    history-dialog := HistoryDialog { width: parent.width; height: parent.height; }
     if root.about-visible : Rectangle {
         width: parent.width; height: parent.height;
         background: #00000080;

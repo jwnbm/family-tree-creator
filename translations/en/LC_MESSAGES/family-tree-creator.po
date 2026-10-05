@@ -750,3 +750,15 @@ msgstr "Workbench"
 
 msgid "Years"
 msgstr "Years"
+
+msgid "Undo"
+msgstr "Undo"
+
+msgid "Redo"
+msgstr "Redo"
+
+msgid "Apply or discard changes before changing document history?"
+msgstr "Apply or discard changes before changing document history?"
+
+msgid "Could not change document history. Correct invalid edits or cancel."
+msgstr "Could not change document history. Correct invalid edits or cancel."

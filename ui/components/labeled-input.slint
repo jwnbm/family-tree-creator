@@ -1,4 +1,4 @@
-import { LineEdit } from "std-widgets.slint";
+import { HistoryLineEdit } from "history-text-input.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 export component LabeledInput inherits VerticalLayout {
     in property <string> label;
@@ -7,5 +7,5 @@ export component LabeledInput inherits VerticalLayout {
     callback edited();
     spacing: 2px;
     Text { text: root.label; color: AppSettings.foreground; }
-    LineEdit { min-width: 80px; text <=> root.value; accessible-label: root.accessible-name; edited => { root.edited(); } }
+    HistoryLineEdit { min-width: 80px; text <=> root.value; accessible-label: root.accessible-name; edited => { root.edited(); } }
 }

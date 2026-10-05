@@ -1,4 +1,5 @@
-import { ScrollView, ListView, ComboBox, TextEdit } from "std-widgets.slint";
+import { HistoryTextEdit } from "history-text-input.slint";
+import { ScrollView, ListView, ComboBox } from "std-widgets.slint";
 import { ContentUi } from "../globals/content-ui.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { AppSettings } from "../globals/app-settings.slint";
@@ -17,7 +18,7 @@ export component EventEditor inherits ScrollView {
             LabeledInput { label: @tr("Name"); value <=> ContentUi.event-form.name; edited => { ContentUi.event-edited(ContentUi.event-form); } }
             HistoricalDateEditor { label: @tr("Event date"); data <=> ContentUi.event-form.occurred; legacy-raw: ContentUi.event-form.legacy-raw; legacy-conflict: ContentUi.event-form.legacy-conflict; edited => { ContentUi.event-edited(ContentUi.event-form); } }
             Text { text: @tr("Description"); color: AppSettings.foreground; }
-            TextEdit { text <=> ContentUi.event-form.description; preferred-height: 100px; accessible-label: @tr("Description"); edited => { ContentUi.event-edited(ContentUi.event-form); } }
+            HistoryTextEdit { text <=> ContentUi.event-form.description; preferred-height: 100px; accessible-label: @tr("Description"); edited => { ContentUi.event-edited(ContentUi.event-form); } }
             HorizontalLayout {
                 LabeledInput { label: @tr("Position X"); value <=> ContentUi.event-form.position-x; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                 LabeledInput { label: @tr("Position Y"); value <=> ContentUi.event-form.position-y; edited => { ContentUi.event-edited(ContentUi.event-form); } }

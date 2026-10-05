@@ -22,6 +22,10 @@ Solid spans show certain intervals; hatching shows estimates. Unknown endpoints 
 
 Confirmed-alive persistence raises SQLite `user_version` to 4. Existing v2 projects follow the repository's established migration-on-open behavior with a backup. Applications supporting only schema 3 cannot open updated files.
 
+Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, including people, relationships, groups, events, photos and positions. A multi-person drag or a deletion with related records is one operation. Text inputs handle their own Undo/Redo. Pending edits offer Apply/Discard/Cancel; applying before Undo immediately undoes those newly applied edits.
+
+Saving retains history, and returning to the saved document content clears the unsaved indicator. Save paths, search, themes and viewport settings are outside document history. A new committed change after Undo clears Redo. New/Open and restarting the application reset history; history is never stored in SQLite.
+
 Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/high-contrast themes, grid visibility and grid size; Snap is session-only. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.

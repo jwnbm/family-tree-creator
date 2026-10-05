@@ -754,3 +754,15 @@ msgstr "ワークベンチ"
 
 msgid "Years"
 msgstr "表示年"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Redo"
+msgstr "やり直す"
+
+msgid "Apply or discard changes before changing document history?"
+msgstr "文書の履歴を移動する前に、変更を適用または破棄しますか？"
+
+msgid "Could not change document history. Correct invalid edits or cancel."
+msgstr "文書の履歴を移動できませんでした。入力内容を修正するか、キャンセルしてください。"

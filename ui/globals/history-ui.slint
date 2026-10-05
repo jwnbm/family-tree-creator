@@ -1,0 +1,14 @@
+import { RelationshipErrorCode } from "relationship-ui.slint";
+export global HistoryUi {
+    in-out property <bool> can-undo;
+    in-out property <bool> can-redo;
+    in-out property <bool> document-dirty;
+    in-out property <bool> blocked;
+    in-out property <bool> confirmation;
+    in-out property <bool> warning-confirmation;
+    in-out property <bool> failed;
+    in-out property <[RelationshipErrorCode]> warnings;
+    callback requested(int);
+    callback resolved(int);
+    callback warning-resolved(bool);
+}

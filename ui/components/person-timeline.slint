@@ -1,4 +1,5 @@
-import { ListView, LineEdit, ScrollView, Slider } from "std-widgets.slint";
+import { HistoryLineEdit } from "history-text-input.slint";
+import { ListView, ScrollView, Slider } from "std-widgets.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 import { ThemedButton } from "themed-button.slint";
 export struct TimelineTick { position: float, label: string }
@@ -47,9 +48,9 @@ export component PersonTimeline inherits Rectangle {
                 Text { text: @tr("Person timeline") + " · " + root.rows.length; color: AppSettings.foreground; font-weight: 600; font-size: 15px; }
                 HorizontalLayout { spacing: 6px;
                     Text { text: @tr("Years"); color: AppSettings.foreground; vertical-alignment: center; }
-                    LineEdit { width: 78px; text <=> root.range-start; accessible-label: @tr("Start year"); enabled: root.enabled; }
+                    HistoryLineEdit { width: 78px; text <=> root.range-start; accessible-label: @tr("Start year"); enabled: root.enabled; }
                     Text { text: "—"; color: AppSettings.foreground; vertical-alignment: center; }
-                    LineEdit { width: 78px; text <=> root.range-end; accessible-label: @tr("End year"); enabled: root.enabled; }
+                    HistoryLineEdit { width: 78px; text <=> root.range-end; accessible-label: @tr("End year"); enabled: root.enabled; }
                     ThemedButton { text: @tr("Show"); enabled: root.enabled; clicked => { root.range-selected(root.range-start,root.range-end); } }
                     ThemedButton { text: @tr("All years"); enabled: root.enabled; clicked => { root.fit(); } }
                     Rectangle { horizontal-stretch: 1; }

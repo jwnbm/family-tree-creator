@@ -1,4 +1,5 @@
-import { ScrollView, ComboBox, CheckBox, TextEdit } from "std-widgets.slint";
+import { HistoryTextEdit } from "history-text-input.slint";
+import { ScrollView, ComboBox, CheckBox } from "std-widgets.slint";
 import { HistoricalDateEditor, DateForm } from "historical-date-editor.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { ThemedButton } from "themed-button.slint";
@@ -47,7 +48,7 @@ export component PersonEditor inherits Rectangle {
                     LabeledInput { label: @tr("Confirmed alive year (optional)"); value <=> root.data.alive-confirmed-year; edited => { root.edited(root.data); } }
                     Text { text: @tr("A missing death date does not mean alive. Leave confirmation blank if unknown."); color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; }
                     Text { text: @tr("Memo"); color: AppSettings.foreground; }
-                    TextEdit { text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
+                    HistoryTextEdit { text <=> root.data.memo; preferred-height: 100px; accessible-label: @tr("Memo"); edited => { root.edited(root.data); } }
                     ThemedButton { text: @tr("Import photo"); clicked => { root.photo-import-requested(); } }
                 }
                 if root.selected-tab == 1 && root.existing-person : RelationshipEditor { }

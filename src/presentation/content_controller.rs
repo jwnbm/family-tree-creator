@@ -134,12 +134,12 @@ impl<R: DocumentRepository> AppController<R> {
                 state.group = None;
                 state.event = None;
             } else {
-                if let Some(id) = group {
-                    state.group = doc.visual_groups.get(&id).map(GroupEditorVm::from_group);
-                }
-                if let Some(id) = event {
-                    state.event = doc.events.get(&id).map(EventEditorVm::from_event);
-                }
+                state.group = group
+                    .and_then(|id| doc.visual_groups.get(&id))
+                    .map(GroupEditorVm::from_group);
+                state.event = event
+                    .and_then(|id| doc.events.get(&id))
+                    .map(EventEditorVm::from_event);
             }
         }
         self.sync_content_models();
@@ -260,6 +260,12 @@ impl<R: DocumentRepository> AppController<R> {
         }
     }
     fn request_content(&self, target: Target) -> Result<(), ContentError> {
+        if self.history_pending() {
+            return Err(ContentError::new(
+                Code::Unsaved,
+                "history confirmation pending",
+            ));
+        }
         if self.dirty_for(target) {
             self.content_state.borrow_mut().pending = Some(target);
             return self.result(Err(ContentError::new(Code::Unsaved, "unsaved editor")));

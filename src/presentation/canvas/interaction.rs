@@ -66,6 +66,28 @@ impl CanvasInteraction {
     pub fn selected_people(&self) -> &[Uuid] {
         &self.people
     }
+    /// Whether a detached node move is in progress.
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Remove selections whose document records no longer exist after history movement.
+    pub fn reconcile_selection(&mut self, document: &crate::domain::TreeDocument) {
+        self.people.retain(|id| document.persons.contains_key(id));
+        let valid = self.target.is_some_and(|target| match target {
+            CanvasTarget::Person(id) => document.persons.contains_key(&id),
+            CanvasTarget::Event(id) => document.events.contains_key(&id),
+            CanvasTarget::Group(id) => document.visual_groups.contains_key(&id),
+            CanvasTarget::Parentage(id) => document.parentages.contains_key(&id),
+            CanvasTarget::Union(id) => document.unions.contains_key(&id),
+            CanvasTarget::Participation { event, person } => document
+                .event_participations
+                .contains_key(&crate::domain::EventParticipationKey { event, person }),
+        });
+        if !valid {
+            self.target = self.people.last().copied().map(CanvasTarget::Person);
+        }
+    }
     pub fn target(&self) -> Option<CanvasTarget> {
         self.target
     }

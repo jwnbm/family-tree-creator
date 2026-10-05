@@ -164,6 +164,7 @@ impl Section {
 
 /// Read-only session state and workbench bindings for the Slint shell.
 pub struct AppController<R> {
+    pub(super) history_state: Rc<RefCell<super::history_controller::HistoryState>>,
     pub(super) files: Rc<RefCell<super::file_actions::FileState>>,
     pub(super) operation_log: super::OperationLog,
     pub(super) session: Rc<RefCell<DocumentSession<R>>>,
@@ -181,6 +182,7 @@ pub struct AppController<R> {
 impl<R> Clone for AppController<R> {
     fn clone(&self) -> Self {
         Self {
+            history_state: self.history_state.clone(),
             files: self.files.clone(),
             operation_log: self.operation_log.clone(),
             session: self.session.clone(),
@@ -201,6 +203,7 @@ impl<R: DocumentRepository> AppController<R> {
     pub fn new(session: DocumentSession<R>) -> Self {
         let people_model = super::PersonListModel::new(session.document());
         Self {
+            history_state: Default::default(),
             files: Default::default(),
             operation_log: Default::default(),
             session: Rc::new(RefCell::new(session)),
@@ -270,6 +273,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.bind_relationships(window);
         self.bind_content(window);
         self.bind_files(window);
+        self.bind_history(window);
         self.bind_canvas(window);
         self.bind_workbench(window);
         let c = self.clone();

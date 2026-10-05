@@ -140,12 +140,7 @@ impl Drop for Busy {
         self.0.set(false);
     }
 }
-struct Prepared {
-    document: TreeDocument,
-    person: Option<uuid::Uuid>,
-    group: Option<uuid::Uuid>,
-    event: Option<uuid::Uuid>,
-}
+type Prepared = super::draft_candidate::PreparedDrafts;
 
 impl<R: DocumentRepository> AppController<R> {
     pub fn set_file_dialogs(&self, dialogs: Rc<dyn FileDialogPort>) {
@@ -198,6 +193,9 @@ impl<R: DocumentRepository> AppController<R> {
         self.failure(NoticeCode::SettingsFailed, error);
     }
     fn enter_file_action(&self) -> Option<Busy> {
+        if self.history_pending() {
+            return None;
+        }
         let busy = self.files.borrow().busy.clone();
         if busy.replace(true) {
             None
@@ -232,6 +230,9 @@ impl<R: DocumentRepository> AppController<R> {
             || self.relationship_navigation_dirty()
     }
     fn request_file_action(&self, action: Pending) -> FileOutcome {
+        if self.history_pending() {
+            return FileOutcome::Cancelled;
+        }
         if self.files.borrow().pending.is_some() {
             return FileOutcome::NeedsConfirmation;
         }
@@ -307,47 +308,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.persist_file(true)
     }
     fn prepare_file(&self) -> Result<Prepared, String> {
-        let mut document = self.relationship_document();
-        let mut person = self.selected_person();
-        let mut group = self.selected_group();
-        let mut event = self.selected_event();
-        if let Some(e) = self.editor().filter(|e| e.is_dirty()) {
-            let draft = e.to_draft().map_err(|e| format!("{e:?}"))?;
-            let changed = document
-                .apply(match e.id {
-                    Some(id) => DomainCommand::UpdatePerson { id, draft },
-                    None => DomainCommand::AddPerson(draft),
-                })
-                .map_err(|e| e.to_string())?;
-            person = e.id.or_else(|| changed.created.first().copied());
-        }
-        if let Some(e) = self.group_editor().filter(|e| e.is_dirty()) {
-            let draft = e.to_draft().map_err(|e| e.to_string())?;
-            let changed = document
-                .apply(match e.id {
-                    Some(id) => DomainCommand::UpdateVisualGroup { id, draft },
-                    None => DomainCommand::AddVisualGroup(draft),
-                })
-                .map_err(|e| e.to_string())?;
-            group = e.id.or_else(|| changed.created.first().copied());
-        }
-        if let Some(e) = self.event_editor().filter(|e| e.is_dirty()) {
-            let draft = e.to_draft().map_err(|e| e.to_string())?;
-            let changed = document
-                .apply(match e.id {
-                    Some(id) => DomainCommand::UpdateEvent { id, draft },
-                    None => DomainCommand::AddEvent(draft),
-                })
-                .map_err(|e| e.to_string())?;
-            event = e.id.or_else(|| changed.created.first().copied());
-        }
-        document = self.stage_relationships(&document)?;
-        Ok(Prepared {
-            document,
-            person,
-            group,
-            event,
-        })
+        self.prepare_drafts(false)
     }
     fn persist_file(&self, save_as: bool) -> FileOutcome {
         match self.persist_candidate(save_as) {
@@ -410,7 +371,7 @@ impl<R: DocumentRepository> AppController<R> {
         }
         self.session
             .borrow_mut()
-            .publish(prepared.document, Some(destination));
+            .publish_saved(prepared.document, destination);
         self.reconcile_file_models();
         self.publish_people_editor(prepared.person, false);
         self.publish_content_editors(prepared.group, prepared.event, false);
@@ -527,7 +488,7 @@ impl<R: DocumentRepository> AppController<R> {
             Some(UserNotice::conversion(&report)),
         ))
     }
-    fn reconcile_file_models(&self) {
+    pub(super) fn reconcile_file_models(&self) {
         let document = self.relationship_document();
         let old = self
             .people_model
@@ -547,6 +508,7 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_relationships();
     }
     fn sync_files(&self) {
+        self.sync_history();
         let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) else {
             return;
         };
@@ -559,6 +521,10 @@ impl<R: DocumentRepository> AppController<R> {
                 .as_ref()
                 .map_or(0, |n| n.warnings.try_into().unwrap_or(i32::MAX)),
         );
+    }
+    pub(super) fn file_action_pending(&self, include_busy: bool) -> bool {
+        let state = self.files.borrow();
+        state.pending.is_some() || (include_busy && state.busy.get())
     }
     pub(super) fn bind_files(&self, window: &super::MainWindow)
     where

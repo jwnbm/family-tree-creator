@@ -1,6 +1,9 @@
 pub mod canvas;
 mod content_controller;
 mod controller;
+mod draft_candidate;
+mod history_controller;
+pub use history_controller::{HistoryAction, HistoryOutcome};
 mod event_editor;
 mod file_actions;
 mod notices;
