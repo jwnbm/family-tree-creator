@@ -30,6 +30,7 @@ pub fn large_document(people: usize, relations: usize) -> TreeDocument {
                     y: (i / 100) as f32 * 300.0,
                 },
                 photo_id: None,
+                writing_mode: Default::default(),
                 legacy_display_mode: LegacyDisplayMode::NameOnly,
                 legacy_photo_scale: 1.0,
                 legacy_parent_edge_bend_percent: 50.0,

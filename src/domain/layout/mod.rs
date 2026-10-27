@@ -1,6 +1,7 @@
 //! Deterministic world-space geometry; no painting or GUI dependencies.
 pub mod generation;
 pub(crate) mod node_geometry;
+pub mod vertical_name;
 
 use std::collections::BTreeMap;
 
@@ -22,6 +23,7 @@ pub struct LayoutHints {
     pub event_text_widths: BTreeMap<EventId, f32>,
     /// The presentation layer may supply its localized empty-event label.
     pub empty_event_label: String,
+    pub empty_person_label: String,
 }
 
 impl Default for LayoutHints {
@@ -31,6 +33,7 @@ impl Default for LayoutHints {
             person_text_widths: BTreeMap::new(),
             event_text_widths: BTreeMap::new(),
             empty_event_label: "New Event".into(),
+            empty_person_label: "Unnamed person".into(),
         }
     }
 }
@@ -47,6 +50,8 @@ pub struct NodeGeometry {
     pub rect: Rect,
     /// Events have no ancestry generation.
     pub generation: Option<usize>,
+    /// Local coordinates; cached text/photo regions move with the node.
+    pub vertical: Option<vertical_name::VerticalPersonGeometry>,
 }
 
 /// Identity and relationship semantics remain available to renderers and hit testing.
@@ -131,12 +136,19 @@ impl LayoutEngine {
         let generations = generation::assign_generations(document)?;
         let mut snapshot = LayoutSnapshot::default();
         for (&id, person) in &document.persons {
+            let vertical = (person.writing_mode == crate::domain::WritingMode::Vertical)
+                .then(|| vertical_name::vertical_person_geometry(person, hints));
+            let rect = vertical.as_ref().map_or_else(
+                || person_rect(person, hints),
+                |geometry| node_geometry::rect_at(person.position, geometry.width, geometry.height),
+            );
             snapshot.persons.insert(
                 id,
                 NodeGeometry {
                     id: NodeId::Person(id),
-                    rect: person_rect(person, hints),
+                    rect,
                     generation: Some(generations[&id]),
+                    vertical,
                 },
             );
         }
@@ -147,6 +159,7 @@ impl LayoutEngine {
                     id: NodeId::Event(id),
                     rect: event_rect(event, hints),
                     generation: None,
+                    vertical: None,
                 },
             );
         }

@@ -1,11 +1,14 @@
 import { AppSettings } from "../globals/app-settings.slint";
 
 export struct CanvasCaption { scale: float, name-y: float, name-h: float, date-y: float, date-h: float }
+export struct CanvasRegion { x: float, y: float, w: float, h: float }
+export struct CanvasNameCell { text: string, x: float, y: float, size: float, rotation: float }
 
 export struct CanvasPerson {
     id: string, x: float, y: float, w: float, h: float,
     name: string, dates: string, detail: int, selected: bool,
     photo: image, show-photo: bool, has-photo: bool, placeholder: int, caption: CanvasCaption,
+    vertical: bool, name-cells: [CanvasNameCell], photo-rect: CanvasRegion, date-rect: CanvasRegion,
 }
 
 export component PersonNode inherits Rectangle {
@@ -15,10 +18,13 @@ export component PersonNode inherits Rectangle {
     background: AppSettings.panel-background;
     border-color: AppSettings.foreground; border-width: 1px; border-radius: 4px;
     clip: true;
+    accessible-role: text;
+    accessible-label: (root.data.name == "" ? @tr("Unnamed person") : root.data.name) + " " + root.data.dates;
     if root.data.show-photo : Rectangle {
-        x: 4px * root.data.caption.scale; y: 4px * root.data.caption.scale;
-        width: max(0px, parent.width - 8px * root.data.caption.scale);
-        height: max(0px, root.data.caption.name-y * 1px - 6px * root.data.caption.scale);
+        x: root.data.vertical ? root.data.photo-rect.x * 1px : 4px * root.data.caption.scale;
+        y: root.data.vertical ? root.data.photo-rect.y * 1px : 4px * root.data.caption.scale;
+        width: root.data.vertical ? root.data.photo-rect.w * 1px : max(0px, parent.width - 8px * root.data.caption.scale);
+        height: root.data.vertical ? root.data.photo-rect.h * 1px : max(0px, root.data.caption.name-y * 1px - 6px * root.data.caption.scale);
         background: AppSettings.inspector-background;
         if root.data.has-photo : Image { source: root.data.photo; width: parent.width; height: parent.height; image-fit: contain; }
         if !root.data.has-photo : Rectangle {
@@ -37,16 +43,30 @@ export component PersonNode inherits Rectangle {
             }
         }
     }
-    Text {
+    if !root.data.vertical : Text {
+        accessible-role: none;
         x: 4px * root.data.caption.scale; y: root.data.caption.name-y * 1px;
         width: max(0px, parent.width - 8px * root.data.caption.scale); height: root.data.caption.name-h * 1px;
         text: root.data.name == "" ? @tr("Unnamed person") : root.data.name;
         color: AppSettings.foreground; font-size: (root.data.detail == 0 ? 10px : 13px) * root.data.caption.scale;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }
+    for cell in root.data.name-cells : Text {
+        x: cell.x * 1px; y: cell.y * 1px;
+        width: cell.size * 1px; height: cell.size * 1px;
+        text: cell.text; color: AppSettings.foreground;
+        font-size: (root.data.detail == 0 ? 10px : 13px) * root.data.caption.scale;
+        horizontal-alignment: center; vertical-alignment: center;
+        transform-rotation: cell.rotation * 1deg;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        accessible-role: none;
+    }
     if root.data.detail > 0 && root.data.dates != "" : Text {
-        x: 4px * root.data.caption.scale; y: root.data.caption.date-y * 1px;
-        width: max(0px, parent.width - 8px * root.data.caption.scale); height: root.data.caption.date-h * 1px;
+        accessible-role: none;
+        x: root.data.vertical ? root.data.date-rect.x * 1px : 4px * root.data.caption.scale;
+        y: root.data.vertical ? root.data.date-rect.y * 1px : root.data.caption.date-y * 1px;
+        width: root.data.vertical ? root.data.date-rect.w * 1px : max(0px, parent.width - 8px * root.data.caption.scale);
+        height: root.data.vertical ? root.data.date-rect.h * 1px : root.data.caption.date-h * 1px;
         text: root.data.dates; color: AppSettings.foreground;
         font-size: 10px * root.data.caption.scale; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }

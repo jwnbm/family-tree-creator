@@ -25,6 +25,7 @@ pub(in crate::presentation) struct CanvasState {
     pub interaction: CanvasInteraction,
     selection_active: bool,
     revision: Option<u64>,
+    empty_person_label: String,
     builder: Option<SceneBuilder>,
     visible: Option<VisibleScene>,
     layers: LayerVisibility,
@@ -526,14 +527,20 @@ impl<R: DocumentRepository> AppController<R> {
         }
         selected.sort();
         selected.dedup();
-        if state.revision != Some(session.revision()) {
+        let empty_person_label = relations.get_unnamed_person().to_string();
+        if state.revision != Some(session.revision())
+            || state.empty_person_label != empty_person_label
+        {
             state.interaction.cancel();
             state.drag_rects.clear();
             state.index_builds += 1;
             state.revision = Some(session.revision());
+            state.empty_person_label = empty_person_label.clone();
             state.photos.clear();
             state.visible = None;
-            state.builder = match LayoutEngine::compute(document, &layout_hints(document)) {
+            let mut hints = layout_hints(document);
+            hints.empty_person_label = empty_person_label;
+            state.builder = match LayoutEngine::compute(document, &hints) {
                 Ok(layout) => Some(SceneBuilder::new(&layout)),
                 Err(_) => {
                     tracing::warn!(target: "canvas", "tree geometry could not be computed");

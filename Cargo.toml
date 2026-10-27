@@ -6,6 +6,7 @@ license = "MIT"
 
 [dependencies]
 serde = { version = "1.0.228", features = ["derive", "rc"] }
+unicode-segmentation = "1.12"
 uuid = { version = "1.19.0", features = ["v4", "serde"] }
 rfd = "0.15"
 image = "0.25"

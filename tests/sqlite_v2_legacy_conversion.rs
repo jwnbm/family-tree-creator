@@ -128,6 +128,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             memo: "memo Ada".into(),
             position: Point { x: 11.5, y: -2.0 },
             photo_id: Some(media.id),
+            writing_mode: Default::default(),
             legacy_display_mode: LegacyDisplayMode::NameAndPhoto,
             legacy_photo_scale: 1.25,
             legacy_parent_edge_bend_percent: 40.0,
@@ -145,6 +146,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             memo: "memo Babbage".into(),
             position: Point { x: 5.0, y: 8.5 },
             photo_id: None,
+            writing_mode: Default::default(),
             legacy_display_mode: LegacyDisplayMode::NameOnly,
             legacy_photo_scale: 1.0,
             legacy_parent_edge_bend_percent: 50.0,
@@ -162,6 +164,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
             memo: "memo Child".into(),
             position: Point { x: 20.0, y: 30.0 },
             photo_id: None,
+            writing_mode: Default::default(),
             legacy_display_mode: LegacyDisplayMode::NameOnly,
             legacy_photo_scale: 1.0,
             legacy_parent_edge_bend_percent: 50.0,
@@ -320,7 +323,7 @@ fn converts_a_read_only_legacy_project_without_losing_supported_data() {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     assert!(
         connection

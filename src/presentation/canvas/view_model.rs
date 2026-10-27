@@ -344,6 +344,7 @@ pub struct PersonNodeVm {
     pub generation: Option<usize>,
     pub selected: bool,
     pub detail: SceneDetail,
+    pub vertical: Option<crate::domain::layout::vertical_name::VerticalPersonGeometry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

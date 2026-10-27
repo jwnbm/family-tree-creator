@@ -307,6 +307,7 @@ impl<R: DocumentRepository> AppController<R> {
             }
             relationship_controller.sync_relationships();
             relationship_controller.sync_workbench();
+            relationship_controller.sync_canvas();
         });
 
         let settings = Rc::clone(&self.settings);
@@ -341,6 +342,7 @@ impl<R: DocumentRepository> AppController<R> {
         *self.settings.borrow_mut() = settings.normalized();
         self.apply_settings_to_window();
         self.sync_relationships();
+        self.sync_canvas();
         Ok(())
     }
 

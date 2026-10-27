@@ -379,6 +379,7 @@ fn person(id: Uuid, name: &str) -> Person {
         memo: String::new(),
         position: Point { x: 0.0, y: 0.0 },
         photo_id: None,
+        writing_mode: Default::default(),
         legacy_display_mode: Default::default(),
         legacy_photo_scale: 1.0,
         legacy_parent_edge_bend_percent: 50.0,

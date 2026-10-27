@@ -1,6 +1,6 @@
 // Only finite codes and fields cross the UI error boundary. Technical diagnostics
 // remain in the Rust controller and are never interpolated into these messages.
-export enum PersonField { none, date, birth, death, gender, display-mode, photo, photo-scale, parent-edge-bend, position-x, position-y }
+export enum PersonField { none, date, birth, death, gender, display-mode, writing-mode, photo, photo-scale, parent-edge-bend, position-x, position-y }
 export enum PersonErrorCode { none, invalid-choice, invalid-date, legacy-date-read-only, invalid-photo-id, positive-number, bend-range, finite-number, missing-person, missing-media, missing-related-record, duplicate-relation, self-parentage, ancestry-cycle, no-editor, delete-not-confirmed, unknown }
 export struct PersonIssue { field: PersonField, code: PersonErrorCode }
 
@@ -11,6 +11,7 @@ export global PeopleMessages {
         if field == PersonField.death { return @tr("Death"); }
         if field == PersonField.gender { return @tr("Gender"); }
         if field == PersonField.display-mode { return @tr("Display mode"); }
+        if field == PersonField.writing-mode { return @tr("Name writing direction"); }
         if field == PersonField.photo { return @tr("Photo"); }
         if field == PersonField.photo-scale { return @tr("Photo scale"); }
         if field == PersonField.parent-edge-bend { return @tr("Parent edge bend"); }

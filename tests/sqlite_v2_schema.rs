@@ -18,7 +18,7 @@ fn new_database_has_versioned_strict_schema_and_foreign_keys() {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     let strict: i64 = connection
         .query_row(
@@ -86,6 +86,7 @@ fn migration_creates_the_complete_strict_relational_contract() {
                 "position_y",
                 "photo_id",
                 "legacy_display_mode",
+                "writing_mode",
                 "legacy_photo_scale",
                 "legacy_parent_edge_bend_percent",
                 "legacy_birth_date_raw",

@@ -151,6 +151,7 @@ impl LegacyConversion {
                         y: legacy_person.position.1,
                     },
                     photo_id: None,
+                    writing_mode: Default::default(),
                     legacy_display_mode: import_display_mode(legacy_person.display_mode),
                     legacy_photo_scale: legacy_person.photo_scale,
                     legacy_parent_edge_bend_percent: legacy_person.parent_edge_bend_percent,
@@ -370,6 +371,9 @@ impl LegacyConversion {
 
         let mut tree = FamilyTree::default();
         for person in document.persons.values() {
+            if person.writing_mode != crate::domain::WritingMode::Horizontal {
+                return Err(unsupported("person", person.id, "writing_mode", "Vertical"));
+            }
             if person.gender == crate::domain::Gender::NonBinary {
                 return Err(unsupported("person", person.id, "gender", "NonBinary"));
             }

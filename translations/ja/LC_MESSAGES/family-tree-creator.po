@@ -799,3 +799,12 @@ msgstr "この参加・所属を解除しますか？"
 
 msgid "Cancel to return to editing and correct the fields."
 msgstr "「キャンセル」で編集に戻り、入力内容を修正してください。"
+
+msgid "Name writing direction"
+msgstr "氏名の書字方向"
+
+msgid "Horizontal"
+msgstr "横書き"
+
+msgid "Vertical"
+msgstr "縦書き"

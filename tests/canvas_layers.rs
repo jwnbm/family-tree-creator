@@ -19,6 +19,7 @@ fn hidden_events_are_removed_from_drawing_and_hit_testing() {
                 min: Point { x: 20.0, y: 20.0 },
                 max: Point { x: 70.0, y: 60.0 },
             },
+            vertical: None,
             generation: None,
         },
     );

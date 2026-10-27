@@ -72,6 +72,7 @@ fn person(snapshot: &mut LayoutSnapshot, value: u128, bounds: Rect) {
         NodeGeometry {
             id: NodeId::Person(id(value)),
             rect: bounds,
+            vertical: None,
             generation: Some(0),
         },
     );
@@ -232,6 +233,7 @@ fn huge_groups_and_visible_events_do_not_expand_the_person_model() {
         NodeGeometry {
             id: NodeId::Event(id(2)),
             rect: rect(0.0, 0.0, 120.0, 29.0),
+            vertical: None,
             generation: None,
         },
     );
@@ -397,6 +399,7 @@ fn typed_node_identity_keeps_colliding_event_and_person_distinct() {
         NodeGeometry {
             id: NodeId::Event(id(1)),
             rect: rect(1000.0, 0.0, 120.0, 29.0),
+            vertical: None,
             generation: None,
         },
     );
@@ -466,6 +469,7 @@ fn event_move_reclips_both_endpoints_and_updates_spatial_bounds() {
         NodeGeometry {
             id: NodeId::Event(id(2)),
             rect: rect(2000.0, 0.0, 100.0, 30.0),
+            vertical: None,
             generation: None,
         },
     );

@@ -13,7 +13,9 @@ use crate::domain::{
     geometry::Size,
     layout::{EdgeKind, LayoutHints, NodeId},
 };
-use crate::presentation::{CanvasCaption, CanvasEdge, CanvasEvent, CanvasGroup, CanvasPerson};
+use crate::presentation::{
+    CanvasCaption, CanvasEdge, CanvasEvent, CanvasGroup, CanvasNameCell, CanvasPerson, CanvasRegion,
+};
 
 impl From<super::view_model::CaptionGeometry> for CanvasCaption {
     fn from(geometry: super::view_model::CaptionGeometry) -> Self {
@@ -173,7 +175,46 @@ pub(super) fn render(
                 } else {
                     format!("{birth} – {death}")
                 };
+                let region = |rect: Option<crate::domain::geometry::Rect>| {
+                    rect.map_or_else(CanvasRegion::default, |rect| CanvasRegion {
+                        x: rect.min.x * viewport.zoom,
+                        y: rect.min.y * viewport.zoom,
+                        w: (rect.max.x - rect.min.x) * viewport.zoom,
+                        h: (rect.max.y - rect.min.y) * viewport.zoom,
+                    })
+                };
                 Some(CanvasPerson {
+                    vertical: node.vertical.is_some(),
+                    name_cells: node
+                        .vertical
+                        .as_ref()
+                        .map_or_else(Default::default, |geometry| {
+                            slint::ModelRc::new(slint::VecModel::from(
+                                geometry
+                                    .name
+                                    .cells
+                                    .iter()
+                                    .map(|cell| CanvasNameCell {
+                                        text: cell.text.clone().into(),
+                                        x: (geometry.name_rect.min.x + cell.x) * viewport.zoom,
+                                        y: (geometry.name_rect.min.y + cell.y) * viewport.zoom,
+                                        size: crate::domain::layout::vertical_name::NAME_CELL_SIZE
+                                            * viewport.zoom,
+                                        rotation: cell.rotation,
+                                    })
+                                    .collect::<Vec<_>>(),
+                            ))
+                        }),
+                    photo_rect: region(
+                        node.vertical
+                            .as_ref()
+                            .and_then(|geometry| geometry.photo_rect),
+                    ),
+                    date_rect: region(
+                        node.vertical
+                            .as_ref()
+                            .and_then(|geometry| geometry.date_rect),
+                    ),
                     id: node.id.to_string().into(),
                     x: rect.min.x,
                     y: rect.min.y,
@@ -359,6 +400,52 @@ pub(super) fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slint::Model;
+
+    #[test]
+    fn vertical_scene_publishes_scaled_name_cells_and_separate_photo_and_date_regions() {
+        use crate::domain::{
+            DomainCommand, LegacyDisplayMode, PersonDraft, WritingMode, geometry::Point,
+            layout::LayoutEngine,
+        };
+        let mut document = TreeDocument::default();
+        let mut draft = PersonDraft::named("山田太郎");
+        draft.writing_mode = WritingMode::Vertical;
+        draft.legacy_display_mode = LegacyDisplayMode::NameAndPhoto;
+        draft.birth = Some(HistoricalDate::exact(crate::domain::date::DateValue::year(
+            1900,
+        )));
+        let id = document
+            .apply(DomainCommand::AddPerson(draft))
+            .unwrap()
+            .created[0];
+        let snapshot = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
+        let viewport = Viewport {
+            zoom: 2.0,
+            pan: Point { x: 10.0, y: 20.0 },
+            size: Size {
+                width: 800.0,
+                height: 600.0,
+            },
+        };
+        let builder = super::super::SceneBuilder::new(&snapshot);
+        let scene = builder.build(&viewport, &[]);
+        let rendered = render(&scene, &viewport, &document, &mut PhotoCache::default());
+        let person = &rendered.people[0];
+        assert!(person.vertical);
+        assert_eq!(person.name_cells.row_count(), 4);
+        let first = person.name_cells.row_data(0).unwrap();
+        assert_eq!(first.text, "山");
+        assert_eq!(first.size, 36.0);
+        assert!(person.photo_rect.x + person.photo_rect.w < first.x);
+        assert!(first.y + first.size <= person.date_rect.y);
+        assert_eq!(person.dates, "1900");
+        assert_eq!((person.x, person.y), (10.0, 20.0));
+        assert_eq!(
+            person.w,
+            2.0 * (snapshot.persons[&id].rect.max.x - snapshot.persons[&id].rect.min.x)
+        );
+    }
     use std::{hint::black_box, time::Instant};
 
     #[test]

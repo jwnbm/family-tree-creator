@@ -556,6 +556,7 @@ fn person(id: PersonId, draft: PersonDraft) -> Person {
         memo: draft.memo,
         position: draft.position,
         photo_id: draft.photo_id,
+        writing_mode: draft.writing_mode,
         legacy_display_mode: draft.legacy_display_mode,
         legacy_photo_scale: draft.legacy_photo_scale,
         legacy_parent_edge_bend_percent: draft.legacy_parent_edge_bend_percent,

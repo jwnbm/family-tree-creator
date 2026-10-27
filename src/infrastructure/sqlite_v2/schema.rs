@@ -12,11 +12,15 @@ pub(super) fn migrations() -> Migrations<'static> {
             "../../../migrations/0004_alive_confirmed_year.sql"
         ))
         .foreign_key_check(),
+        M::up(include_str!(
+            "../../../migrations/0005_person_writing_mode.sql"
+        ))
+        .foreign_key_check(),
     ])
 }
 
 pub(super) const fn expected_user_version() -> i64 {
-    4
+    5
 }
 
 /// Recognize a project before any write-capable connection or migration is used.
@@ -89,6 +93,11 @@ pub(super) fn recognize(
         connection
             .prepare("SELECT alive_confirmed_year FROM persons LIMIT 0")
             .map_err(|source| database(path, "recognize timeline schema", source))?;
+    }
+    if version >= 5 {
+        connection
+            .prepare("SELECT writing_mode FROM persons LIMIT 0")
+            .map_err(|source| database(path, "recognize person writing schema", source))?;
     }
     Ok(version)
 }

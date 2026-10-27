@@ -18,6 +18,14 @@ pub enum LegacyDisplayMode {
     NameAndPhoto,
 }
 
+/// The writing direction of the name, independent of photos and UI language.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WritingMode {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Person {
     pub id: PersonId,
@@ -33,6 +41,8 @@ pub struct Person {
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
+    #[serde(default)]
+    pub writing_mode: WritingMode,
     #[serde(default)]
     pub legacy_display_mode: LegacyDisplayMode,
     #[serde(default = "default_photo_scale")]
@@ -59,6 +69,8 @@ pub struct PersonDraft {
     pub memo: String,
     pub position: Point,
     pub photo_id: Option<MediaId>,
+    #[serde(default)]
+    pub writing_mode: WritingMode,
     #[serde(default)]
     pub legacy_display_mode: LegacyDisplayMode,
     #[serde(default = "default_photo_scale")]
@@ -89,6 +101,7 @@ impl PersonDraft {
             memo: String::new(),
             position: Point::default(),
             photo_id: None,
+            writing_mode: WritingMode::Horizontal,
             legacy_display_mode: LegacyDisplayMode::NameOnly,
             legacy_photo_scale: 1.0,
             legacy_parent_edge_bend_percent: 50.0,

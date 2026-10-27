@@ -22,7 +22,9 @@ Solid spans show certain intervals; hatching shows estimates. Unknown endpoints 
 
 Basic forms and common actions remain visible and become disabled when no record is selected or a confirmation is pending. UI specific to a feature, such as tab contents, custom relationship labels, range end dates and group colors, appears when needed.
 
-Confirmed-alive persistence raises SQLite `user_version` to 4. Existing v2 projects follow the repository's established migration-on-open behavior with a backup. Applications supporting only schema 3 cannot open updated files.
+In a person's Display tab, choose Horizontal or Vertical under Name writing direction and Apply. Vertical names read top to bottom, then right to left, with up to two columns of twelve grapheme clusters; longer names are ellipsized. Latin letters and digits stay upright, and dates stay horizontal below the name. Photos appear on the left with their longest side limited to 250 world units. Direction changes preserve the top-left position and participate in saving and Undo/Redo.
+
+Writing-direction persistence raises SQLite `user_version` to 5. Existing v2 projects migrate on open with a backup and default to horizontal names. Applications supporting only schema 4 cannot open updated files.
 
 Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, including people, relationships, groups, events, photos and positions. A multi-person drag or a deletion with related records is one operation. Text inputs handle their own Undo/Redo. Pending edits offer Apply/Discard/Cancel; applying before Undo immediately undoes those newly applied edits.
 

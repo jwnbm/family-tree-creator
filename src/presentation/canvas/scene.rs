@@ -237,6 +237,7 @@ impl SceneBuilder {
                         generation: node.generation,
                         selected: selected.contains(&id),
                         detail,
+                        vertical: node.vertical.clone(),
                     }
                 })
                 .collect(),

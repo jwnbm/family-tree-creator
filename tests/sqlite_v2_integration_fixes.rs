@@ -174,7 +174,7 @@ fn populated_v1_upgrade_retains_a_valid_original_version_backup() {
         upgraded
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     for (sql, values) in snapshot {
         assert_eq!(query_values(&backup, &sql), values);
@@ -313,7 +313,7 @@ fn v2_upgrade_preserves_compatibility_values_and_adds_event_default() {
         upgraded
             .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
             .unwrap(),
-        4
+        5
     );
     for (sql, values) in snapshot {
         assert_eq!(query_values(&upgraded, &sql), values);

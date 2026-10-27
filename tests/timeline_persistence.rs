@@ -62,7 +62,7 @@ fn version_three_project_migrates_without_inventing_alive_confirmation() {
         connection
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
             .unwrap(),
-        4
+        5
     );
     assert!(
         directory.path().read_dir().unwrap().count() > 1,
