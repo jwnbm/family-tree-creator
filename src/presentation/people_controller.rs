@@ -434,7 +434,14 @@ impl<R: DocumentRepository> AppController<R> {
                     .ok_or(SelectionError::MissingPerson)?;
                 (Some(id), PersonEditorVm::from_person(person))
             }
-            SelectionTarget::NewPerson => (None, PersonEditorVm::new_person()),
+            SelectionTarget::NewPerson => {
+                let mut editor = PersonEditorVm::new_person();
+                let position = self
+                    .canvas_viewport()
+                    .screen_to_world(crate::domain::geometry::Point { x: 100.0, y: 100.0 });
+                editor.moved_to(position);
+                (None, editor)
+            }
             _ => unreachable!("relationship targets are handled before replacing a person"),
         };
         let mut state = self.people_state.borrow_mut();

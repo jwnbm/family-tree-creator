@@ -266,6 +266,44 @@ fn dirty_selection_apply_discard_cancel_and_validation_failure_preserve_draft() 
 }
 
 #[test]
+fn new_person_starts_with_screen_margin_after_pan_and_zoom() {
+    use family_tree_creator::{domain::geometry::Point, presentation::canvas::Viewport};
+
+    for (pan, zoom, expected) in [
+        (Point { x: 0.0, y: 0.0 }, 1.0, Point { x: 100.0, y: 100.0 }),
+        (
+            Point { x: -300.0, y: 40.0 },
+            0.5,
+            Point { x: 800.0, y: 120.0 },
+        ),
+        (
+            Point { x: 300.0, y: -40.0 },
+            2.0,
+            Point { x: -100.0, y: 70.0 },
+        ),
+    ] {
+        let c = controller(document(0));
+        c.set_canvas_viewport(Viewport {
+            pan,
+            zoom,
+            ..c.canvas_viewport()
+        });
+        c.new_person().unwrap();
+        let editor = c.editor().unwrap();
+        assert!(!editor.is_dirty());
+        assert_eq!(editor.position_x.parse::<f32>().unwrap(), expected.x);
+        assert_eq!(editor.position_y.parse::<f32>().unwrap(), expected.y);
+
+        c.edit_person_name("New person");
+        let id = c.apply_person().unwrap();
+        assert_eq!(c.editor().unwrap().to_draft().unwrap().position, expected);
+        c.new_person().unwrap();
+        c.select_person(id).unwrap();
+        assert_eq!(c.editor().unwrap().to_draft().unwrap().position, expected);
+    }
+}
+
+#[test]
 fn add_delete_requires_confirmation_and_clears_editor_only_after_success() {
     let c = controller(document(1));
     c.new_person().unwrap();
