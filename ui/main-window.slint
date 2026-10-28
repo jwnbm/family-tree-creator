@@ -1,3 +1,4 @@
+import { SettingsDialog } from "components/settings-dialog.slint";
 import { MessageDialog } from "components/message-dialog.slint";
 import { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
 export { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
@@ -11,7 +12,7 @@ import { NoticeMessages } from "components/notice-dialog.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "components/notice-dialog.slint";
-import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, SpinBox, Palette } from "std-widgets.slint";
+import { ListView, AboutSlint, ScrollView, ComboBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
 import { ContentUi, ContentErrorCode } from "globals/content-ui.slint";
@@ -38,7 +39,7 @@ export { DateMessages } from "globals/date-messages.slint";
 export component MainWindow inherits Window {
     // One dialog owns input, including when an apply opens a relationship warning.
     private property <int> dialog-kind: root.file-confirmation ? 1 : root.delete-confirmation ? 2 : RelationshipUi.confirmation ? 3 : root.selection-confirmation ? 4 : ContentUi.confirmation ? 5 : ConfirmationUi.active ? 6 : root.notice-code != 0 ? 7 : 0;
-    out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible;
+    out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible || root.settings-visible;
     changed dialog-kind => { if root.dialog-kind != 0 { message-dialog.activate(); } }
     changed modal-active => { if !root.modal-active { shortcuts.focus(); } }
     public function resolve-action(accepted: bool) {
@@ -172,6 +173,9 @@ export component MainWindow inherits Window {
     callback photo-import-requested();
     in-out property <int> selected-section: 0;
     out property <int> navigation-visible-selected-section: root.selected-section;
+    in-out property <bool> settings-visible;
+    callback settings-close();
+    settings-close => { root.settings-visible = false; }
     in-out property <string> settings-error: "";
     out property <string> translated-title: @tr("Family Tree Workbench");
     private property <string> active-section-label: {
@@ -179,7 +183,6 @@ export component MainWindow inherits Window {
         else if root.selected-section == 1 { @tr("Relationships") }
         else if root.selected-section == 2 { @tr("Groups") }
         else if root.selected-section == 3 { @tr("Events") }
-        else if root.selected-section == 4 { @tr("Settings") }
         else { @tr("Logs") }
     }
     private property <string> status-message: {
@@ -189,7 +192,6 @@ export component MainWindow inherits Window {
         else if root.selected-section == 1 { @tr("Relationships selected") }
         else if root.selected-section == 2 { @tr("Groups selected") }
         else if root.selected-section == 3 { @tr("Events selected") }
-        else if root.selected-section == 4 { @tr("Settings selected") }
         else { @tr("Logs selected") }
     }
     callback navigation-selected(int);
@@ -269,7 +271,7 @@ export component MainWindow inherits Window {
                 ThemedButton { width: 112px; horizontal-stretch: 0; text: @tr("Person timeline"); primary: root.selected-section == 0 && root.timeline-view; clicked => { root.workbench-view-requested(true); } }
                 Rectangle { horizontal-stretch: 1; }
                 ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("List"); primary: root.list-visible; clicked => { root.list-visible = !root.list-visible; } }
-                ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Settings"); primary: root.selected-section == 4; clicked => { root.navigation-selected(4); } }
+                ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Settings"); primary: root.settings-visible; clicked => { root.navigation-selected(4); } }
             }
         }
         if HistoryUi.failed && !HistoryUi.confirmation && !HistoryUi.warning-confirmation : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
@@ -334,49 +336,6 @@ export component MainWindow inherits Window {
                             ThemedButton { text: @tr("Back to tree"); width: 150px; horizontal-stretch: 0; clicked => { root.workbench-view-requested(false); } }
                             Text { text: root.active-section-label; color: AppSettings.foreground; font-size: 17px; font-weight: 600; vertical-alignment: center; }
                             Rectangle { horizontal-stretch: 1; }
-                        }
-                    }
-                    if root.selected-section == 4 : ScrollView {
-                        vertical-stretch: 1;
-                        VerticalLayout {
-                            padding: 24px; spacing: 16px;
-                            Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
-                            HorizontalLayout { spacing: 8px; alignment: start;
-                                ThemedButton { width: 128px; text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
-                                ThemedButton { width: 128px; text: @tr("English"); clicked => { root.language-selected("en"); } }
-                            }
-                            Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
-                            HorizontalLayout { spacing: 8px; alignment: start;
-                                ThemedButton { width: 128px; text: @tr("Default"); clicked => { root.theme-selected(false); } }
-                                ThemedButton { width: 128px; text: @tr("Dark"); clicked => { root.dark-selected(true); } }
-                                ThemedButton { width: 144px; text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
-                            }
-                            CheckBox { text: @tr("Compact"); checked <=> AppSettings.compact; }
-                            Text { text: @tr("Grid"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
-                            CheckBox {
-                                text: @tr("Show grid"); checked: AppSettings.show-grid;
-                                toggled => { root.canvas-grid-changed(self.checked,AppSettings.grid-size,root.canvas-snap); }
-                            }
-                            HorizontalLayout { spacing: 8px; alignment: start;
-                                Text { text: @tr("Spacing"); color: AppSettings.foreground; vertical-alignment: center; }
-                                SpinBox {
-                                    minimum: 10; maximum: 200; value: round(AppSettings.grid-size);
-                                    accessible-label: @tr("Spacing");
-                                    edited(value) => { root.canvas-grid-changed(AppSettings.show-grid,value,root.canvas-snap); }
-                                }
-                            }
-                            CheckBox {
-                                text: @tr("Snap"); checked: root.canvas-snap;
-                                toggled => { root.canvas-grid-changed(AppSettings.show-grid,AppSettings.grid-size,self.checked); }
-                            }
-                            Text { text: @tr("Name writing direction"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
-                            ComboBox {
-                                model: [@tr("Horizontal"),@tr("Vertical")]; current-index: AppSettings.name-writing-mode;
-                                accessible-label: @tr("Name writing direction");
-                                selected => { root.name-writing-mode-selected(self.current-index); }
-                            }
-                            Text { text: @tr("Applies to all people in every family tree."); color: AppSettings.foreground; wrap: word-wrap; }
-                            Rectangle { vertical-stretch: 1; }
                         }
                     }
                     if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
@@ -464,7 +423,19 @@ export component MainWindow inherits Window {
     public function focus-history-dialog() { history-dialog.activate(); }
     public function restore-history-focus() {
         if root.dialog-kind != 0 { message-dialog.activate(); }
+        else if root.settings-visible { settings-dialog.activate(); }
         else { shortcuts.focus(); }
+    }
+    settings-dialog := SettingsDialog {
+        width: parent.width; height: parent.height;
+        active: root.settings-visible && root.dialog-kind == 0 && !HistoryUi.confirmation && !HistoryUi.warning-confirmation && !root.about-visible;
+        snap: root.canvas-snap; error: root.settings-error;
+        closed => { root.settings-close(); }
+        language-selected(language) => { root.language-selected(language); }
+        theme-selected(contrast) => { root.theme-selected(contrast); }
+        dark-selected(dark) => { root.dark-selected(dark); }
+        canvas-grid-changed(show, spacing, snap) => { root.canvas-grid-changed(show, spacing, snap); }
+        name-writing-mode-selected(mode) => { root.name-writing-mode-selected(mode); }
     }
     history-dialog := HistoryDialog { width: parent.width; height: parent.height; }
     message-dialog := MessageDialog {

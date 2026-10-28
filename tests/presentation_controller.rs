@@ -62,9 +62,13 @@ fn navigation_and_bundled_translation_update_an_existing_window_without_showing_
     assert_eq!(window.get_selected_section(), 2);
 
     assert!(controller.select_navigation_index(4));
-    assert_eq!(controller.active_section(), Section::Settings);
-    assert_eq!(window.get_selected_section(), 4);
-    assert_eq!(window.get_navigation_visible_selected_section(), 4);
+    assert_eq!(controller.active_section(), Section::Groups);
+    assert_eq!(window.get_selected_section(), 2);
+    assert_eq!(window.get_navigation_visible_selected_section(), 2);
+    assert!(window.get_settings_visible());
+    assert!(window.get_modal_active());
+    window.invoke_settings_close();
+    assert!(!window.get_modal_active());
 
     slint::select_bundled_translation("en").unwrap();
     assert_eq!(window.get_translated_title(), "Family Tree Workbench");

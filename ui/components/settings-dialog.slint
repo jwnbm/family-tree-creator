@@ -1,0 +1,87 @@
+import { ScrollView, ComboBox, CheckBox, SpinBox } from "std-widgets.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+
+export component SettingsDialog inherits FocusScope {
+    in property <bool> active;
+    in property <bool> snap;
+    in property <string> error;
+    callback closed();
+    callback language-selected(string);
+    callback theme-selected(bool);
+    callback dark-selected(bool);
+    callback canvas-grid-changed(bool, float, bool);
+    callback name-writing-mode-selected(int);
+    enabled: root.active;
+    public function activate() { close-button.focus(); }
+    changed active => { if root.active { root.activate(); } }
+    key-pressed(event) => {
+        if root.active && event.text == Key.Escape { root.closed(); return accept; }
+        return reject;
+    }
+    Rectangle {
+        visible: root.active;
+        width: parent.width; height: parent.height;
+        background: #00000080;
+        TouchArea { scroll-event(event) => { accept } }
+        Rectangle {
+            width: min(600px, parent.width - 32px);
+            height: min(600px, parent.height - 32px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: AppSettings.panel-background;
+            border-color: AppSettings.border-color; border-width: 1px;
+            VerticalLayout {
+                padding: 24px; spacing: 16px;
+                Text { text: @tr("Settings"); color: AppSettings.foreground; font-size: 22px; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        padding: 0px; spacing: 16px;
+                        Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                        HorizontalLayout { spacing: 8px; alignment: start;
+                            ThemedButton { width: 128px; text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
+                            ThemedButton { width: 128px; text: @tr("English"); clicked => { root.language-selected("en"); } }
+                        }
+                        Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                        HorizontalLayout { spacing: 8px; alignment: start;
+                            ThemedButton { width: 128px; text: @tr("Default"); clicked => { root.theme-selected(false); } }
+                            ThemedButton { width: 128px; text: @tr("Dark"); clicked => { root.dark-selected(true); } }
+                            ThemedButton { width: 144px; text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
+                        }
+                        CheckBox { text: @tr("Compact"); checked <=> AppSettings.compact; }
+                        Text { text: @tr("Grid"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                        CheckBox {
+                            text: @tr("Show grid"); checked: AppSettings.show-grid;
+                            toggled => { root.canvas-grid-changed(self.checked,AppSettings.grid-size,root.snap); }
+                        }
+                        HorizontalLayout { spacing: 8px; alignment: start;
+                            Text { text: @tr("Spacing"); color: AppSettings.foreground; vertical-alignment: center; }
+                            SpinBox {
+                                minimum: 10; maximum: 200; value: round(AppSettings.grid-size);
+                                accessible-label: @tr("Spacing");
+                                edited(value) => { root.canvas-grid-changed(AppSettings.show-grid,value,root.snap); }
+                            }
+                        }
+                        CheckBox {
+                            text: @tr("Snap"); checked: root.snap;
+                            toggled => { root.canvas-grid-changed(AppSettings.show-grid,AppSettings.grid-size,self.checked); }
+                        }
+                        Text { text: @tr("Name writing direction"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                        ComboBox {
+                            model: [@tr("Horizontal"),@tr("Vertical")]; current-index: AppSettings.name-writing-mode;
+                            accessible-label: @tr("Name writing direction");
+                            selected => { root.name-writing-mode-selected(self.current-index); }
+                        }
+                        Text { text: @tr("Applies to all people in every family tree."); color: AppSettings.foreground; wrap: word-wrap; }
+                    }
+                }
+                if root.error != "" : Text { text: @tr("Settings update failed") + ": " + root.error; color: AppSettings.foreground; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    close-button := ThemedButton { text: @tr("Close"); primary: true; clicked => { root.closed(); } }
+                }
+            }
+        }
+    }
+}

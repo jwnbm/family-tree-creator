@@ -29,6 +29,42 @@ fn preferences_apply_to_all_people_persist_and_survive_reopening_without_editing
     controller.bind(&window);
     controller.load_settings_from_default_path().unwrap();
     window.invoke_canvas_resized(800.0, 600.0);
+    window.invoke_navigation_selected(4);
+    assert_eq!(window.get_selected_section(), 0);
+    assert!(window.get_modal_active());
+    assert!(!window.get_file_menu_enabled());
+    window.invoke_settings_close();
+    assert!(!window.get_modal_active());
+    window.invoke_person_new();
+    let mut draft = window.get_person_form();
+    draft.name = "Unapplied draft".into();
+    window.set_person_form(draft.clone());
+    window.invoke_person_edited(draft.clone());
+    window.invoke_navigation_selected(4);
+    assert_eq!(window.get_selected_section(), 0);
+    assert!(window.get_modal_active());
+    assert!(!window.get_selection_confirmation());
+    assert!(
+        !window
+            .global::<family_tree_creator::presentation::ContentUi>()
+            .get_confirmation()
+    );
+    assert_eq!(window.get_person_form(), draft);
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Escape.into(),
+        });
+    window
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: slint::platform::Key::Escape.into(),
+        });
+    assert!(!window.get_modal_active());
+    assert_eq!(window.get_person_form(), draft);
+    window.invoke_person_discarded();
+    // Keyboard dispatch evaluates layout on this hidden window; restore the test viewport.
+    window.invoke_canvas_resized(800.0, 600.0);
     assert_eq!(window.get_canvas_people().row_count(), 2);
     assert!(
         window
@@ -83,11 +119,15 @@ fn preferences_apply_to_all_people_persist_and_survive_reopening_without_editing
     assert!(!restarted.is_dirty());
 
     // Replacing the target with a directory reliably simulates an unwritable file.
+    other.invoke_navigation_selected(4);
+    assert!(other.get_settings_visible());
     std::fs::remove_file(locations.settings_path()).unwrap();
     std::fs::create_dir(locations.settings_path()).unwrap();
     other.invoke_name_writing_mode_selected(1);
     assert_eq!(other.get_notice_code(), NoticeCode::SettingsFailed as i32);
     other.invoke_notice_dismissed();
+    assert!(other.get_settings_visible());
+    assert!(other.get_modal_active());
     assert!(
         other
             .get_canvas_people()

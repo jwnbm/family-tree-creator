@@ -273,6 +273,16 @@ impl<R: DocumentRepository> AppController<R> {
         if Section::from_navigation_index(index).is_none() {
             return false;
         }
+        if index == Section::Settings.navigation_index() {
+            if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+                if window.get_modal_active() {
+                    return false;
+                }
+                window.set_settings_visible(true);
+                return true;
+            }
+            return false;
+        }
         self.request_navigation(index)
     }
     pub(super) fn set_navigation_index(&self, index: i32) -> bool {
