@@ -32,13 +32,13 @@ Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, inc
 
 Saving retains history, and returning to the saved document content clears the unsaved indicator. Save paths, search, themes and viewport settings are outside document history. A new committed change after Undo clears Redo. New/Open and restarting the application reset history; history is never stored in SQLite.
 
-Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English and default/dark/high-contrast themes. Canvas controls provide grid visibility, spacing and Snap; Snap is session-only. Photos are imported into project media, not left dependent on their original filesystem paths.
+Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/dark/high-contrast themes, grid visibility, spacing, Snap and horizontal/vertical names. Name direction applies to every person in all family trees without changing project files. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.
 
 Opening a legacy SQLite v1 project offers conversion to a **separate** SQLite v2 copy. The converter preserves the source and reports missing/unreadable photos or legacy date issues. JSON files (including historical `examples/sample.json`) are **not supported runtime project input/output**; no standalone JSON converter is shipped. Legacy serializer compatibility types and JSON regressions remain test-only consumers, not a restored JSON repository.
 
-Settings are stored at `%APPDATA%\FamilyTreeCreator\settings.toml` on Windows; `.family-tree-creator/settings.toml` is the fallback. Language, theme and grid preferences persist. See the checklist for exact field/date/edit/cancellation/restart reproduction steps and safe isolated settings setup.
+Settings are stored at `%APPDATA%\FamilyTreeCreator\settings.toml` on Windows; `.family-tree-creator/settings.toml` is the fallback. The file is created on first launch. Language, theme, grid, Snap and name direction are saved automatically when changed. Existing settings files remain compatible. See the checklist for exact field/date/edit/cancellation/restart reproduction steps and safe isolated settings setup.
 
 ## Architecture and dependencies
 

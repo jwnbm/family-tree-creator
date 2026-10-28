@@ -8,7 +8,8 @@ use thiserror::Error;
 
 use crate::{
     application::{
-        AppSettings, AppSettingsError, DocumentRepository, DocumentSession, ThemePreset,
+        AppSettings, AppSettingsError, DocumentRepository, DocumentSession, SettingsLocations,
+        ThemePreset,
     },
     core::i18n::Language,
 };
@@ -95,6 +96,8 @@ pub struct SlintSettings {
     pub language_key: &'static str,
     pub grid_size: f32,
     pub show_grid: bool,
+    pub snap: bool,
+    pub name_writing_mode: i32,
     pub palette: ThemePalette,
 }
 
@@ -105,6 +108,11 @@ impl From<&AppSettings> for SlintSettings {
             language_key: settings.bundled_language_key(),
             grid_size: settings.grid_size,
             show_grid: settings.show_grid,
+            snap: settings.snap,
+            name_writing_mode: match settings.name_writing_mode {
+                crate::domain::WritingMode::Horizontal => 0,
+                crate::domain::WritingMode::Vertical => 1,
+            },
             palette: match settings.node_color_theme {
                 ThemePreset::Default => DEFAULT_PALETTE,
                 ThemePreset::Dark => DARK_PALETTE,
@@ -176,6 +184,7 @@ pub struct AppController<R> {
     pub(super) canvas_state: Rc<RefCell<super::canvas::bindings::CanvasState>>,
     active_section: Rc<Cell<Section>>,
     pub(super) settings: Rc<RefCell<AppSettings>>,
+    settings_locations: Option<Rc<SettingsLocations>>,
     pub(super) window: Rc<RefCell<Option<Weak<MainWindow>>>>,
 }
 
@@ -194,6 +203,7 @@ impl<R> Clone for AppController<R> {
             canvas_state: self.canvas_state.clone(),
             active_section: self.active_section.clone(),
             settings: self.settings.clone(),
+            settings_locations: self.settings_locations.clone(),
             window: self.window.clone(),
         }
     }
@@ -215,7 +225,33 @@ impl<R: DocumentRepository> AppController<R> {
             canvas_state: Default::default(),
             active_section: Rc::new(Cell::new(Section::People)),
             settings: Rc::new(RefCell::new(AppSettings::default())),
+            settings_locations: None,
             window: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    /// Overrides settings storage without mutating process environment (also useful for portable setups).
+    pub fn with_settings_locations(mut self, locations: SettingsLocations) -> Self {
+        self.settings_locations = Some(Rc::new(locations));
+        self
+    }
+
+    fn save_settings(&self, settings: &AppSettings) -> Result<(), AppSettingsError> {
+        match &self.settings_locations {
+            Some(locations) => settings.save_to_locations(locations),
+            None => settings.save_to_default_path(),
+        }
+    }
+
+    pub(super) fn persist_settings(&self) {
+        let result = self.save_settings(&self.settings.borrow());
+        match result {
+            Ok(()) => {
+                if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+                    window.set_settings_error("".into());
+                }
+            }
+            Err(error) => self.report_settings_error(&SettingsChangeError::Persistence(error)),
         }
     }
 
@@ -250,14 +286,12 @@ impl<R: DocumentRepository> AppController<R> {
 
     /// Loads settings after a window exists, because Slint bundled translations require it.
     pub fn load_settings_from_default_path(&self) -> Result<(), SettingsChangeError> {
-        if let Some(settings) =
-            AppSettings::load_from_default_path().map_err(SettingsChangeError::Load)?
-        {
-            self.apply_loaded_settings(settings)?;
-        } else {
-            self.apply_loaded_settings(AppSettings::default())?;
+        let settings = match &self.settings_locations {
+            Some(locations) => AppSettings::load_or_create_from_locations(locations),
+            None => AppSettings::load_or_create_from_default_path(),
         }
-        Ok(())
+        .map_err(SettingsChangeError::Load)?;
+        self.apply_loaded_settings(settings)
     }
 
     /// Connects navigation and settings callbacks without retaining the window beyond its lifetime.
@@ -284,9 +318,20 @@ impl<R: DocumentRepository> AppController<R> {
                 ThemePreset::Default
             };
             c.apply_settings_to_window();
-            if let Err(error) = c.settings.borrow().save_to_default_path() {
-                c.report_settings_error(&SettingsChangeError::Persistence(error));
-            }
+            c.persist_settings();
+        });
+
+        let controller = self.clone();
+        window.on_name_writing_mode_selected(move |index| {
+            let mode = match index {
+                0 => crate::domain::WritingMode::Horizontal,
+                1 => crate::domain::WritingMode::Vertical,
+                _ => return,
+            };
+            controller.settings.borrow_mut().name_writing_mode = mode;
+            controller.apply_settings_to_window();
+            controller.sync_canvas();
+            controller.persist_settings();
         });
 
         let controller = self.clone();
@@ -298,7 +343,14 @@ impl<R: DocumentRepository> AppController<R> {
         let weak_window = window.as_weak();
         let relationship_controller = self.clone();
         window.on_language_selected(move |language_key| {
-            let result = change_language(&settings, language_key.as_str());
+            let result = change_language_with(
+                &settings,
+                language_key.as_str(),
+                |key| {
+                    slint::select_bundled_translation(key).map_err(SettingsChangeError::Translation)
+                },
+                |configured| relationship_controller.save_settings(configured),
+            );
             if let Some(window) = weak_window.upgrade() {
                 match result {
                     Ok(()) => window.set_settings_error("".into()),
@@ -326,7 +378,7 @@ impl<R: DocumentRepository> AppController<R> {
             let mapped = SlintSettings::from(&configured);
             if let Some(window) = weak_window.upgrade() {
                 apply_slint_settings(&window, mapped);
-                match configured.save_to_default_path() {
+                match controller.save_settings(&configured) {
                     Ok(()) => window.set_settings_error("".into()),
                     Err(error) => {
                         controller.report_settings_error(&SettingsChangeError::Persistence(error))
@@ -354,6 +406,7 @@ impl<R: DocumentRepository> AppController<R> {
         let mut canvas = self.canvas_state.borrow_mut();
         canvas.interaction.set_grid_size(mapped.grid_size);
         canvas.interaction.show_grid = mapped.show_grid;
+        canvas.interaction.snap = mapped.snap;
     }
 
     fn update_section_in_window(&self, section: Section) {
@@ -367,18 +420,6 @@ impl<R: DocumentRepository> AppController<R> {
             }
         }
     }
-}
-
-fn change_language(
-    settings: &RefCell<AppSettings>,
-    language_key: &str,
-) -> Result<(), SettingsChangeError> {
-    change_language_with(
-        settings,
-        language_key,
-        |key| slint::select_bundled_translation(key).map_err(SettingsChangeError::Translation),
-        AppSettings::save_to_default_path,
-    )
 }
 
 fn change_language_with(
@@ -414,6 +455,8 @@ fn apply_slint_settings(window: &MainWindow, settings: SlintSettings) {
     });
     global.set_grid_size(settings.grid_size);
     global.set_show_grid(settings.show_grid);
+    global.set_name_writing_mode(settings.name_writing_mode);
+    window.set_canvas_snap(settings.snap);
     global.set_canvas_background(color(settings.palette.canvas_background));
     global.set_chrome_background(color(settings.palette.chrome_background));
     global.set_panel_background(color(settings.palette.panel_background));

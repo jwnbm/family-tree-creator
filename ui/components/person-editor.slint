@@ -61,8 +61,6 @@ export component PersonEditor inherits Rectangle {
                     spacing: 8px;
                     Text { text: @tr("Display mode"); color: AppSettings.foreground; }
                     ComboBox { enabled: root.editing-enabled; model: [@tr("Name only"),@tr("Name and photo")]; current-index <=> root.data.display-mode; accessible-label: @tr("Display mode"); selected => { root.edited(root.data); } }
-                    Text { text: @tr("Name writing direction"); color: AppSettings.foreground; }
-                    ComboBox { enabled: root.editing-enabled; model: [@tr("Horizontal"),@tr("Vertical")]; current-index <=> root.data.writing-mode; accessible-label: @tr("Name writing direction"); selected => { root.edited(root.data); } }
                     LabeledInput { enabled: root.editing-enabled; label: @tr("Photo scale (positive)"); value <=> root.data.photo-scale; edited => { root.edited(root.data); } }
                     LabeledInput { enabled: root.editing-enabled; label: @tr("Parent edge bend (0–100%)"); value <=> root.data.parent-edge-bend; edited => { root.edited(root.data); } }
                     LabeledInput { enabled: root.editing-enabled; label: @tr("Position X"); value <=> root.data.position-x; edited => { root.edited(root.data); } }

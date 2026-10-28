@@ -8,6 +8,57 @@ use family_tree_creator::{
 use tempfile::tempdir;
 
 #[test]
+fn basic_settings_create_defaults_and_round_trip_new_preferences() {
+    use family_tree_creator::domain::WritingMode;
+    let sandbox = tempdir().unwrap();
+    let locations = SettingsLocations::new(None, sandbox.path().to_path_buf());
+    let mut settings = AppSettings::load_or_create_from_locations(&locations).unwrap();
+    assert!(locations.settings_path().exists());
+    assert!(!settings.snap);
+    assert_eq!(settings.name_writing_mode, WritingMode::Horizontal);
+    settings.snap = true;
+    settings.name_writing_mode = WritingMode::Vertical;
+    settings.show_grid = false;
+    settings.grid_size = 80.0;
+    settings.save_to_locations(&locations).unwrap();
+    assert_eq!(
+        AppSettings::load_or_create_from_locations(&locations).unwrap(),
+        settings
+    );
+}
+
+#[test]
+fn old_settings_default_only_the_new_preferences() {
+    use family_tree_creator::domain::WritingMode;
+    let settings: AppSettings = toml::from_str(
+        "language = 'English'\nshow_grid = false\ngrid_size = 80\nnode_color_theme = 'Dark'\n",
+    )
+    .unwrap();
+    assert!(!settings.snap);
+    assert_eq!(settings.name_writing_mode, WritingMode::Horizontal);
+    assert_eq!(settings.language, Language::English);
+    assert_eq!(settings.grid_size, 80.0);
+    // A malformed existing file must still fail instead of resetting preferences.
+    assert!(toml::from_str::<AppSettings>("language = 'English'").is_err());
+}
+
+#[test]
+fn initial_settings_creation_reports_write_errors_and_preserves_invalid_files() {
+    let sandbox = tempdir().unwrap();
+    let locations = SettingsLocations::new(None, sandbox.path().to_path_buf());
+    fs::write(sandbox.path().join(".family-tree-creator"), "blocked").unwrap();
+    assert!(AppSettings::load_or_create_from_locations(&locations).is_err());
+    fs::remove_file(sandbox.path().join(".family-tree-creator")).unwrap();
+    fs::create_dir_all(locations.settings_path().parent().unwrap()).unwrap();
+    fs::write(locations.settings_path(), "language = [").unwrap();
+    assert!(AppSettings::load_or_create_from_locations(&locations).is_err());
+    assert_eq!(
+        fs::read_to_string(locations.settings_path()).unwrap(),
+        "language = ["
+    );
+}
+
+#[test]
 fn dark_theme_is_persisted_and_keeps_text_legible() {
     let settings = AppSettings {
         node_color_theme: ThemePreset::Dark,

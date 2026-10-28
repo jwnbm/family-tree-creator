@@ -11,7 +11,7 @@ import { NoticeMessages } from "components/notice-dialog.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "components/notice-dialog.slint";
-import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, Palette } from "std-widgets.slint";
+import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, SpinBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
 import { ContentUi, ContentErrorCode } from "globals/content-ui.slint";
@@ -99,6 +99,7 @@ export component MainWindow inherits Window {
     callback canvas-cancelled();
     callback canvas-fit();
     callback canvas-grid-changed(bool, float, bool);
+    callback name-writing-mode-selected(int);
     in property <float> canvas-pan-x;
     in property <float> canvas-pan-y;
     in property <float> canvas-zoom: 1;
@@ -351,6 +352,30 @@ export component MainWindow inherits Window {
                                 ThemedButton { width: 144px; text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
                             }
                             CheckBox { text: @tr("Compact"); checked <=> AppSettings.compact; }
+                            Text { text: @tr("Grid"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                            CheckBox {
+                                text: @tr("Show grid"); checked: AppSettings.show-grid;
+                                toggled => { root.canvas-grid-changed(self.checked,AppSettings.grid-size,root.canvas-snap); }
+                            }
+                            HorizontalLayout { spacing: 8px; alignment: start;
+                                Text { text: @tr("Spacing"); color: AppSettings.foreground; vertical-alignment: center; }
+                                SpinBox {
+                                    minimum: 10; maximum: 200; value: round(AppSettings.grid-size);
+                                    accessible-label: @tr("Spacing");
+                                    edited(value) => { root.canvas-grid-changed(AppSettings.show-grid,value,root.canvas-snap); }
+                                }
+                            }
+                            CheckBox {
+                                text: @tr("Snap"); checked: root.canvas-snap;
+                                toggled => { root.canvas-grid-changed(AppSettings.show-grid,AppSettings.grid-size,self.checked); }
+                            }
+                            Text { text: @tr("Name writing direction"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                            ComboBox {
+                                model: [@tr("Horizontal"),@tr("Vertical")]; current-index: AppSettings.name-writing-mode;
+                                accessible-label: @tr("Name writing direction");
+                                selected => { root.name-writing-mode-selected(self.current-index); }
+                            }
+                            Text { text: @tr("Applies to all people in every family tree."); color: AppSettings.foreground; wrap: word-wrap; }
                             Rectangle { vertical-stretch: 1; }
                         }
                     }
@@ -360,13 +385,12 @@ export component MainWindow inherits Window {
                         people: root.canvas-people; events: root.canvas-events;
                         edges: root.canvas-edges; groups: root.canvas-groups; scene-error: root.canvas-scene-error;
                         resized(w,h) => { root.canvas-resized(w,h); }
-                        pan-x: root.canvas-pan-x; pan-y: root.canvas-pan-y; zoom: root.canvas-zoom; snap: root.canvas-snap;
+                        pan-x: root.canvas-pan-x; pan-y: root.canvas-pan-y; zoom: root.canvas-zoom;
                         pointer-event(event,x,y) => { root.canvas-pointer(event,x,y); }
                         clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
                         wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
                         cancelled => { root.canvas-cancelled(); }
                         fit => { root.canvas-fit(); }
-                        grid-changed(show,size,snap) => { root.canvas-grid-changed(show,size,snap); }
                     }
                 }
             }

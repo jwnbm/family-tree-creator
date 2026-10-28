@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::core::i18n::Language;
+use crate::domain::WritingMode;
 
 const LEGACY_SETTINGS_DIR_NAME: &str = ".family-tree-creator";
 const CANONICAL_SETTINGS_DIR_NAME: &str = "FamilyTreeCreator";
@@ -103,6 +104,10 @@ pub struct AppSettings {
     pub show_grid: bool,
     pub grid_size: f32,
     pub node_color_theme: ThemePreset,
+    #[serde(default)]
+    pub snap: bool,
+    #[serde(default)]
+    pub name_writing_mode: WritingMode,
 }
 
 impl Default for AppSettings {
@@ -112,11 +117,28 @@ impl Default for AppSettings {
             show_grid: true,
             grid_size: 50.0,
             node_color_theme: ThemePreset::Default,
+            snap: false,
+            name_writing_mode: WritingMode::Horizontal,
         }
     }
 }
 
 impl AppSettings {
+    pub fn load_or_create_from_default_path() -> Result<Self, AppSettingsError> {
+        Self::load_or_create_from_locations(&default_locations()?)
+    }
+
+    pub fn load_or_create_from_locations(
+        locations: &SettingsLocations,
+    ) -> Result<Self, AppSettingsError> {
+        if let Some(settings) = Self::load_from_locations(locations)? {
+            return Ok(settings);
+        }
+        let settings = Self::default();
+        settings.save_to_locations(locations)?;
+        Ok(settings)
+    }
+
     pub fn load_from_default_path() -> Result<Option<Self>, AppSettingsError> {
         Self::load_from_locations(&default_locations()?)
     }

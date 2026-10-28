@@ -853,3 +853,9 @@ msgstr "横書き"
 
 msgid "Vertical"
 msgstr "縦書き"
+
+msgid "Show grid"
+msgstr "グリッドを表示"
+
+msgid "Applies to all people in every family tree."
+msgstr "開いている家系図にかかわらず、すべての人物に適用します。"

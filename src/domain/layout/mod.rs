@@ -17,6 +17,8 @@ use node_geometry::{
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayoutHints {
+    /// Application-wide direction; None preserves the document's legacy per-person values.
+    pub name_writing_mode: Option<crate::domain::WritingMode>,
     pub photo_dimensions: BTreeMap<PersonId, (u32, u32)>,
     /// Measured text widths before applying legacy node limits and padding.
     pub person_text_widths: BTreeMap<PersonId, f32>,
@@ -29,6 +31,7 @@ pub struct LayoutHints {
 impl Default for LayoutHints {
     fn default() -> Self {
         Self {
+            name_writing_mode: None,
             photo_dimensions: BTreeMap::new(),
             person_text_widths: BTreeMap::new(),
             event_text_widths: BTreeMap::new(),
@@ -136,7 +139,8 @@ impl LayoutEngine {
         let generations = generation::assign_generations(document)?;
         let mut snapshot = LayoutSnapshot::default();
         for (&id, person) in &document.persons {
-            let vertical = (person.writing_mode == crate::domain::WritingMode::Vertical)
+            let vertical = (hints.name_writing_mode.unwrap_or(person.writing_mode)
+                == crate::domain::WritingMode::Vertical)
                 .then(|| vertical_name::vertical_person_geometry(person, hints));
             let rect = vertical.as_ref().map_or_else(
                 || person_rect(person, hints),

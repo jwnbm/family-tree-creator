@@ -849,3 +849,9 @@ msgstr "Horizontal"
 
 msgid "Vertical"
 msgstr "Vertical"
+
+msgid "Show grid"
+msgstr "Show grid"
+
+msgid "Applies to all people in every family tree."
+msgstr "Applies to all people in every family tree."

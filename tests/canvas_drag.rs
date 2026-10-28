@@ -180,7 +180,11 @@ fn bound_node_drag_previews_commits_cancels_and_preserves_draft() {
     let path = dir.path().join("drag.sqlite");
     let repo = SqliteDocumentRepository::new();
     repo.save(&path, &document).unwrap();
-    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap());
+    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            dir.path().to_path_buf(),
+        ));
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
     window.invoke_canvas_resized(800.0, 600.0);

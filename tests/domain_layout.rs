@@ -14,6 +14,33 @@ fn person(document: &mut TreeDocument, name: &str, x: f32, y: f32) -> uuid::Uuid
         .created[0]
 }
 
+#[test]
+fn common_writing_direction_overrides_mixed_people_without_mutating_document() {
+    use family_tree_creator::domain::WritingMode;
+    let mut document = TreeDocument::default();
+    let horizontal = person(&mut document, "山田太郎", 0.0, 0.0);
+    let vertical = person(&mut document, "山田花子", 200.0, 0.0);
+    document.persons.get_mut(&vertical).unwrap().writing_mode = WritingMode::Vertical;
+    let original = document.clone();
+    for mode in [WritingMode::Vertical, WritingMode::Horizontal] {
+        let hints = LayoutHints {
+            name_writing_mode: Some(mode),
+            ..LayoutHints::default()
+        };
+        let snapshot = LayoutEngine::compute(&document, &hints).unwrap();
+        for id in [horizontal, vertical] {
+            assert_eq!(
+                snapshot.persons[&id].vertical.is_some(),
+                mode == WritingMode::Vertical
+            );
+        }
+        assert_eq!(document, original);
+    }
+    let legacy = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
+    assert!(!legacy.persons[&horizontal].vertical.is_some());
+    assert!(legacy.persons[&vertical].vertical.is_some());
+}
+
 fn parentage(document: &mut TreeDocument, parent: uuid::Uuid, child: uuid::Uuid) -> uuid::Uuid {
     document
         .apply(DomainCommand::AddParentage {

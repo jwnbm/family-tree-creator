@@ -26,6 +26,7 @@ pub(in crate::presentation) struct CanvasState {
     selection_active: bool,
     revision: Option<u64>,
     empty_person_label: String,
+    name_writing_mode: Option<crate::domain::WritingMode>,
     builder: Option<SceneBuilder>,
     visible: Option<VisibleScene>,
     layers: LayerVisibility,
@@ -225,6 +226,7 @@ impl<R: DocumentRepository> AppController<R> {
         let mut settings = self.settings.borrow_mut();
         settings.grid_size = size;
         settings.show_grid = show;
+        settings.snap = snap;
         drop(settings);
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             let settings = window.global::<crate::presentation::AppSettings>();
@@ -232,6 +234,7 @@ impl<R: DocumentRepository> AppController<R> {
             settings.set_show_grid(show);
             window.set_canvas_snap(snap);
         }
+        self.persist_settings();
     }
     pub(in crate::presentation) fn remember_canvas_selection(&self, target: Option<CanvasTarget>) {
         let mut state = self.canvas_state.borrow_mut();
@@ -475,11 +478,6 @@ impl<R: DocumentRepository> AppController<R> {
         let controller = self.clone();
         window.on_canvas_grid_changed(move |show, size, snap| {
             controller.set_canvas_grid(show, size, snap);
-            if let Err(error) = controller.settings.borrow().save_to_default_path() {
-                controller.report_settings_error(
-                    &crate::presentation::controller::SettingsChangeError::Persistence(error),
-                );
-            }
         });
         self.sync_canvas();
     }
@@ -528,17 +526,21 @@ impl<R: DocumentRepository> AppController<R> {
         selected.sort();
         selected.dedup();
         let empty_person_label = relations.get_unnamed_person().to_string();
+        let name_writing_mode = self.settings.borrow().name_writing_mode;
         if state.revision != Some(session.revision())
             || state.empty_person_label != empty_person_label
+            || state.name_writing_mode != Some(name_writing_mode)
         {
             state.interaction.cancel();
             state.drag_rects.clear();
             state.index_builds += 1;
             state.revision = Some(session.revision());
             state.empty_person_label = empty_person_label.clone();
+            state.name_writing_mode = Some(name_writing_mode);
             state.photos.clear();
             state.visible = None;
             let mut hints = layout_hints(document);
+            hints.name_writing_mode = Some(name_writing_mode);
             hints.empty_person_label = empty_person_label;
             state.builder = match LayoutEngine::compute(document, &hints) {
                 Ok(layout) => Some(SceneBuilder::new(&layout)),

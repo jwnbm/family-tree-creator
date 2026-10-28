@@ -219,7 +219,7 @@ fn vertical_bounds_drive_hit_testing_edges_groups_and_drag_previews() {
 }
 
 #[test]
-fn writing_direction_form_apply_discard_history_and_invalid_choice() {
+fn legacy_person_direction_remains_editable_but_canvas_uses_common_preference() {
     use family_tree_creator::presentation::{AppController, HistoryUi, MainWindow};
     use slint::{ComponentHandle, Model};
     let directory = tempfile::tempdir().unwrap();
@@ -231,7 +231,11 @@ fn writing_direction_form_apply_discard_history_and_invalid_choice() {
         .unwrap()
         .created[0];
     repository.save(&path, &document).unwrap();
-    let controller = AppController::new(DocumentSession::open(repository, &path).unwrap());
+    let controller = AppController::new(DocumentSession::open(repository, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            directory.path().to_path_buf(),
+        ));
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
     window.invoke_canvas_resized(800.0, 600.0);
@@ -247,7 +251,8 @@ fn writing_direction_form_apply_discard_history_and_invalid_choice() {
     assert_eq!(window.get_person_form().writing_mode, 0);
     window.invoke_person_edited(form);
     window.invoke_person_applied();
-    assert!(window.get_canvas_people().row_data(0).unwrap().vertical);
+    assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
+    window.invoke_name_writing_mode_selected(1);
     assert_eq!(
         window
             .get_canvas_people()
@@ -257,12 +262,13 @@ fn writing_direction_form_apply_discard_history_and_invalid_choice() {
             .row_count(),
         4
     );
+    window.invoke_name_writing_mode_selected(0);
     window.global::<HistoryUi>().invoke_requested(0);
     assert_eq!(window.get_person_form().writing_mode, 0);
     assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
     window.global::<HistoryUi>().invoke_requested(1);
     assert_eq!(window.get_person_form().writing_mode, 1);
-    assert!(window.get_canvas_people().row_data(0).unwrap().vertical);
+    assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
     let before = controller.relationship_document();
     let mut form = window.get_person_form();
     form.writing_mode = 9;
@@ -275,6 +281,7 @@ fn writing_direction_form_apply_discard_history_and_invalid_choice() {
     form.writing_mode = 1;
     window.invoke_person_edited(form);
     window.invoke_person_applied();
+    window.invoke_name_writing_mode_selected(1);
     let cell_text = || {
         window
             .get_canvas_people()

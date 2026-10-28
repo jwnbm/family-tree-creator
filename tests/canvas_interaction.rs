@@ -139,7 +139,11 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
     let path = dir.path().join("canvas.sqlite");
     let repo = SqliteDocumentRepository::new();
     repo.save(&path, &doc).unwrap();
-    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap());
+    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            dir.path().to_path_buf(),
+        ));
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
     window.invoke_canvas_resized(500.0, 300.0);
@@ -463,7 +467,11 @@ fn canvas_hits_typed_relations_events_groups_and_guards_hidden_relation_drafts()
     let path = dir.path().join("relations.sqlite");
     let repo = SqliteDocumentRepository::new();
     repo.save(&path, &doc).unwrap();
-    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap());
+    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            dir.path().to_path_buf(),
+        ));
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
     window.invoke_canvas_resized(800.0, 600.0);
@@ -561,7 +569,11 @@ fn canvas_draft_apply_is_atomic_and_warning_resumes(
     let path = dir.path().join("atomic.sqlite");
     let repo = SqliteDocumentRepository::new();
     repo.save(&path, &doc).unwrap();
-    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap());
+    let controller = AppController::new(DocumentSession::open(repo, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            dir.path().to_path_buf(),
+        ));
     controller.bind(window);
     let ui = window.global::<RelationshipUi>();
     ui.set_parentage_editing(false);
