@@ -42,6 +42,8 @@ enum Target {
     Group(Option<Uuid>),
     Event(Option<Uuid>),
     Navigation(i32),
+    WorkbenchView(bool),
+    NewContent(i32),
     NewPerson,
     Canvas(Option<super::canvas::interaction::CanvasTarget>, bool),
 }
@@ -224,6 +226,20 @@ impl<R: DocumentRepository> AppController<R> {
     pub(super) fn request_new_person(&self) {
         let _ = self.request_content(Target::NewPerson);
     }
+    pub(super) fn request_workbench_view(&self, timeline: bool) {
+        if self.content_pending() || self.people_pending() || self.history_pending() {
+            return;
+        }
+        // The same editor can accompany either view without resolving its drafts.
+        let section = self.active_section();
+        if section.navigation_index() < 4 && (!timeline || section == Section::People) {
+            if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+                window.set_timeline_view(timeline);
+            }
+            return;
+        }
+        let _ = self.request_content(Target::WorkbenchView(timeline));
+    }
     fn dirty_for(&self, target: Target) -> bool {
         match target {
             Target::Canvas(target, _) => {
@@ -248,15 +264,25 @@ impl<R: DocumentRepository> AppController<R> {
             }
             Target::Group(_) => self.group_editor().is_some_and(|e| e.is_dirty()),
             Target::Event(_) => self.event_editor().is_some_and(|e| e.is_dirty()),
-            Target::Navigation(_) | Target::NewPerson => match self.active_section() {
-                Section::Groups => self.group_editor().is_some_and(|e| e.is_dirty()),
-                Section::Events => self.event_editor().is_some_and(|e| e.is_dirty()),
-                Section::People => {
-                    self.editor().is_some_and(|e| e.is_dirty())
-                        || self.relationship_navigation_dirty()
+            Target::NewContent(index) => {
+                self.dirty_for(Target::Navigation(index))
+                    || if index == 2 {
+                        self.group_editor().is_some_and(|e| e.is_dirty())
+                    } else {
+                        self.event_editor().is_some_and(|e| e.is_dirty())
+                    }
+            }
+            Target::Navigation(_) | Target::NewPerson | Target::WorkbenchView(_) => {
+                match self.active_section() {
+                    Section::Groups => self.group_editor().is_some_and(|e| e.is_dirty()),
+                    Section::Events => self.event_editor().is_some_and(|e| e.is_dirty()),
+                    Section::People | Section::Relationships => {
+                        self.editor().is_some_and(|e| e.is_dirty())
+                            || self.relationship_navigation_dirty()
+                    }
+                    _ => false,
                 }
-                _ => false,
-            },
+            }
         }
     }
     fn request_content(&self, target: Target) -> Result<(), ContentError> {
@@ -334,6 +360,22 @@ impl<R: DocumentRepository> AppController<R> {
             Target::Navigation(index) => {
                 self.set_navigation_index(index);
             }
+            Target::WorkbenchView(timeline) => {
+                if timeline || self.active_section().navigation_index() >= 4 {
+                    self.set_navigation_index(0);
+                }
+                if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
+                    window.set_timeline_view(timeline);
+                }
+            }
+            Target::NewContent(index) => {
+                if index == 2 {
+                    self.new_group()?;
+                } else {
+                    self.new_event()?;
+                }
+                self.set_navigation_index(index);
+            }
             Target::NewPerson => {
                 self.set_navigation_index(0);
                 self.new_person()
@@ -408,7 +450,10 @@ impl<R: DocumentRepository> AppController<R> {
         let section = match target {
             Target::Group(_) => Section::Groups,
             Target::Event(_) => Section::Events,
-            Target::Navigation(_) | Target::NewPerson => self.active_section(),
+            Target::Navigation(_)
+            | Target::NewPerson
+            | Target::WorkbenchView(_)
+            | Target::NewContent(_) => self.active_section(),
             Target::Canvas(_, _) => unreachable!("canvas selection resolved above"),
         };
         if decision == SelectionDecision::Apply {
@@ -419,7 +464,7 @@ impl<R: DocumentRepository> AppController<R> {
                 Section::Events => {
                     self.apply_event()?;
                 }
-                Section::People => {
+                Section::People | Section::Relationships => {
                     if self.relationship_confirmation_pending() {
                         return self.result(Err(ContentError::new(
                             Code::RelationshipPending,
@@ -448,14 +493,45 @@ impl<R: DocumentRepository> AppController<R> {
             match section {
                 Section::Groups => self.discard_group(),
                 Section::Events => self.discard_event(),
-                Section::People => {
+                Section::People | Section::Relationships => {
                     self.discard_person();
                     self.sync_people_window(true);
                 }
                 _ => {}
             }
         }
+        if let Target::NewContent(index) = target
+            && section.navigation_index() != index
+        {
+            self.resolve_creation_destination(index, decision)?;
+        }
         self.replace_content(target)
+    }
+    // A canvas selection can retain drafts in another editor. Resolve that draft
+    // before replacing it, while the originally active section remains visible.
+    fn resolve_creation_destination(
+        &self,
+        index: i32,
+        decision: SelectionDecision,
+    ) -> Result<(), ContentError> {
+        match index {
+            2 if self.group_editor().is_some_and(|e| e.is_dirty()) => {
+                if decision == SelectionDecision::Apply {
+                    self.apply_group()?;
+                } else {
+                    self.discard_group();
+                }
+            }
+            3 if self.event_editor().is_some_and(|e| e.is_dirty()) => {
+                if decision == SelectionDecision::Apply {
+                    self.apply_event()?;
+                } else {
+                    self.discard_event();
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
     pub fn discard_group(&self) {
         let id = self.selected_group();
@@ -753,11 +829,11 @@ impl<R: DocumentRepository> AppController<R> {
         self.sync_content_status(true);
         let c = self.clone();
         ui.on_group_new(move || {
-            let _ = c.new_group();
+            let _ = c.request_content(Target::NewContent(2));
         });
         let c = self.clone();
         ui.on_event_new(move || {
-            let _ = c.new_event();
+            let _ = c.request_content(Target::NewContent(3));
         });
         let c = self.clone();
         ui.on_group_selected(move |id| {

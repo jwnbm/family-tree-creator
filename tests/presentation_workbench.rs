@@ -6,10 +6,208 @@ use family_tree_creator::{
     },
     presentation::{AppController, FileDialogPort, MainWindow},
 };
-use slint::Model;
+use slint::{ComponentHandle, Model};
 use std::path::Path;
 struct Repository(TreeDocument);
 struct Dialogs(std::path::PathBuf);
+
+fn empty_workbench() -> (AppController<Repository>, MainWindow) {
+    let controller = AppController::new(
+        DocumentSession::open(Repository(TreeDocument::default()), "test").unwrap(),
+    );
+    let window = MainWindow::new().unwrap();
+    controller.bind(&window);
+    (controller, window)
+}
+
+fn timeline_request_waits_for_group_draft_decision() {
+    use family_tree_creator::presentation::ContentUi;
+    let (controller, window) = empty_workbench();
+    let ui = window.global::<ContentUi>();
+    window.invoke_navigation_selected(2);
+    ui.invoke_group_new();
+    let mut form = ui.get_group_form();
+    form.name = "Unapplied group".into();
+    ui.set_group_form(form.clone());
+    ui.invoke_group_edited(form.clone());
+    window.invoke_workbench_view_requested(false);
+    assert!(
+        !ui.get_confirmation(),
+        "the current tree does not replace the group editor"
+    );
+    window.invoke_workbench_view_requested(true);
+    assert!(ui.get_confirmation());
+    assert_eq!(window.get_selected_section(), 2);
+    assert!(!window.get_timeline_view());
+    ui.invoke_selection_resolved(2);
+    assert_eq!(ui.get_group_form(), form);
+    assert_eq!(window.get_selected_section(), 2);
+    assert!(!window.get_timeline_view());
+    assert!(!controller.is_dirty());
+    window.invoke_workbench_view_requested(true);
+    ui.invoke_selection_resolved(1);
+    assert_eq!(window.get_selected_section(), 0);
+    assert!(window.get_timeline_view());
+    assert!(!controller.is_dirty());
+    window.invoke_navigation_selected(3);
+    assert!(!window.get_timeline_view());
+}
+
+fn invalid_event_keeps_the_tree_until_timeline_transition_can_apply() {
+    use family_tree_creator::presentation::ContentUi;
+    let (controller, window) = empty_workbench();
+    let ui = window.global::<ContentUi>();
+    window.invoke_navigation_selected(3);
+    ui.invoke_event_new();
+    let mut form = ui.get_event_form();
+    form.name = "Event draft".into();
+    form.position_x = "invalid".into();
+    ui.set_event_form(form.clone());
+    ui.invoke_event_edited(form.clone());
+    window.invoke_workbench_view_requested(true);
+    ui.invoke_selection_resolved(0);
+    assert_eq!(window.get_selected_section(), 3);
+    assert!(!window.get_timeline_view());
+    assert!(ui.get_confirmation());
+    assert!(!controller.is_dirty());
+    ui.invoke_selection_resolved(2);
+    form.position_x = "50".into();
+    ui.set_event_form(form.clone());
+    ui.invoke_event_edited(form);
+    window.invoke_workbench_view_requested(true);
+    ui.invoke_selection_resolved(0);
+    assert_eq!(window.get_selected_section(), 0);
+    assert!(window.get_timeline_view());
+    assert_eq!(controller.relationship_document().events.len(), 1);
+}
+
+fn opening_and_closing_lists_preserves_person_drafts_and_filters() {
+    let (controller, window) = empty_workbench();
+    assert!(!window.get_list_visible());
+    window.invoke_person_new();
+    let mut form = window.get_person_form();
+    form.name = "Draft".into();
+    window.set_person_form(form.clone());
+    window.invoke_person_edited(form.clone());
+    window.set_people_query("name".into());
+    window.invoke_workbench_filter("name".into(), 0, 0);
+    window.set_list_visible(true);
+    window.set_list_visible(false);
+    assert_eq!(window.get_person_form(), form);
+    assert!(window.get_editor_dirty());
+    assert_eq!(window.get_people_query(), "name");
+    assert!(!controller.is_dirty());
+    let ui = window.global::<family_tree_creator::presentation::ContentUi>();
+    for timeline in [false, true, true, false] {
+        window.invoke_workbench_view_requested(timeline);
+        assert!(
+            !ui.get_confirmation(),
+            "view-only changes must retain the draft"
+        );
+        assert_eq!(window.get_timeline_view(), timeline);
+        assert_eq!(window.get_person_form(), form);
+        assert!(window.get_editor_dirty());
+        assert!(!controller.is_dirty());
+    }
+}
+
+fn workbench_opens_on_the_tree_without_changing_the_document() {
+    let controller = AppController::new(
+        DocumentSession::open(Repository(TreeDocument::default()), "test").unwrap(),
+    );
+    let window = MainWindow::new().unwrap();
+    controller.bind(&window);
+    assert!(
+        !window.get_timeline_view(),
+        "the tree is the primary workspace"
+    );
+    assert!(window.get_person_inspector_visible());
+    assert!(!controller.is_dirty());
+}
+
+fn toolbar_creation_preserves_source_section_when_retained_draft_is_canceled() {
+    use family_tree_creator::domain::geometry::{Point, Size};
+    use family_tree_creator::presentation::{ContentUi, canvas::Viewport};
+    for (section, decision) in [(2, 1), (3, 1), (2, 0), (3, 0)] {
+        let mut doc = TreeDocument::default();
+        doc.apply(DomainCommand::AddPerson(PersonDraft::named("Person")))
+            .unwrap();
+        let controller =
+            AppController::new(DocumentSession::open(Repository(doc), "test").unwrap());
+        let window = MainWindow::new().unwrap();
+        controller.bind(&window);
+        let ui = window.global::<ContentUi>();
+        if section == 2 {
+            ui.invoke_group_new();
+            let mut form = ui.get_group_form();
+            form.name = "Retained draft".into();
+            ui.set_group_form(form.clone());
+            ui.invoke_group_edited(form);
+        } else {
+            ui.invoke_event_new();
+            let mut form = ui.get_event_form();
+            form.name = "Retained draft".into();
+            ui.set_event_form(form.clone());
+            ui.invoke_event_edited(form);
+        }
+        controller.set_canvas_viewport(Viewport {
+            pan: Point::default(),
+            zoom: 1.0,
+            size: Size {
+                width: 900.0,
+                height: 700.0,
+            },
+        });
+        let person = window.get_canvas_people().row_data(0).unwrap();
+        window.invoke_canvas_clicked(person.x + 10.0, person.y + 10.0, false, 1);
+        assert_eq!(window.get_selected_section(), 0);
+        if section == 2 {
+            ui.invoke_group_new();
+        } else {
+            ui.invoke_event_new();
+        }
+        assert!(ui.get_confirmation());
+        assert_eq!(
+            window.get_selected_section(),
+            0,
+            "do not publish navigation before checking the destination draft"
+        );
+        ui.invoke_selection_resolved(2);
+        assert_eq!(window.get_selected_section(), 0);
+        assert_eq!(
+            if section == 2 {
+                ui.get_group_form().name
+            } else {
+                ui.get_event_form().name
+            },
+            "Retained draft"
+        );
+        assert!(!controller.is_dirty());
+        if section == 2 {
+            ui.invoke_group_new();
+        } else {
+            ui.invoke_event_new();
+        }
+        ui.invoke_selection_resolved(decision);
+        assert_eq!(window.get_selected_section(), section);
+        assert_eq!(
+            if section == 2 {
+                ui.get_group_form().name
+            } else {
+                ui.get_event_form().name
+            },
+            ""
+        );
+        assert_eq!(controller.is_dirty(), decision == 0);
+        let doc = controller.relationship_document();
+        let created = if section == 2 {
+            doc.visual_groups.len()
+        } else {
+            doc.events.len()
+        };
+        assert_eq!(created, usize::from(decision == 0));
+    }
+}
 impl FileDialogPort for Dialogs {
     fn pick_open(&self) -> Result<Option<std::path::PathBuf>, RepositoryError> {
         Ok(Some(self.0.clone()))
@@ -31,6 +229,11 @@ impl DocumentRepository for Repository {
 }
 #[test]
 fn timeline_filter_selection_apply_and_invalid_range_use_existing_transactions() {
+    toolbar_creation_preserves_source_section_when_retained_draft_is_canceled();
+    workbench_opens_on_the_tree_without_changing_the_document();
+    opening_and_closing_lists_preserves_person_drafts_and_filters();
+    timeline_request_waits_for_group_draft_decision();
+    invalid_event_keeps_the_tree_until_timeline_transition_can_apply();
     let mut doc = TreeDocument::default();
     let mut ids = vec![];
     for (name, birth, death) in [("Z older", 1920, Some(1980)), ("A younger", 1950, None)] {
@@ -152,8 +355,13 @@ fn timeline_filter_selection_apply_and_invalid_range_use_existing_transactions()
         },
     });
     let person = window.get_canvas_people().row_data(0).unwrap();
+    window.set_focus_canvas(true);
     window.invoke_canvas_clicked(person.x + 10.0, person.y + 10.0, false, 1);
     assert_eq!(window.get_selected_section(), 0);
+    assert!(
+        !window.get_focus_canvas(),
+        "selecting a target exposes its editor"
+    );
     assert!(
         !window.get_timeline_view(),
         "canvas selection must keep the canvas visible"

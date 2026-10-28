@@ -276,6 +276,8 @@ impl<R: DocumentRepository> AppController<R> {
         window.set_timeline_ticks(state.ticks.clone().into());
         drop(state);
         let c = self.clone();
+        window.on_workbench_view_requested(move |timeline| c.request_workbench_view(timeline));
+        let c = self.clone();
         window.on_workbench_filter(move |query, generation, sort| {
             let mut state = c.workbench_state.borrow_mut();
             state.query = normalized(query.as_str());

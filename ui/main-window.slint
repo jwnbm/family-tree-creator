@@ -3,7 +3,8 @@ import { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
 export { ConfirmationUi, ConfirmAction } from "globals/confirmation-ui.slint";
 import { HistoryDialog } from "components/history-dialog.slint";
 import { HistoryLineEdit } from "components/history-text-input.slint";
-import { Navigation } from "components/navigation.slint";
+import { WorkbenchSections } from "components/workbench-sections.slint";
+import { RelationshipActions } from "components/relationship-actions.slint";
 import { HistoryUi } from "globals/history-ui.slint";
 export { HistoryUi } from "globals/history-ui.slint";
 import { NoticeMessages } from "components/notice-dialog.slint";
@@ -17,7 +18,6 @@ import { ContentUi, ContentErrorCode } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
 import { EventEditor } from "components/event-editor.slint";
 export { ContentUi, ContentErrorCode, GroupForm, EventForm, ParticipationRow } from "globals/content-ui.slint";
-import { Inspector } from "components/inspector.slint";
 import { StatusBar } from "components/status-bar.slint";
 import { ThemedButton } from "components/themed-button.slint";
 import { AppSettings } from "globals/app-settings.slint";
@@ -53,9 +53,12 @@ export component MainWindow inherits Window {
     in property <[TimelineRow]> timeline-rows;
     in property <[TimelineTick]> timeline-ticks;
     in property <[string]> generation-labels;
-    in-out property <bool> timeline-view: true;
+    in-out property <bool> timeline-view: false;
+    in-out property <bool> list-visible: false;
+    callback workbench-view-requested(bool);
     in-out property <bool> focus-canvas: false;
-    out property <bool> person-inspector-visible: root.selected-section == 0 && (!root.focus-canvas || root.selection-confirmation || root.delete-confirmation || root.people-error != "");
+    out property <bool> inspector-visible: root.selected-section < 4 && (!root.focus-canvas || root.selection-confirmation || root.delete-confirmation || root.people-error != "" || ContentUi.confirmation || ContentUi.error-message != "" || RelationshipUi.error-message != "");
+    out property <bool> person-inspector-visible: root.selected-section == 0 && root.inspector-visible;
     in-out property <bool> log-visible: false;
     in-out property <string> timeline-range-start: "1900";
     in-out property <string> timeline-range-end: "2030";
@@ -196,8 +199,9 @@ export component MainWindow inherits Window {
     forward-focus: shortcuts;
     min-width: 1100px;
     min-height: 640px;
-    preferred-width: 1200px;
-    preferred-height: 760px;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    default-font-size: 13px;
 
     MenuBar {
         Menu {
@@ -213,6 +217,18 @@ export component MainWindow inherits Window {
             title: @tr("Edit");
             MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(0); } }
             MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(1); } }
+        }
+        Menu {
+            title: @tr("View"); enabled: !root.modal-active;
+            MenuItem { title: root.list-visible ? @tr("Hide list") : @tr("Show list"); activated => { root.list-visible = !root.list-visible; } }
+            MenuItem { title: root.focus-canvas ? @tr("Show inspector") : @tr("Hide inspector"); activated => { root.focus-canvas = !root.focus-canvas; } }
+            MenuItem { title: @tr("Operation log"); activated => { root.log-visible = !root.log-visible; } }
+            MenuItem { title: @tr("Compact"); activated => { AppSettings.compact = !AppSettings.compact; } }
+            MenuSeparator {}
+            MenuItem { title: (root.show-parentages ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Parentages"); activated => { root.show-parentages = !root.show-parentages; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+            MenuItem { title: (root.show-unions ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Unions"); activated => { root.show-unions = !root.show-unions; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+            MenuItem { title: (root.show-groups ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Visual groups"); activated => { root.show-groups = !root.show-groups; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+            MenuItem { title: (root.show-events ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Events"); activated => { root.show-events = !root.show-events; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
         }
         Menu {
             title: @tr("Help"); enabled: !root.modal-active;
@@ -237,92 +253,66 @@ export component MainWindow inherits Window {
       }
       VerticalLayout {
         spacing: 0px;
-
         Rectangle {
-            height: 30px;
+            height: 48px;
             background: AppSettings.chrome-background;
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 18px;
-                Text { text: root.translated-title; color: AppSettings.chrome-foreground; vertical-alignment: center; horizontal-stretch: 1; }
-                ThemedButton { width: 128px; height: 24px; horizontal-stretch: 0; text: root.about-label; clicked => { root.about-open(); } }
-            }
-        }
-
-        Rectangle {
-            height: 44px;
-            background: AppSettings.canvas-background;
-            border-color: AppSettings.border-color;
-            border-width: 1px;
-            HorizontalLayout {
-                padding: 6px;
-                spacing: 6px;
-                ThemedButton { width: 72px; horizontal-stretch: 0; text: @tr("Save"); enabled: !root.file-confirmation; clicked => { root.file-save(); } }
-                ThemedButton { width: 112px; horizontal-stretch: 0; text: @tr("Add person"); enabled: !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation; clicked => { root.person-new(); } }
-                ThemedButton { width: 152px; horizontal-stretch: 0; text: root.focus-canvas ? @tr("Restore panels") : @tr("Focus canvas"); primary: root.focus-canvas; clicked => { root.focus-canvas = !root.focus-canvas; } }
-                ThemedButton { width: 96px; horizontal-stretch: 0; text: @tr("Compact"); primary: AppSettings.compact; clicked => { AppSettings.compact = !AppSettings.compact; } }
-                ThemedButton { width: 80px; horizontal-stretch: 0; text: @tr("Dark"); primary: AppSettings.dark-mode; clicked => { root.dark-selected(!AppSettings.dark-mode); } }
-                ThemedButton { width: 104px; horizontal-stretch: 0; text: @tr("Operation log"); primary: root.log-visible; clicked => { root.log-visible = !root.log-visible; } }
+                x: 10px; y: 8px; width: parent.width - 20px; height: 32px; spacing: 6px;
+                alignment: start;
+                ThemedButton { width: 66px; horizontal-stretch: 0; text: @tr("Save"); clicked => { root.file-menu-selected(2); } }
+                ThemedButton { width: 108px; horizontal-stretch: 0; text: @tr("Add person"); clicked => { root.person-new(); } }
+                ThemedButton { width: 128px; horizontal-stretch: 0; text: @tr("Add visual group"); clicked => { ContentUi.group-new(); } }
+                ThemedButton { width: 100px; horizontal-stretch: 0; text: @tr("Add event"); clicked => { ContentUi.event-new(); } }
+                Rectangle { width: 1px; horizontal-stretch: 0; background: AppSettings.border-color; }
+                ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Family tree"); primary: root.selected-section < 4 && !root.timeline-view; clicked => { root.workbench-view-requested(false); } }
+                ThemedButton { width: 112px; horizontal-stretch: 0; text: @tr("Person timeline"); primary: root.selected-section == 0 && root.timeline-view; clicked => { root.workbench-view-requested(true); } }
                 Rectangle { horizontal-stretch: 1; }
+                ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("List"); primary: root.list-visible; clicked => { root.list-visible = !root.list-visible; } }
+                ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Settings"); primary: root.selected-section == 4; clicked => { root.navigation-selected(4); } }
             }
         }
-
         if HistoryUi.failed && !HistoryUi.confirmation && !HistoryUi.warning-confirmation : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
-        if ContentUi.error-message != "" : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
+        if ContentUi.error-message != "" && !ContentUi.confirmation : Text { text: ContentUi.error-message; color: AppSettings.foreground; wrap: word-wrap; }
         HorizontalLayout {
-            vertical-stretch: 1;
-            spacing: 0px;
-
-            if !root.focus-canvas : Rectangle {
-                width: 232px;
+            vertical-stretch: 1; spacing: 0px;
+            if root.list-visible && root.selected-section < 4 : Rectangle {
+                width: 240px;
                 background: AppSettings.panel-background;
                 border-color: AppSettings.border-color; border-width: 1px;
                 VerticalLayout {
-                    padding: 8px; spacing: 6px;
-                    Navigation { height: 74px; selected-index: root.selected-section; selected(index) => { root.navigation-selected(index); } }
-                    if root.selected-section == 0 || root.selected-section == 1 : VerticalLayout {
-                        spacing: 6px; vertical-stretch: 1;
+                    padding: 10px; spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: @tr("List"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        ThemedButton { text: @tr("Close"); width: 64px; horizontal-stretch: 0; clicked => { root.list-visible = false; } }
+                    }
+                    HorizontalLayout { spacing: 4px;
+                        ThemedButton { text: @tr("People"); primary: root.selected-section < 2; clicked => { root.navigation-selected(0); } }
+                        ThemedButton { text: @tr("Groups"); primary: root.selected-section == 2; clicked => { root.navigation-selected(2); } }
+                        ThemedButton { text: @tr("Events"); primary: root.selected-section == 3; clicked => { root.navigation-selected(3); } }
+                    }
+                    if root.selected-section < 2 : VerticalLayout {
+                        spacing: 8px; vertical-stretch: 1;
                         HistoryLineEdit { text <=> root.people-query; placeholder-text: @tr("Search people by name"); accessible-label: @tr("Search people by name"); edited => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
                         ComboBox { model: root.generation-labels; current-index <=> root.people-generation; accessible-label: @tr("Generation filter"); selected => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
                         ComboBox { model: [@tr("Birth year order"),@tr("Name order"),@tr("Generation order")]; current-index <=> root.people-sort; accessible-label: @tr("Person order"); selected => { root.workbench-filter(root.people-query,root.people-generation,root.people-sort); } }
-                        Text { text: @tr("People") + " · " + root.filtered-people.length; color: AppSettings.foreground; font-size: 11px; }
-                        PersonList { people: root.filtered-people; selected-id: root.selected-person-id; selected(id) => { if !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation { root.person-selected(id); } } }
+                        Text { text: @tr("People") + " · " + root.filtered-people.length; color: AppSettings.foreground; }
+                        PersonList { people: root.filtered-people; selected-id: root.selected-person-id; selected(id) => { root.person-selected(id); } }
                     }
-                    if root.selected-section == 2 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 6px;
-                        ThemedButton { text: @tr("Add visual group"); enabled: !ContentUi.confirmation; clicked => { ContentUi.group-new(); } }
-                        ListView { for group in ContentUi.groups : ThemedButton { text: group.name == "" ? @tr("Unnamed group") : group.name; primary: group.id == ContentUi.selected-group; enabled: !ContentUi.confirmation; clicked => { ContentUi.group-selected(group.id); } } }
+                    if root.selected-section == 2 : ListView {
+                        vertical-stretch: 1;
+                        for group in ContentUi.groups : ThemedButton { text: group.name == "" ? @tr("Unnamed group") : group.name; primary: group.id == ContentUi.selected-group; clicked => { ContentUi.group-selected(group.id); } }
                     }
-                    if root.selected-section == 3 : VerticalLayout {
-                        vertical-stretch: 1; spacing: 6px;
-                        ThemedButton { text: @tr("Add event"); enabled: !ContentUi.confirmation; clicked => { ContentUi.event-new(); } }
-                        ListView { for event in ContentUi.events : ThemedButton { text: event.name == "" ? @tr("Unnamed event") : event.name; primary: event.id == ContentUi.selected-event; enabled: !ContentUi.confirmation; clicked => { ContentUi.event-selected(event.id); } } }
-                    }
-                    if root.selected-section >= 4 : Rectangle { vertical-stretch: 1; }
-                    if root.selected-section < 4 && !(root.selected-section == 0 && root.timeline-view) : VerticalLayout {
-                        Text { text: @tr("Display layers"); color: AppSettings.foreground; font-weight: 600; }
-                        CheckBox { text: @tr("Parentages"); checked <=> root.show-parentages; toggled => { root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
-                        CheckBox { text: @tr("Unions"); checked <=> root.show-unions; toggled => { root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
-                        CheckBox { text: @tr("Visual groups"); checked <=> root.show-groups; toggled => { root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
-                        CheckBox { text: @tr("Events"); checked <=> root.show-events; toggled => { root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+                    if root.selected-section == 3 : ListView {
+                        vertical-stretch: 1;
+                        for event in ContentUi.events : ThemedButton { text: event.name == "" ? @tr("Unnamed event") : event.name; primary: event.id == ContentUi.selected-event; clicked => { ContentUi.event-selected(event.id); } }
                     }
                 }
             }
-
             Rectangle {
-                horizontal-stretch: 1;
-                background: AppSettings.canvas-background;
+                horizontal-stretch: 1; background: AppSettings.canvas-background;
                 VerticalLayout {
                     spacing: 0px;
-                    if root.selected-section < 4 : Rectangle {
-                        height: 39px; background: AppSettings.panel-background;
-                        HorizontalLayout { padding: 4px; spacing: 4px;
-                            ThemedButton { text: @tr("Family tree"); primary: root.selected-section != 0 || !root.timeline-view; clicked => { root.timeline-view = false; } }
-                            ThemedButton { text: @tr("Person timeline"); enabled: root.selected-section == 0; primary: root.selected-section == 0 && root.timeline-view; clicked => { root.timeline-view = true; } }
-                            Rectangle { horizontal-stretch: 1; }
-                        }
-                    }
                     if root.selected-section == 0 && root.timeline-view : PersonTimeline {
                         vertical-stretch: 1;
                         rows: root.timeline-rows; ticks: root.timeline-ticks; selected-id: root.selected-person-id;
@@ -330,88 +320,120 @@ export component MainWindow inherits Window {
                         range-error: root.timeline-range-error; probe-year: root.timeline-probe-year;
                         probe-label: root.timeline-probe-label; probe-position: root.timeline-probe-position;
                         details: root.timeline-details;
-                        enabled: !root.file-confirmation && !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation && !RelationshipUi.confirmation;
+                        enabled: !root.modal-active;
                         selected(id) => { root.person-selected(id); }
                         range-selected(start,end) => { root.timeline-range-selected(start,end); }
                         probe-selected(year) => { root.timeline-probe-selected(year); }
                         probe-position-selected(position) => { root.timeline-probe-position-selected(position); }
                         fit => { root.timeline-fit(); }
                     }
-                    if root.selected-section == 4 : VerticalLayout {
-                        spacing: 6px;
-                        Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 18px; }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            ThemedButton { text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
-                            ThemedButton { text: @tr("English"); clicked => { root.language-selected("en"); } }
+                    if root.selected-section >= 4 : Rectangle {
+                        height: 50px; background: AppSettings.panel-background;
+                        HorizontalLayout { padding: 8px; spacing: 12px;
+                            ThemedButton { text: @tr("Back to tree"); width: 150px; horizontal-stretch: 0; clicked => { root.workbench-view-requested(false); } }
+                            Text { text: root.active-section-label; color: AppSettings.foreground; font-size: 17px; font-weight: 600; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
                         }
-                        Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 18px; }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            ThemedButton { text: @tr("Default"); clicked => { root.theme-selected(false); } }
-                            ThemedButton { text: @tr("Dark"); clicked => { root.dark-selected(true); } }
-                            ThemedButton { text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
+                    }
+                    if root.selected-section == 4 : ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            padding: 24px; spacing: 16px;
+                            Text { text: @tr("Language"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                            HorizontalLayout { spacing: 8px; alignment: start;
+                                ThemedButton { width: 128px; text: @tr("Japanese"); clicked => { root.language-selected("ja"); } }
+                                ThemedButton { width: 128px; text: @tr("English"); clicked => { root.language-selected("en"); } }
+                            }
+                            Text { text: @tr("Theme"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
+                            HorizontalLayout { spacing: 8px; alignment: start;
+                                ThemedButton { width: 128px; text: @tr("Default"); clicked => { root.theme-selected(false); } }
+                                ThemedButton { width: 128px; text: @tr("Dark"); clicked => { root.dark-selected(true); } }
+                                ThemedButton { width: 144px; text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
+                            }
+                            CheckBox { text: @tr("Compact"); checked <=> AppSettings.compact; }
+                            Rectangle { vertical-stretch: 1; }
                         }
                     }
                     if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
-                if root.selected-section < 4 && !(root.selected-section == 0 && root.timeline-view) : FamilyTreeCanvas {
-                    enabled: !root.file-confirmation && !root.selection-confirmation && !root.delete-confirmation && !ContentUi.confirmation && !RelationshipUi.confirmation;
-                    vertical-stretch: 1;
-                    people: root.canvas-people; events: root.canvas-events;
-                    edges: root.canvas-edges; groups: root.canvas-groups;
-                    scene-error: root.canvas-scene-error;
-                    resized(w, h) => { root.canvas-resized(w, h); }
-                    pan-x: root.canvas-pan-x; pan-y: root.canvas-pan-y; zoom: root.canvas-zoom;
-                    snap: root.canvas-snap;
-                    pointer-event(event, x, y) => { root.canvas-pointer(event, x, y); }
-                    clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
-                    wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
-                    cancelled => { root.canvas-cancelled(); }
-                    fit => { root.canvas-fit(); }
-                    grid-changed(show,size,snap) => { root.canvas-grid-changed(show,size,snap); }
-                }
+                    if root.selected-section < 4 && !(root.selected-section == 0 && root.timeline-view) : FamilyTreeCanvas {
+                        enabled: !root.modal-active; vertical-stretch: 1;
+                        people: root.canvas-people; events: root.canvas-events;
+                        edges: root.canvas-edges; groups: root.canvas-groups; scene-error: root.canvas-scene-error;
+                        resized(w,h) => { root.canvas-resized(w,h); }
+                        pan-x: root.canvas-pan-x; pan-y: root.canvas-pan-y; zoom: root.canvas-zoom; snap: root.canvas-snap;
+                        pointer-event(event,x,y) => { root.canvas-pointer(event,x,y); }
+                        clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
+                        wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
+                        cancelled => { root.canvas-cancelled(); }
+                        fit => { root.canvas-fit(); }
+                        grid-changed(show,size,snap) => { root.canvas-grid-changed(show,size,snap); }
+                    }
                 }
             }
-
-            if root.selected-section == 2 && !root.focus-canvas : GroupEditor { width: 296px; enabled: root.inspector-actions-enabled; }
-            if root.selected-section == 3 && !root.focus-canvas : EventEditor { width: 296px; enabled: root.inspector-actions-enabled; }
-            if root.selected-section == 1 && !root.focus-canvas : RelationshipEditor { width: 296px; enabled: root.inspector-actions-enabled && root.selected-person-id != ""; person-name: root.person-form.name; }
-            if root.selected-section == 4 || root.selected-section == 5 : Inspector {
-                width: 270px;
-                section-name: root.active-section-label;
-            }
-            if root.person-inspector-visible : Rectangle {
-                width: 296px;
+            if root.inspector-visible : Rectangle {
+                min-width: 320px; preferred-width: 340px; max-width: 340px; horizontal-stretch: 0;
                 background: AppSettings.inspector-background;
+                border-color: AppSettings.border-color; border-width: 1px;
                 VerticalLayout {
-                    if root.people-error != "" : VerticalLayout {
-                        Text { text: @tr("Could not apply person changes"); color: AppSettings.foreground; wrap: word-wrap; }
-                        for issue in root.people-issues : Text {
-                            text: PeopleMessages.format(issue);
-                            color: AppSettings.foreground; wrap: word-wrap;
+                    spacing: 0px;
+                    WorkbenchSections { selected-index: root.selected-section; enabled: !root.modal-active; selected(index) => { root.navigation-selected(index); } }
+                    if root.selected-section < 2 : HorizontalLayout {
+                        padding: 8px; spacing: 8px;
+                        Text { text: @tr("Editing"); color: AppSettings.foreground; vertical-alignment: center; }
+                        ThemedButton { text: @tr("Choose person"); clicked => { root.list-visible = true; } }
+                    }
+                    if root.selected-section == 0 : VerticalLayout {
+                        vertical-stretch: 1; spacing: 0px;
+                        if root.people-error != "" : VerticalLayout {
+                            for issue in root.people-issues : Text { text: PeopleMessages.format(issue); color: AppSettings.foreground; wrap: word-wrap; }
+                        }
+                        if !root.editor-visible : Text { text: @tr("Select a person or add a new person."); color: AppSettings.foreground; wrap: word-wrap; }
+                        PersonEditor {
+                            vertical-stretch: 1;
+                            enabled: root.editor-visible && root.inspector-actions-enabled;
+                            data <=> root.person-form; dirty: root.editor-dirty; existing-person: root.selected-person-id != "";
+                            edited(data) => { root.person-edited(data); }
+                            applied => { ConfirmationUi.request(ConfirmAction.person-apply, "", root.person-form.name); }
+                            discarded => { ConfirmationUi.request(ConfirmAction.person-discard, "", root.person-form.name); }
+                            delete-requested => { root.person-delete-requested(); }
+                            photo-import-requested => { root.photo-import-requested(); }
                         }
                     }
-
-                    PersonEditor {
-                        enabled: root.editor-visible && root.inspector-actions-enabled;
-                        data <=> root.person-form;
-                        dirty: root.editor-dirty;
-                        existing-person: root.selected-person-id != "";
-                        edited(data) => { root.person-edited(data); }
-                        applied => { ConfirmationUi.request(ConfirmAction.person-apply, "", root.person-form.name); }
-                        discarded => { ConfirmationUi.request(ConfirmAction.person-discard, "", root.person-form.name); }
-                        delete-requested => { root.person-delete-requested(); }
-                        photo-import-requested => { root.photo-import-requested(); }
+                    if root.selected-section == 1 : VerticalLayout {
+                        vertical-stretch: 1; spacing: 0px;
+                        Rectangle { height: 40px;
+                            Text { x: 10px; width: parent.width - 20px; height: parent.height; text: root.person-form.name == "" ? @tr("Choose person") : root.person-form.name; color: AppSettings.foreground; font-size: 15px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+                        }
+                        ScrollView { vertical-stretch: 1;
+                            VerticalLayout { padding: 10px;
+                                RelationshipEditor { enabled: root.inspector-actions-enabled && root.selected-person-id != ""; person-name: root.person-form.name; }
+                            }
+                        }
+                        RelationshipActions { enabled: root.inspector-actions-enabled && root.selected-person-id != ""; person-name: root.person-form.name; }
                     }
-                    if !root.editor-visible : Text { text: @tr("Select a person or add a new person."); color: AppSettings.foreground; wrap: word-wrap; }
+                    if root.selected-section == 2 : VerticalLayout {
+                        vertical-stretch: 1; spacing: 0px;
+                        Text { text: @tr("Choose group"); color: AppSettings.foreground; height: 24px; vertical-alignment: center; }
+                        ListView { height: 72px;
+                            for group in ContentUi.groups : ThemedButton { text: group.name == "" ? @tr("Unnamed group") : group.name; primary: group.id == ContentUi.selected-group; clicked => { ContentUi.group-selected(group.id); } }
+                        }
+                        GroupEditor { vertical-stretch: 1; enabled: root.inspector-actions-enabled; }
+                    }
+                    if root.selected-section == 3 : VerticalLayout {
+                        vertical-stretch: 1; spacing: 0px;
+                        Text { text: @tr("Choose event"); color: AppSettings.foreground; height: 24px; vertical-alignment: center; }
+                        ListView { height: 72px;
+                            for event in ContentUi.events : ThemedButton { text: event.name == "" ? @tr("Unnamed event") : event.name; primary: event.id == ContentUi.selected-event; clicked => { ContentUi.event-selected(event.id); } }
+                        }
+                        EventEditor { vertical-stretch: 1; enabled: root.inspector-actions-enabled; }
+                    }
                 }
             }
         }
-
-        if root.log-visible : LogPanel { height: 110px; rows: root.operation-logs; }
+        if root.log-visible : LogPanel { height: 100px; rows: root.operation-logs; }
         StatusBar {
-            height: 28px;
-            message: root.status-message;
+            height: 28px; message: root.status-message;
+            details: @tr("Zoom") + " " + round(root.canvas-zoom * 100) + "%" + "  ·  " + @tr("People") + " " + root.people.length;
         }
       }
     }

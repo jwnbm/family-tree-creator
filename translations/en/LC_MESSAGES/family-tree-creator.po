@@ -3,6 +3,51 @@ msgstr ""
 "Language: en\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Back to tree"
+msgstr "Back to tree"
+
+msgid "Choose event"
+msgstr "Choose event"
+
+msgid "Choose group"
+msgstr "Choose group"
+
+msgid "Choose person"
+msgstr "Choose person"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Editing"
+msgstr "Editing"
+
+msgid "Hide inspector"
+msgstr "Hide inspector"
+
+msgid "Hide list"
+msgstr "Hide list"
+
+msgid "List"
+msgstr "List"
+
+msgid "Show inspector"
+msgstr "Show inspector"
+
+msgid "Show list"
+msgstr "Show list"
+
+msgid "Spacing"
+msgstr "Spacing"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Hide layer"
+msgstr "Hide layer"
+
+msgid "Show layer"
+msgstr "Show layer"
+
 msgid "Could not load or save settings. Check access and try again."
 msgstr "Could not load or save settings. Check access and try again."
 

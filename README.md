@@ -16,9 +16,11 @@ The only supported entry point is `src/main.rs`; the Windows executable is `targ
 
 ## Work with projects
 
-The workbench has a searchable explorer with generation/order filters, a central tree/timeline switch, and Basic/Relationships/Display inspector tabs with fixed Apply/Discard controls. The timeline places years horizontally and people vertically. All years fits the range; the focus-year slider and person selection reveal details. Signed inputs use `0` for 1 BCE and `-1` for 2 BCE.
+The workbench opens on a wide family-tree canvas with an inspector on the right. The toolbar provides Save, Add person/group/event, tree/timeline switching, List and Settings. List toggles an optional left panel with person search, generation/order filters, and group/event selection. The inspector switches between people, relationships, groups and events; people retain Basic/Relationships/Display tabs. Primary editing actions stay below the scrolling form.
 
-Solid spans show certain intervals; hatching shows estimates. Unknown endpoints use short symbolic tails, and entirely unknown dates keep their row without a bar. About dates have no invented tolerance. Alive confirmation ends at an explicitly recorded year; missing death alone never implies alive. The axis uses source calendar years without calendar conversion or exact age calculation. Compact, dark, focus, log and display-layer controls affect the view. Hidden layers also lose their pointer targets.
+The timeline places years horizontally and people vertically. All years fits the range; the focus-year slider and person selection reveal details. Signed inputs use `0` for 1 BCE and `-1` for 2 BCE.
+
+Solid spans show certain intervals; hatching shows estimates. Unknown endpoints use short symbolic tails, and entirely unknown dates keep their row without a bar. About dates have no invented tolerance. Alive confirmation ends at an explicitly recorded year; missing death alone never implies alive. The axis uses source calendar years without calendar conversion or exact age calculation. The View menu controls List, inspector visibility, operation logs, compact mode and display layers; language and themes are in Settings. Hidden layers also lose their pointer targets. Switching tree/timeline for the same person, toggling the list and searching preserve drafts and do not edit the document; changing editor sections still resolves pending edits.
 
 Basic forms and common actions remain visible and become disabled when no record is selected or a confirmation is pending. UI specific to a feature, such as tab contents, custom relationship labels, range end dates and group colors, appears when needed.
 
@@ -30,7 +32,7 @@ Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, inc
 
 Saving retains history, and returning to the saved document content clears the unsaved indicator. Save paths, search, themes and viewport settings are outside document history. A new committed change after Undo clears Redo. New/Open and restarting the application reset history; history is never stored in SQLite.
 
-Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/high-contrast themes, grid visibility and grid size; Snap is session-only. Photos are imported into project media, not left dependent on their original filesystem paths.
+Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English and default/dark/high-contrast themes. Canvas controls provide grid visibility, spacing and Snap; Snap is session-only. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.
 
@@ -53,9 +55,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-slint-cutover.p
 
 ## Screenshots
 
-The Slint workbench follows the [adopted HTML design](docs/design/2026-10-04-cad-workbench.html). Its minimum window size is 1100 × 640 logical pixels.
+The Slint workbench follows the [canvas-centered design](docs/superpowers/specs/2026-10-27-canvas-centered-workbench-design.md). Its minimum window size is 1100 × 640 logical pixels; the default is 1280 × 800.
 
-Native Slint windows displaying fixture data were captured and visually inspected in [light](docs/design/2026-10-04-slint-workbench-native.png), [dark](docs/design/2026-10-04-slint-workbench-native-dark.png) and [compact](docs/design/2026-10-04-slint-workbench-native-compact.png) modes. Full manual acceptance remains tracked separately in the checklist.
+Native fixture screenshots are available in [light](docs/design/2026-10-27-canvas-workbench.png), [dark](docs/design/2026-10-27-canvas-workbench-dark.png), and [minimum-size English with the list open](docs/design/2026-10-27-canvas-workbench-minimum.png). They capture the client area, excluding the OS title bar and native menus. Full manual acceptance remains tracked separately in the checklist.
 
 The existing [main canvas](screenshots/main-view.png), [person editor](screenshots/person-editor.png), [family groups](screenshots/family-groups.png) and [events](screenshots/events.png) screenshots are **historical egui UI**.
 

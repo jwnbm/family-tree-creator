@@ -1,6 +1,6 @@
 use slint::{
-    platform::{Key, WindowEvent},
     ComponentHandle,
+    platform::{Key, WindowEvent},
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -127,10 +127,12 @@ fn verify_incomplete_union_error_is_visible() {
         window.get_selection_error_message(),
         "異なる参加者を2人以上選択してください。"
     );
-    assert!(window
-        .get_selection_dialog_messages()
-        .iter()
-        .any(|message| message == "「キャンセル」で編集に戻り、入力内容を修正してください。"));
+    assert!(
+        window
+            .get_selection_dialog_messages()
+            .iter()
+            .any(|message| message == "「キャンセル」で編集に戻り、入力内容を修正してください。")
+    );
     window.global::<ContentUi>().invoke_selection_resolved(2);
     assert!(!window.global::<ContentUi>().get_confirmation());
     assert!(relationships.get_union_editing());
@@ -140,10 +142,12 @@ fn verify_incomplete_union_error_is_visible() {
     window.invoke_canvas_clicked(1_000_000.0, 1_000_000.0, false, 1);
     window.global::<ContentUi>().invoke_selection_resolved(0);
     assert_ne!(window.get_people_error(), "");
-    assert!(window
-        .get_selection_dialog_messages()
-        .iter()
-        .any(|message| message == window.get_people_error()));
+    assert!(
+        window
+            .get_selection_dialog_messages()
+            .iter()
+            .any(|message| message == window.get_people_error())
+    );
     assert_eq!(controller.relationship_document(), before);
     window.global::<ContentUi>().invoke_selection_resolved(2);
     slint::select_bundled_translation("en").unwrap();

@@ -3,6 +3,51 @@ msgstr ""
 "Language: ja\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 
+msgid "Back to tree"
+msgstr "家系図へ戻る"
+
+msgid "Choose event"
+msgstr "イベントを選択"
+
+msgid "Choose group"
+msgstr "グループを選択"
+
+msgid "Choose person"
+msgstr "人物を選択"
+
+msgid "Details"
+msgstr "詳細情報"
+
+msgid "Editing"
+msgstr "編集対象"
+
+msgid "Hide inspector"
+msgstr "編集パネルを隠す"
+
+msgid "Hide list"
+msgstr "一覧を隠す"
+
+msgid "List"
+msgstr "一覧"
+
+msgid "Show inspector"
+msgstr "編集パネルを表示"
+
+msgid "Show list"
+msgstr "一覧を表示"
+
+msgid "Spacing"
+msgstr "間隔"
+
+msgid "Zoom"
+msgstr "表示倍率"
+
+msgid "Hide layer"
+msgstr "非表示にする"
+
+msgid "Show layer"
+msgstr "表示する"
+
 msgid "Could not load or save settings. Check access and try again."
 msgstr "設定を読み込み・保存できませんでした。アクセス権を確認して再試行してください。"
 

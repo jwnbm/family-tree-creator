@@ -56,7 +56,6 @@ export component RelationshipEditor inherits VerticalLayout {
         LabeledInput { enabled: root.editing-enabled; label: @tr("Relationship note"); value <=> RelationshipUi.parentage-form.note; edited => { RelationshipUi.draft-edited(); } }
         HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid from"); data <=> RelationshipUi.parentage-form.valid-from; edited => { RelationshipUi.draft-edited(); } }
         HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Valid to"); data <=> RelationshipUi.parentage-form.valid-to; edited => { RelationshipUi.draft-edited(); } }
-        ThemedButton { text: @tr("Apply parentage"); primary: true; enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.parentage-save, "", @tr("Apply parentage") + ": " + RelationshipUi.person-name(root.person-name) + " / " + (RelationshipUi.parentage-form.target-index >= 0 && RelationshipUi.parentage-form.target-index < RelationshipUi.targets.length ? RelationshipUi.person-name(RelationshipUi.targets[RelationshipUi.parentage-form.target-index].name) : RelationshipUi.parentage-form.parent-id + " / " + RelationshipUi.parentage-form.child-id)); } }
     }
     UnionEditor { enabled: root.enabled; }
 }

@@ -1,0 +1,26 @@
+import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
+import { RelationshipUi } from "../globals/relationship-ui.slint";
+import { AppSettings } from "../globals/app-settings.slint";
+import { ThemedButton } from "themed-button.slint";
+
+// Shared fixed actions for the person subtab and the relationship inspector.
+export component RelationshipActions inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <string> person-name;
+    height: 48px;
+    background: AppSettings.panel-background;
+    border-width: 1px; border-color: AppSettings.border-color;
+    HorizontalLayout {
+        padding: 8px; spacing: 6px;
+        ThemedButton {
+            text: @tr("Apply parentage"); primary: true;
+            enabled: root.enabled && RelationshipUi.parentage-editing && !RelationshipUi.confirmation;
+            clicked => { ConfirmationUi.request(ConfirmAction.parentage-save, "", @tr("Apply parentage") + ": " + RelationshipUi.person-name(root.person-name) + " / " + (RelationshipUi.parentage-form.target-index >= 0 && RelationshipUi.parentage-form.target-index < RelationshipUi.targets.length ? RelationshipUi.person-name(RelationshipUi.targets[RelationshipUi.parentage-form.target-index].name) : RelationshipUi.parentage-form.parent-id + " / " + RelationshipUi.parentage-form.child-id)); }
+        }
+        ThemedButton {
+            text: @tr("Apply union"); primary: true;
+            enabled: root.enabled && RelationshipUi.union-editing && !RelationshipUi.confirmation;
+            clicked => { ConfirmationUi.request(ConfirmAction.union-save, "", @tr("Participants") + ": " + (RelationshipUi.union-form.members.length > 0 ? RelationshipUi.person-name(RelationshipUi.union-form.members[0].name) : "") + (RelationshipUi.union-form.members.length > 1 ? " / " + RelationshipUi.person-name(RelationshipUi.union-form.members[1].name) : "") + (RelationshipUi.union-form.members.length > 2 ? " …" : "")); }
+        }
+    }
+}

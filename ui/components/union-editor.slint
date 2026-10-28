@@ -36,6 +36,5 @@ export component UnionEditor inherits VerticalLayout {
         Text { text: @tr("Add participant"); color: AppSettings.foreground; }
         picker := ComboBox { enabled: root.editing-enabled; model: RelationshipUi.target-names; current-index: -1; accessible-label: @tr("Add participant"); }
         ThemedButton { text: @tr("Add participant"); enabled: root.editing-enabled && (picker.current-index >= 0); clicked => { RelationshipUi.member-add(RelationshipUi.targets[picker.current-index].id); } }
-        ThemedButton { text: @tr("Apply union"); primary: true; enabled: root.editing-enabled; clicked => { ConfirmationUi.request(ConfirmAction.union-save, "", @tr("Participants") + ": " + (RelationshipUi.union-form.members.length > 0 ? RelationshipUi.person-name(RelationshipUi.union-form.members[0].name) : "") + (RelationshipUi.union-form.members.length > 1 ? " / " + RelationshipUi.person-name(RelationshipUi.union-form.members[1].name) : "") + (RelationshipUi.union-form.members.length > 2 ? " …" : "")); } }
     }
 }

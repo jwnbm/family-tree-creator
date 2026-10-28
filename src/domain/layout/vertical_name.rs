@@ -121,7 +121,7 @@ pub fn vertical_name_layout(name: &str) -> VerticalNameLayout {
         graphemes[MAX_ROWS * MAX_COLUMNS - 1] = "…";
     }
     let columns = graphemes.len().div_ceil(MAX_ROWS).max(1);
-    let rows = graphemes.len().min(MAX_ROWS).max(4);
+    let rows = graphemes.len().clamp(4, MAX_ROWS);
     let width = columns as f32 * NAME_CELL_SIZE + 2.0 * PADDING;
     let height = rows as f32 * NAME_CELL_SIZE + 2.0 * PADDING;
     let top = PADDING

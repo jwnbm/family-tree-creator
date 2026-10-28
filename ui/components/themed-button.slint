@@ -35,8 +35,10 @@ export component ThemedButton inherits Rectangle {
     ]
 
     Text {
+        x: 8px; width: max(0px, parent.width - 16px); height: parent.height;
+        overflow: elide;
         text: root.text;
-        color: root.primary ? AppSettings.accent-foreground : AppSettings.foreground;
+        color: root.enabled && root.primary ? AppSettings.accent-foreground : AppSettings.foreground;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;

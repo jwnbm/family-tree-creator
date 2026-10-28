@@ -346,9 +346,10 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
         .find(|p| p.id == a.to_string())
         .unwrap();
     assert_eq!((projected.x, projected.y), (50.0, 200.0));
-    // Canvas origin is (232, 113): unified explorer, 30+44px headers and 39px view tabs.
-    let down = slint::LogicalPosition::new(292.0, 323.0);
-    let up = slint::LogicalPosition::new(312.0, 343.0);
+    // With the list closed, canvas origin is (0, 48): only the toolbar is above it.
+    // Start ten world units inside the selected node and release twenty units away.
+    let down = slint::LogicalPosition::new(60.0, 258.0);
+    let up = slint::LogicalPosition::new(80.0, 278.0);
     window
         .window()
         .dispatch_event(WindowEvent::PointerMoved { position: down });

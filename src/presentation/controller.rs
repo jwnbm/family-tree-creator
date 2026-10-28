@@ -359,6 +359,12 @@ impl<R: DocumentRepository> AppController<R> {
     fn update_section_in_window(&self, section: Section) {
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             window.set_selected_section(section.navigation_index());
+            if section.navigation_index() != 0 {
+                window.set_timeline_view(false);
+            }
+            if section.navigation_index() < 4 {
+                window.set_focus_canvas(false);
+            }
         }
     }
 }

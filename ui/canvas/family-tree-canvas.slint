@@ -41,11 +41,11 @@ export component FamilyTreeCanvas inherits Rectangle {
     if AppSettings.show-grid : Rectangle {
         for col in ceil(root.width / 1px / root.grid-step) : Rectangle {
             x: (root.grid-x + col * root.grid-step) * 1px; width: 1px; height: parent.height;
-            background: AppSettings.border-color;
+            background: AppSettings.border-color; opacity: 0.35;
         }
         for row in ceil(root.height / 1px / root.grid-step) : Rectangle {
             y: (root.grid-y + row * root.grid-step) * 1px; height: 1px; width: parent.width;
-            background: AppSettings.border-color;
+            background: AppSettings.border-color; opacity: 0.35;
         }
     }
     for group in root.groups : GroupRegion { data: group; }
@@ -96,12 +96,12 @@ export component FamilyTreeCanvas inherits Rectangle {
         }
     }
     HorizontalLayout {
-        x: 8px; y: max(8px,parent.height - 40px); width: min(parent.width - 16px, 410px); height: 32px; spacing: 4px;
+        x: 8px; y: max(8px,parent.height - 40px); width: min(parent.width - 16px, 460px); height: 32px; spacing: 4px;
         ThemedButton { enabled: root.enabled; text: @tr("Fit"); clicked => { root.fit(); } }
         ThemedButton { enabled: root.enabled; text: @tr("Grid"); primary: AppSettings.show-grid; clicked => { root.grid-changed(!AppSettings.show-grid,AppSettings.grid-size,root.snap); } }
-        ThemedButton { enabled: root.enabled; text: "−"; clicked => { root.grid-changed(AppSettings.show-grid,max(10,AppSettings.grid-size - 10),root.snap); } }
-        Text { text: AppSettings.grid-size; color: AppSettings.foreground; vertical-alignment: center; }
-        ThemedButton { enabled: root.enabled; text: "+"; clicked => { root.grid-changed(AppSettings.show-grid,min(200,AppSettings.grid-size + 10),root.snap); } }
+        ThemedButton { enabled: root.enabled; min-width: 28px; max-width: 32px; text: "−"; clicked => { root.grid-changed(AppSettings.show-grid,max(10,AppSettings.grid-size - 10),root.snap); } }
+        Text { text: @tr("Spacing") + " " + AppSettings.grid-size; color: AppSettings.foreground; vertical-alignment: center; }
+        ThemedButton { enabled: root.enabled; min-width: 28px; max-width: 32px; text: "+"; clicked => { root.grid-changed(AppSettings.show-grid,min(200,AppSettings.grid-size + 10),root.snap); } }
         ThemedButton { enabled: root.enabled; text: @tr("Snap"); primary: root.snap; clicked => { root.grid-changed(AppSettings.show-grid,AppSettings.grid-size,!root.snap); } }
     }
 }
