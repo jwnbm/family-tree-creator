@@ -15,7 +15,9 @@ export component PersonNode inherits Rectangle {
     in property <CanvasPerson> data;
     x: root.data.x * 1px; y: root.data.y * 1px;
     width: root.data.w * 1px; height: root.data.h * 1px;
-    background: AppSettings.panel-background;
+    background: root.data.placeholder == 0 ? AppSettings.panel-background.mix(#2878d0, 0.8)
+        : root.data.placeholder == 1 ? AppSettings.panel-background.mix(#d04858, 0.8)
+        : AppSettings.panel-background;
     border-color: AppSettings.foreground; border-width: 1px; border-radius: 4px;
     clip: true;
     accessible-role: text;
