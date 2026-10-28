@@ -1,0 +1,10 @@
+var script = document.createElement('script');
+script.charset = 'UTF-8';
+script.text = 'var _userPageInfo = {\"fc2_footer_pos\":false,\"inactive_header_ad\":\"<iframe src=\'\\\/\\\/media5.fc2.com\\\/1187\\\/\' style=\'width:300px;height:250px;border:none;\' scrolling=\'no\'><\\\/iframe>\",\"inactive_footer_ad\":\"<iframe src=\'\\\/\\\/media5.fc2.com\\\/1188\\\/\' style=\'width:728px;height:90px;border:none;\' scrolling=\'no\'><\\\/iframe>\",\"text_ad\":\"https:\\\/\\\/textad.fc2.com\\\/cgi-bin\\\/manager.cgi?category_id=0&i=1&type=1\",\"inactive_months\":3,\"account_name\":\"tadamatu0001\"};';
+document.body.appendChild(script);
+script = document.createElement('script');
+script.charset = 'UTF-8';
+script.src = '\/\/static-web.fc2.com\/u\/js\/page\/fc2_web_user_page.js';
+script.defer = true;
+script.crossOrigin = 'anonymous';
+document.body.appendChild(script);

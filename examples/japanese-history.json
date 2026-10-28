@@ -11,7 +11,10 @@
         50.0
       ],
       "deceased": false,
-      "death": null
+      "death": null,
+      "photo_path": null,
+      "display_mode": "NameOnly",
+      "photo_scale": 1.0
     }
   },
   "edges": [],
