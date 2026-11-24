@@ -73,6 +73,33 @@ fn screen_conversion_applies_pan_after_zoom_and_scales_group_bounds() {
     );
 }
 
+fn group_name_font_size(window: &MainWindow, name: &str) -> Option<f32> {
+    use i_slint_core::{
+        item_tree::{ItemVisitorResult, TraversalOrder, visit_items},
+        items::{ComplexText, ItemRef},
+        window::WindowInner,
+    };
+
+    let inner = WindowInner::from_pub(window.window());
+    inner.ensure_tree_instantiated();
+    let mut font_size = None;
+    visit_items(
+        &inner.component(),
+        TraversalOrder::FrontToBack,
+        |_, item, _, _| {
+            if let Some(text) = ItemRef::downcast_pin::<ComplexText>(item)
+                && text.text() == name
+            {
+                font_size = Some(text.font_size().get());
+                return ItemVisitorResult::Abort;
+            }
+            ItemVisitorResult::Continue(())
+        },
+        (),
+    );
+    font_size
+}
+
 #[test]
 fn medium_caption_names_and_dates_fit_inside_person_and_event_bounds() {
     for (height, caption_height, date_height, expected_date_height) in
@@ -654,13 +681,14 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
         .invoke_parentage_selected(parentage.to_string().into());
     assert!(window.get_canvas_edges().row_data(0).unwrap().selected);
     controller.new_group().unwrap();
-    controller.edit_group(|group| group.name = "Group".into());
+    let group_name = "造化三神";
+    controller.edit_group(|group| group.name = group_name.into());
     let group = controller.apply_group().unwrap();
     controller.add_group_member(group, visible).unwrap();
     assert_eq!(window.get_canvas_groups().row_count(), 1);
     assert_eq!(
         window.get_canvas_groups().row_data(0).unwrap().name,
-        "Group"
+        group_name
     );
     assert!(window.get_canvas_groups().row_data(0).unwrap().selected);
     let bounds = window.get_canvas_groups().row_data(0).unwrap();
@@ -677,6 +705,11 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
         ),
         (10.0, -116.0, 200.0, 32.0)
     );
+    for zoom in [1.0, 0.75, 0.5] {
+        controller.set_canvas_viewport(Viewport { zoom, ..viewport() });
+        assert_eq!(group_name_font_size(&window, group_name), Some(12.0 * zoom));
+    }
+    controller.set_canvas_viewport(viewport());
     controller.new_event().unwrap();
     controller.edit_event(|event| {
         event.name = "Event".into();

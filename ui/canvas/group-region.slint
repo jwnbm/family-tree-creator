@@ -8,6 +8,7 @@ export struct CanvasGroup {
 
 export component GroupRegion inherits Rectangle {
     in property <CanvasGroup> data;
+    in property <float> zoom: 1;
     x: root.data.x * 1px; y: root.data.y * 1px;
     width: root.data.w * 1px; height: root.data.h * 1px;
     background: root.data.tint.with-alpha(0.12);
@@ -17,6 +18,6 @@ export component GroupRegion inherits Rectangle {
         y: (root.data.label-y - root.data.y) * 1px;
         width: root.data.label-w * 1px; height: root.data.label-h * 1px;
         text: root.data.name == "" ? @tr("Unnamed group") : root.data.name;
-        color: AppSettings.foreground; font-size: 12px; overflow: elide;
+        color: AppSettings.foreground; font-size: 12px * root.zoom; overflow: elide;
     }
 }

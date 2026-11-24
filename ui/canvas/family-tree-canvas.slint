@@ -46,7 +46,7 @@ export component FamilyTreeCanvas inherits Rectangle {
             background: AppSettings.border-color; opacity: 0.35;
         }
     }
-    for group in root.groups : GroupRegion { data: group; }
+    for group in root.groups : GroupRegion { data: group; zoom: root.zoom; }
     for edge in root.edges : RelationEdge { data: edge; }
     for person in root.people : PersonNode { data: person; }
     for event in root.events : EventNode { data: event; }
