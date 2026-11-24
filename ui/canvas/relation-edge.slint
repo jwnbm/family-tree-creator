@@ -15,6 +15,7 @@ export component RelationEdge inherits Rectangle {
     width: root.data.w * 1px; height: root.data.h * 1px;
     Path {
         width: parent.width; height: parent.height;
+        fit: root.data.kind == 0 ? ImageFit.preserve : ImageFit.contain;
         viewbox-width: root.data.w; viewbox-height: root.data.h;
         commands: root.data.commands;
         fill: transparent;
