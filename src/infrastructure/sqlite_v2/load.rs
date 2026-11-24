@@ -15,6 +15,20 @@ use crate::{
 
 use super::date_columns::read_date;
 
+pub(super) fn snapshot(
+    connection: &mut Connection,
+    path: &Path,
+) -> Result<TreeDocument, RepositoryError> {
+    let transaction = connection
+        .transaction()
+        .map_err(|source| database(path, "begin load transaction", source))?;
+    let document = load(&transaction, path)?;
+    transaction
+        .commit()
+        .map_err(|source| database(path, "commit load transaction", source))?;
+    Ok(document)
+}
+
 pub(crate) fn load(connection: &Connection, path: &Path) -> Result<TreeDocument, RepositoryError> {
     let mut document = TreeDocument::default();
     load_media(connection, path, &mut document)?;

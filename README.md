@@ -24,9 +24,9 @@ Solid spans show certain intervals; hatching shows estimates. Unknown endpoints 
 
 Basic forms and common actions remain visible and become disabled when no record is selected or a confirmation is pending. UI specific to a feature, such as tab contents, custom relationship labels, range end dates and group colors, appears when needed.
 
-In a person's Display tab, choose Horizontal or Vertical under Name writing direction and Apply. Vertical names read top to bottom, then right to left, with up to two columns of twelve grapheme clusters; longer names are ellipsized. Latin letters and digits stay upright, and dates stay horizontal below the name. Photos appear on the left with their longest side limited to 250 world units. Direction changes preserve the top-left position and participate in saving and Undo/Redo.
+In Settings, choose Horizontal or Vertical under Name writing direction. The canvas updates immediately and each person keeps their top-left position. Vertical names read top to bottom, then right to left, in up to two columns of twelve grapheme clusters each. Longer names end in an ellipsis. Latin letters and digits stay upright, and dates stay horizontal below the name. Photos appear on the left with their longest side limited to 250 world units.
 
-Writing-direction persistence raises SQLite `user_version` to 5. Existing v2 projects migrate on open with a backup and default to horizontal names. Applications supporting only schema 4 cannot open updated files.
+The display preference is saved in the application settings. SQLite schema 5 preserves the writing direction stored for each person in existing projects. Opening a v2 project from an earlier schema creates a backup before migration and initializes that field to horizontal. Updated projects require an application that supports schema 5.
 
 Edit > Undo (Ctrl+Z) / Redo (Ctrl+Y) restores up to 100 document operations, including people, relationships, groups, events, photos and positions. A multi-person drag or a deletion with related records is one operation. Text inputs handle their own Undo/Redo. Pending edits offer Apply/Discard/Cancel; applying before Undo immediately undoes those newly applied edits.
 
@@ -35,6 +35,10 @@ Saving retains history, and returning to the saved document content clears the u
 Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/dark/high-contrast themes, grid visibility, spacing, Snap and horizontal/vertical names. Name direction applies to every person in all family trees without changing project files. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.
+
+If another window saves changes to the same project first, the Save conflict dialog keeps your edits. Choose Save as and a different filename to keep your version, Discard edits and reload to open the latest saved version, or Keep editing to return to your draft.
+
+An imported portrait stays in the person editor until you apply the edit or save the project. Discarding the edit also discards the pending image. When you open an older project with unsaved changes in your current window, the older file is backed up and upgraded only after you confirm the switch.
 
 Opening a legacy SQLite v1 project offers conversion to a **separate** SQLite v2 copy. The converter preserves the source and reports missing/unreadable photos or legacy date issues. JSON files (including historical `examples/sample.json`) are **not supported runtime project input/output**; no standalone JSON converter is shipped. Legacy serializer compatibility types and JSON regressions remain test-only consumers, not a restored JSON repository.
 

@@ -113,6 +113,11 @@ pub enum DomainCommand {
         draft: MediaDraft,
     },
     RemoveMedia(MediaId),
+    SavePersonWithPhoto {
+        id: Option<PersonId>,
+        draft: PersonDraft,
+        photo: Media,
+    },
 }
 
 pub fn apply(
@@ -150,19 +155,10 @@ pub fn apply(
             }
             Ok(changes)
         }
-        DomainCommand::AddPerson(draft) => {
-            validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
-            require_optional_media(document, draft.photo_id)?;
-            let id = uuid::Uuid::new_v4();
-            document.persons.insert(id, person(id, draft));
-            Ok(created(id))
-        }
-        DomainCommand::UpdatePerson { id, draft } => {
-            validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
-            require_person(document, id)?;
-            require_optional_media(document, draft.photo_id)?;
-            document.persons.insert(id, person(id, draft));
-            Ok(updated(id))
+        DomainCommand::AddPerson(draft) => save_person(document, None, draft, None),
+        DomainCommand::UpdatePerson { id, draft } => save_person(document, Some(id), draft, None),
+        DomainCommand::SavePersonWithPhoto { id, draft, photo } => {
+            save_person(document, id, draft, Some(photo))
         }
         DomainCommand::RemovePerson(id) => remove_person(document, id),
         DomainCommand::AddParentage {
@@ -403,6 +399,37 @@ pub fn apply(
         }
         DomainCommand::RemoveMedia(id) => remove_media(document, id),
     }
+}
+
+fn save_person(
+    document: &mut TreeDocument,
+    id: Option<PersonId>,
+    mut draft: PersonDraft,
+    photo: Option<Media>,
+) -> Result<ChangeSet, DomainError> {
+    validate_dates(&[("person.birth", draft.birth), ("person.death", draft.death)])?;
+    let (id, mut changes) = match id {
+        Some(id) => {
+            require_person(document, id)?;
+            (id, updated(id))
+        }
+        None => {
+            let id = uuid::Uuid::new_v4();
+            (id, created(id))
+        }
+    };
+    if let Some(mut photo) = photo {
+        while document.media.contains_key(&photo.id) {
+            photo.id = uuid::Uuid::new_v4();
+        }
+        draft.photo_id = Some(photo.id);
+        changes.created.push(photo.id);
+        document.media.insert(photo.id, photo);
+    } else {
+        require_optional_media(document, draft.photo_id)?;
+    }
+    document.persons.insert(id, person(id, draft));
+    Ok(changes)
 }
 
 fn remove_person(document: &mut TreeDocument, id: PersonId) -> Result<ChangeSet, DomainError> {

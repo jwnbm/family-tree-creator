@@ -758,7 +758,7 @@ fn color(
         _ => Err(corrupt(path, table, row_key, "partial color")),
     }
 }
-fn same_path(left: &Path, right: &Path) -> bool {
+pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
     left == right
         || matches!((file_identity(left), file_identity(right)), (Some(left), Some(right)) if left == right)
         || matches!((left.canonicalize(), right.canonicalize()), (Ok(left), Ok(right)) if left == right)

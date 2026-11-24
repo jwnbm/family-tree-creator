@@ -306,7 +306,7 @@ pub(super) fn execute(
             let mut last = Uuid::nil();
             if let Some(command) = person.clone() {
                 let changes = tx.apply(command)?;
-                if let Some(id) = changes.created.first().or_else(|| changes.updated.first()) {
+                if let Some(id) = changes.updated.first().or_else(|| changes.created.first()) {
                     last = *id;
                 }
             }

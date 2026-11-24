@@ -37,7 +37,7 @@ fn common_writing_direction_overrides_mixed_people_without_mutating_document() {
         assert_eq!(document, original);
     }
     let legacy = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
-    assert!(!legacy.persons[&horizontal].vertical.is_some());
+    assert!(legacy.persons[&horizontal].vertical.is_none());
     assert!(legacy.persons[&vertical].vertical.is_some());
 }
 

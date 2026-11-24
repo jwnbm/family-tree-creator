@@ -248,11 +248,6 @@ impl<R: DocumentRepository> AppController<R> {
             c.import_editor_photo();
         });
     }
-    /// Assign an already-imported media reference to the draft, never directly to the document.
-    pub fn set_editor_photo(&self, id: crate::domain::MediaId) {
-        self.edit_person(|editor| editor.photo_id = id.to_string());
-        self.sync_people_window(true);
-    }
     pub(super) fn sync_people_window(&self, replace_form: bool) {
         self.sync_canvas();
         self.sync_workbench();
@@ -474,20 +469,17 @@ impl<R: DocumentRepository> AppController<R> {
         let Some(editor) = self.editor() else {
             return self.record_error(PeopleError::NoEditor);
         };
-        let draft = match editor.to_draft() {
-            Ok(draft) => draft,
+        let existing = editor.id;
+        let command = match editor.into_command() {
+            Ok(command) => command,
             Err(errors) => return self.record_error(PeopleError::Validation(errors)),
-        };
-        let command = match editor.id {
-            Some(id) => DomainCommand::UpdatePerson { id, draft },
-            None => DomainCommand::AddPerson(draft),
         };
         let result = self.session.borrow_mut().apply(command);
         let changes = match result {
             Ok(changes) => changes,
             Err(error) => return self.record_error(PeopleError::Command(error)),
         };
-        let id = match editor.id.or_else(|| changes.created.first().copied()) {
+        let id = match existing.or_else(|| changes.created.first().copied()) {
             Some(id) => id,
             None => return self.record_error(PeopleError::MissingPerson),
         };
@@ -542,15 +534,9 @@ impl<R: DocumentRepository> AppController<R> {
         let person_command = if include_person {
             self.editor()
                 .filter(PersonEditorVm::is_dirty)
-                .map(|editor| {
-                    let draft = editor.to_draft().map_err(PeopleError::Validation)?;
-                    Ok(match editor.id {
-                        Some(id) => DomainCommand::UpdatePerson { id, draft },
-                        None => DomainCommand::AddPerson(draft),
-                    })
-                })
+                .map(PersonEditorVm::into_command)
                 .transpose()
-                .map_err(|error| self.store_people_error(error))?
+                .map_err(|errors| self.store_people_error(PeopleError::Validation(errors)))?
         } else {
             None
         };
@@ -614,12 +600,12 @@ impl<R: DocumentRepository> AppController<R> {
             .borrow_mut()
             .transact(|transaction| -> Result<Option<PersonId>, PeopleError> {
                 let person = if let Some(command) = person_command {
-                    let existing = match &command {
-                        DomainCommand::UpdatePerson { id, .. } => Some(*id),
-                        _ => None,
-                    };
                     let changes = transaction.apply(command).map_err(SessionError::from)?;
-                    existing.or_else(|| changes.created.first().copied())
+                    changes
+                        .updated
+                        .first()
+                        .or_else(|| changes.created.first())
+                        .copied()
                 } else {
                     None
                 };

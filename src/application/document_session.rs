@@ -103,6 +103,10 @@ impl<R: DocumentRepository> DocumentSession<R> {
         self.repository.clone()
     }
 
+    pub(crate) fn saved_document(&self) -> Rc<TreeDocument> {
+        self.history.saved.clone()
+    }
+
     /// Replace the document after New/Open succeeds and start a fresh history.
     pub(crate) fn publish(&mut self, document: TreeDocument, path: Option<PathBuf>) {
         self.history = super::document_history::DocumentHistory::new(document.clone());
@@ -133,7 +137,8 @@ impl<R: DocumentRepository> DocumentSession<R> {
     /// Saves the current document to its existing path.
     pub fn save(&mut self) -> Result<(), SessionError> {
         let path = self.path.as_deref().ok_or(SessionError::MissingPath)?;
-        self.repository.save(path, &self.document)?;
+        self.repository
+            .save_edits(path, None, &self.history.saved, &self.document)?;
         self.history.mark_saved(&self.document);
         Ok(())
     }
@@ -141,8 +146,15 @@ impl<R: DocumentRepository> DocumentSession<R> {
     /// Saves the current document to a new path and adopts that path on success.
     pub fn save_as(&mut self, destination: impl AsRef<Path>) -> Result<(), SessionError> {
         let destination = destination.as_ref();
-        self.repository
-            .save_as(self.path.as_deref(), destination, &self.document)?;
+        match self.path.as_deref() {
+            Some(path) => self.repository.save_edits(
+                path,
+                Some(destination),
+                &self.history.saved,
+                &self.document,
+            )?,
+            None => self.repository.save_as(None, destination, &self.document)?,
+        }
         self.path = Some(destination.to_path_buf());
         self.history.mark_saved(&self.document);
         Ok(())

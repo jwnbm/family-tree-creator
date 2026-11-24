@@ -3,12 +3,10 @@ use std::{collections::BTreeMap, io::Cursor};
 
 use super::{
     SceneDetail, Viewport, VisibleScene,
-    view_model::{
-        PhotoSource, caption_geometry, edge_label_rect, edge_paths, screen_rect, world_to_screen,
-    },
+    view_model::{caption_geometry, edge_label_rect, edge_paths, screen_rect, world_to_screen},
 };
 use crate::domain::{
-    Gender, ParentageKind, RgbColor, TreeDocument, UnionKind,
+    Gender, LegacyDisplayMode, MediaId, ParentageKind, RgbColor, TreeDocument, UnionKind,
     date::{DateQualifier, HistoricalDate},
     geometry::Size,
     layout::{EdgeKind, LayoutHints, NodeId},
@@ -30,43 +28,25 @@ impl From<super::view_model::CaptionGeometry> for CanvasCaption {
 }
 
 #[derive(Default)]
-pub(super) struct PhotoCache(BTreeMap<uuid::Uuid, (PhotoSource, slint::Image)>);
+pub(super) struct PhotoCache(BTreeMap<MediaId, Option<slint::Image>>);
 
 impl PhotoCache {
     pub fn clear(&mut self) {
         self.0.clear();
     }
 
-    fn person_photo(
-        &mut self,
-        person: &crate::domain::Person,
-        document: &TreeDocument,
-        detail: SceneDetail,
-    ) -> (PhotoSource, slint::Image) {
-        if detail != SceneDetail::Near
-            || person.legacy_display_mode == crate::domain::LegacyDisplayMode::NameOnly
-        {
-            return (PhotoSource::Hidden, slint::Image::default());
-        }
+    fn image(&mut self, id: MediaId, document: &TreeDocument) -> Option<slint::Image> {
         self.0
-            .entry(person.id)
+            .entry(id)
             .or_insert_with(|| {
-                if let Some(id) = person.photo_id
-                    && let Some(media) = document.media.get(&id)
-                    && let Ok(image) = image::load_from_memory(&media.bytes)
-                {
-                    let rgba = image.into_rgba8();
-                    let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                        rgba.as_raw(),
-                        rgba.width(),
-                        rgba.height(),
-                    );
-                    return (PhotoSource::Embedded(id), slint::Image::from_rgba8(buffer));
-                }
-                (
-                    PhotoSource::Placeholder(person.gender),
-                    slint::Image::default(),
-                )
+                let media = document.media.get(&id)?;
+                let rgba = image::load_from_memory(&media.bytes).ok()?.into_rgba8();
+                let buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                    rgba.as_raw(),
+                    rgba.width(),
+                    rgba.height(),
+                );
+                Some(slint::Image::from_rgba8(buffer))
             })
             .clone()
     }
@@ -160,7 +140,13 @@ pub(super) fn render(
             .filter_map(|node| {
                 let person = document.persons.get(&node.id)?;
                 let rect = screen_rect(node.rect, viewport);
-                let (source, photo) = photos.person_photo(person, document, node.detail);
+                let show_photo = node.detail == SceneDetail::Near
+                    && person.legacy_display_mode == LegacyDisplayMode::NameAndPhoto;
+                let photo = if show_photo {
+                    person.photo_id.and_then(|id| photos.image(id, document))
+                } else {
+                    None
+                };
                 let gender = match person.gender {
                     Gender::Male => 0,
                     Gender::Female => 1,
@@ -226,16 +212,16 @@ pub(super) fn render(
                         viewport.zoom,
                         30.0,
                         13.0,
-                        source != PhotoSource::Hidden,
+                        show_photo,
                         !dates.is_empty(),
                     )
                     .into(),
                     dates: dates.into(),
                     detail: detail(node.detail),
                     selected: node.selected,
-                    photo,
-                    show_photo: source != PhotoSource::Hidden,
-                    has_photo: matches!(source, PhotoSource::Embedded(_)),
+                    show_photo,
+                    has_photo: photo.is_some(),
+                    photo: photo.unwrap_or_default(),
                     placeholder: gender,
                 })
             })
@@ -433,6 +419,8 @@ mod tests {
         let rendered = render(&scene, &viewport, &document, &mut PhotoCache::default());
         let person = &rendered.people[0];
         assert!(person.vertical);
+        assert!(person.show_photo && !person.has_photo);
+        assert_eq!(person.placeholder, 2);
         assert_eq!(person.name_cells.row_count(), 4);
         let first = person.name_cells.row_data(0).unwrap();
         assert_eq!(first.text, "山");
@@ -455,12 +443,6 @@ mod tests {
             panic!("run the cold-photo performance measurement with --release");
         }
         let mut document = TreeDocument::default();
-        let person_id = document
-            .apply(crate::domain::DomainCommand::AddPerson(
-                crate::domain::PersonDraft::named("Photo"),
-            ))
-            .unwrap()
-            .created[0];
         let mut encoded = Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(512, 512, |x, y| {
             image::Rgba([(x % 256) as u8, (y % 256) as u8, ((x * y) % 256) as u8, 255])
@@ -477,18 +459,12 @@ mod tests {
                 bytes: encoded.into_inner().into(),
             },
         );
-        let person = document.persons.get_mut(&person_id).unwrap();
-        person.photo_id = Some(media_id);
-        person.legacy_display_mode = crate::domain::LegacyDisplayMode::NameAndPhoto;
-        let person = &document.persons[&person_id];
         let mut samples = Vec::with_capacity(120);
         for _ in 0..120 {
             let mut cache = PhotoCache::default();
             let start = Instant::now();
-            let (source, image) =
-                black_box(cache.person_photo(person, &document, SceneDetail::Near));
+            let image = black_box(cache.image(media_id, &document)).unwrap();
             samples.push(start.elapsed());
-            assert_eq!(source, PhotoSource::Embedded(media_id));
             assert_eq!((image.size().width, image.size().height), (512, 512));
         }
         samples.sort_unstable();
@@ -499,10 +475,10 @@ mod tests {
             samples[113].as_secs_f64() * 1000.0
         );
         let mut cache = PhotoCache::default();
-        cache.person_photo(person, &document, SceneDetail::Near);
+        cache.image(media_id, &document).unwrap();
         let start = Instant::now();
         for _ in 0..10000 {
-            black_box(cache.person_photo(person, &document, SceneDetail::Near));
+            let _ = black_box(cache.image(media_id, &document));
         }
         println!(
             "cached photo10000 total={:.3}ms",

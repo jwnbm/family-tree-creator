@@ -111,6 +111,82 @@ fn add_person(name: &str) -> DomainCommand {
     DomainCommand::AddPerson(PersonDraft::named(name))
 }
 
+#[test]
+fn stale_session_cannot_overwrite_a_newer_save_through_the_original_or_a_hard_link() {
+    use family_tree_creator::infrastructure::sqlite_v2::SqliteDocumentRepository;
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project.sqlite");
+    let alias = dir.path().join("alias.sqlite");
+    let copy = dir.path().join("copy.sqlite");
+    let repository = SqliteDocumentRepository::new();
+    let mut first = DocumentSession::new(SqliteDocumentRepository::new());
+    first.save_as(&project).unwrap();
+    let mut second = DocumentSession::open(SqliteDocumentRepository::new(), &project).unwrap();
+    std::fs::hard_link(&project, &alias).unwrap();
+    first.apply(add_person("first")).unwrap();
+    first.save().unwrap();
+    second.apply(add_person("second")).unwrap();
+
+    assert!(matches!(
+        second.save(),
+        Err(SessionError::Repository(
+            RepositoryError::SaveConflict { .. }
+        ))
+    ));
+    assert!(matches!(
+        second.save_as(&alias),
+        Err(SessionError::Repository(
+            RepositoryError::SaveConflict { .. }
+        ))
+    ));
+    assert_eq!(second.path(), Some(project.as_path()));
+    assert!(second.is_dirty());
+    assert_eq!(repository.load(&project).unwrap(), *first.document());
+    assert_eq!(repository.load(&alias).unwrap(), *first.document());
+    second.save_as(&copy).unwrap();
+    second.apply(add_person("third")).unwrap();
+    second.save().unwrap();
+    assert_eq!(repository.load(&copy).unwrap(), *second.document());
+    assert_eq!(repository.load(&project).unwrap(), *first.document());
+}
+
+#[test]
+fn simultaneous_saves_from_the_same_snapshot_have_one_winner() {
+    use family_tree_creator::infrastructure::sqlite_v2::SqliteDocumentRepository;
+    use std::{sync::Barrier, thread};
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project.sqlite");
+    let repository = SqliteDocumentRepository::new();
+    repository.save(&project, &TreeDocument::default()).unwrap();
+    let ready = Barrier::new(2);
+    let write = |name| {
+        let mut session = DocumentSession::open(SqliteDocumentRepository::new(), &project).unwrap();
+        session.apply(add_person(name)).unwrap();
+        ready.wait();
+        let saved = match session.save() {
+            Ok(()) => true,
+            Err(SessionError::Repository(RepositoryError::SaveConflict { .. })) => false,
+            Err(error) => panic!("unexpected save failure: {error}"),
+        };
+        (name, saved)
+    };
+    let results = thread::scope(|scope| {
+        let first = scope.spawn(|| write("first"));
+        let second = scope.spawn(|| write("second"));
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    let winners: Vec<_> = results
+        .into_iter()
+        .filter_map(|(name, saved)| saved.then_some(name))
+        .collect();
+    assert_eq!(winners.len(), 1);
+    let persisted = repository.load(&project).unwrap();
+    assert_eq!(persisted.persons.len(), 1);
+    assert_eq!(persisted.persons.values().next().unwrap().name, winners[0]);
+}
+
 fn add_parentage(parent: uuid::Uuid, child: uuid::Uuid) -> DomainCommand {
     DomainCommand::AddParentage {
         parent,

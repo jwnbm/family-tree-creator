@@ -21,14 +21,10 @@ impl<R: DocumentRepository> AppController<R> {
         let mut group = self.selected_group();
         let mut event = self.selected_event();
         if let Some(e) = self.editor().filter(|e| e.is_dirty()) {
-            let draft = e.to_draft().map_err(|e| format!("{e:?}"))?;
-            let changed = document
-                .apply(match e.id {
-                    Some(id) => DomainCommand::UpdatePerson { id, draft },
-                    None => DomainCommand::AddPerson(draft),
-                })
-                .map_err(|e| e.to_string())?;
-            person = e.id.or_else(|| changed.created.first().copied());
+            let existing = e.id;
+            let command = e.into_command().map_err(|e| format!("{e:?}"))?;
+            let changed = document.apply(command).map_err(|e| e.to_string())?;
+            person = existing.or_else(|| changed.created.first().copied());
         }
         if let Some(e) = self.group_editor().filter(|e| e.is_dirty()) {
             let draft = e.to_draft().map_err(|e| e.to_string())?;

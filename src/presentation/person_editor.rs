@@ -1,6 +1,6 @@
 use super::{PersonErrorCode, PersonField};
 use crate::domain::{
-    Gender, LegacyDisplayMode, Person, PersonDraft, PersonId, WritingMode,
+    DomainCommand, Gender, LegacyDisplayMode, Media, Person, PersonDraft, PersonId,
     date::{Calendar, DateQualifier, DateValue, HistoricalDate},
 };
 
@@ -217,13 +217,13 @@ pub struct PersonEditorVm {
     pub memo: String,
     pub photo_id: String,
     pub display_mode: LegacyDisplayMode,
-    pub writing_mode: WritingMode,
     pub photo_scale: String,
     pub parent_edge_bend: String,
     pub position_x: String,
     pub position_y: String,
     pub legacy_birth_date_raw: Option<String>,
     pub legacy_death_date_raw: Option<String>,
+    staged_photo: Option<Media>,
     original: PersonDraft,
 }
 impl PersonEditorVm {
@@ -245,10 +245,6 @@ impl PersonEditorVm {
             display_mode: match self.display_mode {
                 LegacyDisplayMode::NameOnly => 0,
                 LegacyDisplayMode::NameAndPhoto => 1,
-            },
-            writing_mode: match self.writing_mode {
-                WritingMode::Horizontal => 0,
-                WritingMode::Vertical => 1,
             },
             photo_scale: self.photo_scale.clone().into(),
             parent_edge_bend: self.parent_edge_bend.clone().into(),
@@ -295,17 +291,6 @@ impl PersonEditorVm {
             }
         };
         candidate.birth.read_form(form.birth)?;
-        candidate.writing_mode = match form.writing_mode {
-            0 => WritingMode::Horizontal,
-            1 => WritingMode::Vertical,
-            _ => {
-                return Err(FieldError::new(
-                    PersonField::WritingMode,
-                    PersonErrorCode::InvalidChoice,
-                    "Invalid writing mode",
-                ));
-            }
-        };
         candidate.death.read_form(form.death)?;
         candidate.name = form.name.into();
         candidate.memo = form.memo.into();
@@ -359,19 +344,40 @@ impl PersonEditorVm {
             memo: draft.memo.clone(),
             photo_id: draft.photo_id.map(|id| id.to_string()).unwrap_or_default(),
             display_mode: draft.legacy_display_mode,
-            writing_mode: draft.writing_mode,
             photo_scale: draft.legacy_photo_scale.to_string(),
             parent_edge_bend: draft.legacy_parent_edge_bend_percent.to_string(),
             position_x: draft.position.x.to_string(),
             position_y: draft.position.y.to_string(),
             legacy_birth_date_raw: draft.legacy_birth_date_raw.clone(),
             legacy_death_date_raw: draft.legacy_death_date_raw.clone(),
+            staged_photo: None,
             original: draft,
         }
     }
     pub fn is_dirty(&self) -> bool {
         // Compare text too: malformed input and explicit edits remain dirty even if not convertible.
-        self != &Self::from_draft(self.id, self.original.clone())
+        self != &Self {
+            staged_photo: self.staged_photo.clone(),
+            ..Self::from_draft(self.id, self.original.clone())
+        }
+    }
+    pub(super) fn stage_photo(&mut self, photo: Media) {
+        self.photo_id = photo.id.to_string();
+        self.staged_photo = Some(photo);
+    }
+    pub(super) fn into_command(self) -> Result<DomainCommand, Vec<FieldError>> {
+        let draft = self.to_draft()?;
+        let id = self.id;
+        if let Some(photo) = self
+            .staged_photo
+            .filter(|photo| Some(photo.id) == draft.photo_id)
+        {
+            return Ok(DomainCommand::SavePersonWithPhoto { id, draft, photo });
+        }
+        Ok(match id {
+            Some(id) => DomainCommand::UpdatePerson { id, draft },
+            None => DomainCommand::AddPerson(draft),
+        })
     }
     /// A canvas move changes the position baseline without discarding other draft fields.
     pub(super) fn moved_to(&mut self, position: crate::domain::geometry::Point) {
@@ -402,7 +408,6 @@ impl PersonEditorVm {
         };
         result.memo = self.memo.clone();
         result.legacy_display_mode = self.display_mode;
-        result.writing_mode = self.writing_mode;
         for (field, vm, raw, original, target) in [
             (
                 PersonField::Birth,

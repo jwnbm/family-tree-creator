@@ -94,11 +94,11 @@ fn photo_import_callback_preserves_existing_photo_on_cancel_or_read_failure(wind
     assert_eq!(c.relationship_document().media.len(), 1);
 }
 
-fn imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blob(
-    window: &MainWindow,
-) {
+fn imported_photo_round_trips_with_person_and_undo_removes_both(window: &MainWindow) {
     use family_tree_creator::{
-        application::DocumentRepository, infrastructure::sqlite_v2::SqliteDocumentRepository,
+        application::DocumentRepository,
+        infrastructure::sqlite_v2::SqliteDocumentRepository,
+        presentation::{FileOutcome, HistoryAction, HistoryOutcome},
     };
 
     let directory = tempfile::tempdir().unwrap();
@@ -118,10 +118,9 @@ fn imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blo
 
     window.invoke_photo_import_requested();
     let imported: Uuid = c.editor().unwrap().photo_id.parse().unwrap();
-    assert_eq!(
-        c.relationship_document().media[&imported].bytes.as_ref(),
-        expected_bytes
-    );
+    assert!(c.relationship_document().media.is_empty());
+    assert!(!c.can_undo());
+    assert!(!c.is_dirty());
     assert_eq!(c.relationship_document().persons[&person].photo_id, None);
 
     window.invoke_person_applied();
@@ -129,14 +128,109 @@ fn imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blo
         c.relationship_document().persons[&person].photo_id,
         Some(imported)
     );
-    assert_eq!(
-        c.save_file(),
-        family_tree_creator::presentation::FileOutcome::Completed
-    );
+    assert_eq!(c.save_file(), FileOutcome::Completed);
     let reloaded = SqliteDocumentRepository::new().load(&project).unwrap();
     assert_eq!(reloaded.persons[&person].photo_id, Some(imported));
     assert_eq!(reloaded.media[&imported].bytes.as_ref(), expected_bytes);
+    assert_eq!(
+        c.request_history(HistoryAction::Undo).unwrap(),
+        HistoryOutcome::Applied
+    );
+    assert_eq!(c.relationship_document(), doc);
+    assert!(!c.can_undo());
 }
+
+#[test]
+fn discarded_photo_is_absent_after_saving_and_reopening_another_edit() {
+    use family_tree_creator::{
+        domain::MediaDraft, infrastructure::sqlite_v2::SqliteDocumentRepository,
+        presentation::FileOutcome,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("discard.sqlite");
+    let photo = directory.path().join("discarded.png");
+    image::DynamicImage::new_rgba8(1, 1).save(&photo).unwrap();
+    let repository = SqliteDocumentRepository::new();
+    let mut doc = document(2);
+    let person = Uuid::from_u128(10);
+    let existing = doc
+        .apply(DomainCommand::AddMedia(MediaDraft::new(
+            "previous.png",
+            "image/png",
+            [7u8],
+        )))
+        .unwrap()
+        .created[0];
+    doc.persons.get_mut(&person).unwrap().photo_id = Some(existing);
+    doc.apply(DomainCommand::AddMedia(MediaDraft::new(
+        "unassigned.png",
+        "image/png",
+        [8u8],
+    )))
+    .unwrap();
+    repository.save(&project, &doc).unwrap();
+    let c = AppController::new(DocumentSession::open(repository, &project).unwrap());
+    c.select_person(person).unwrap();
+    c.set_file_dialogs(Rc::new(PhotoDialogs(RefCell::new(Some(photo)))));
+    assert_eq!(c.import_editor_photo(), FileOutcome::Completed);
+    let other = Uuid::from_u128(11);
+    assert_eq!(c.select_person(other), Err(SelectionError::UnsavedEditor));
+    c.resolve_selection(SelectionDecision::Discard).unwrap();
+    c.edit_person_name("Saved after discard");
+    assert_eq!(c.save_file(), FileOutcome::Completed);
+
+    let reopened = SqliteDocumentRepository::new().load(&project).unwrap();
+    assert_eq!(reopened.persons[&other].name, "Saved after discard");
+    assert_eq!(reopened.persons[&person].photo_id, Some(existing));
+    assert_eq!(reopened.media, doc.media);
+}
+
+#[test]
+fn saving_a_new_person_embeds_only_the_last_imported_photo() {
+    use family_tree_creator::{
+        infrastructure::sqlite_v2::SqliteDocumentRepository,
+        presentation::{FileOutcome, HistoryAction, HistoryOutcome},
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let project = directory.path().join("person.sqlite");
+    let previous = directory.path().join("previous.png");
+    let portrait = directory.path().join("portrait.png");
+    image::DynamicImage::new_rgba8(1, 1)
+        .save(&previous)
+        .unwrap();
+    image::DynamicImage::new_rgba8(2, 2)
+        .save(&portrait)
+        .unwrap();
+    let bytes = std::fs::read(&portrait).unwrap();
+    let repository = SqliteDocumentRepository::new();
+    repository.save(&project, &TreeDocument::default()).unwrap();
+    let c = AppController::new(DocumentSession::open(repository, &project).unwrap());
+    c.new_person().unwrap();
+    let dialogs = Rc::new(PhotoDialogs(RefCell::new(Some(previous))));
+    c.set_file_dialogs(dialogs.clone());
+    assert_eq!(c.import_editor_photo(), FileOutcome::Completed);
+    dialogs.0.replace(Some(portrait));
+    assert_eq!(c.import_editor_photo(), FileOutcome::Completed);
+    c.edit_person_name("Portrait");
+    assert_eq!(c.save_file(), FileOutcome::Completed);
+
+    let reopened = SqliteDocumentRepository::new().load(&project).unwrap();
+    let person = &reopened.persons[&c.selected_person().unwrap()];
+    assert_eq!(reopened.media.len(), 1);
+    assert_eq!(
+        reopened.media[&person.photo_id.unwrap()].bytes.as_ref(),
+        bytes
+    );
+    assert_eq!(
+        c.request_history(HistoryAction::Undo).unwrap(),
+        HistoryOutcome::Applied
+    );
+    assert_eq!(c.relationship_document(), TreeDocument::default());
+    assert!(!c.can_undo());
+}
+
 #[derive(Default)]
 struct Observer(Rc<RefCell<Vec<(char, usize, usize)>>>);
 impl ModelChangeListener for Observer {
@@ -489,7 +583,7 @@ fn window_callbacks_edit_apply_and_confirm_dirty_navigation_and_delete() {
         "The person changes could not be completed. Try again."
     );
     photo_import_callback_preserves_existing_photo_on_cancel_or_read_failure(&window);
-    imported_photo_is_added_by_command_referenced_by_draft_and_round_trips_as_blob(&window);
+    imported_photo_round_trips_with_person_and_undo_removes_both(&window);
 }
 
 #[test]

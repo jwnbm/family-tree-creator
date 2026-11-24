@@ -25,6 +25,7 @@ pub enum NoticeCode {
     Diagnostic,
     Edited,
     SettingsFailed,
+    SaveConflict,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeSeverity {
@@ -44,6 +45,7 @@ impl UserNotice {
             severity: match code {
                 NoticeCode::OpenFailed
                 | NoticeCode::SaveFailed
+                | NoticeCode::SaveConflict
                 | NoticeCode::DialogFailed
                 | NoticeCode::SettingsFailed => NoticeSeverity::Error,
                 NoticeCode::ResolveEditors | NoticeCode::Converted => NoticeSeverity::Warning,

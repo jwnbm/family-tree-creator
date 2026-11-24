@@ -1,10 +1,10 @@
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession, RepositoryError},
-    domain::TreeDocument,
+    domain::{DomainCommand, PersonDraft, TreeDocument},
     infrastructure::sqlite_v2::{ConversionReport, SqliteDocumentRepository},
     presentation::{
         AppController, ConverterPort, DateKind, FileDecision, FileDialogPort, FileOutcome,
-        MainWindow, SqliteConverter,
+        MainWindow, SaveConflictDecision, SqliteConverter,
     },
 };
 use slint::{ComponentHandle, Model};
@@ -20,6 +20,7 @@ struct Dialogs {
     source: PathBuf,
     converted: PathBuf,
     current_save: Option<PathBuf>,
+    photo: Option<PathBuf>,
 }
 impl FileDialogPort for Dialogs {
     fn pick_open(&self) -> Result<Option<PathBuf>, RepositoryError> {
@@ -27,6 +28,9 @@ impl FileDialogPort for Dialogs {
     }
     fn pick_save(&self, _: Option<&Path>) -> Result<Option<PathBuf>, RepositoryError> {
         Ok(self.current_save.clone())
+    }
+    fn pick_photo(&self) -> Result<Option<PathBuf>, RepositoryError> {
+        Ok(self.photo.clone())
     }
     fn pick_conversion_destination(&self, _: &Path) -> Result<Option<PathBuf>, RepositoryError> {
         Ok(Some(self.converted.clone()))
@@ -125,6 +129,7 @@ fn legacy_destination_is_untouched_until_current_save_and_validation_complete() 
                 source: source.clone(),
                 converted: converted.clone(),
                 current_save,
+                photo: None,
             }));
             c.set_converter(Rc::new(Converter {
                 calls: calls.clone(),
@@ -215,6 +220,101 @@ fn legacy_destination_is_untouched_until_current_save_and_validation_complete() 
             assert_eq!(std::fs::read(source).unwrap(), source_bytes);
         }
     }
+}
+
+#[test]
+fn a_conflicted_photo_draft_can_be_saved_to_a_separate_project() {
+    let directory = tempfile::tempdir().unwrap();
+    let original = directory.path().join("original.sqlite");
+    let copy = directory.path().join("copy.sqlite");
+    let portrait = directory.path().join("portrait.png");
+    image::DynamicImage::new_rgba8(1, 1)
+        .save(&portrait)
+        .unwrap();
+    let expected_image = std::fs::read(&portrait).unwrap();
+    let repository = SqliteDocumentRepository::new();
+    let mut initial = TreeDocument::default();
+    let person = initial
+        .apply(DomainCommand::AddPerson(PersonDraft::named("First")))
+        .unwrap()
+        .created[0];
+    repository.save(&original, &initial).unwrap();
+    let controller = AppController::new(
+        DocumentSession::open(SqliteDocumentRepository::new(), &original).unwrap(),
+    );
+    controller.set_file_dialogs(Rc::new(Dialogs {
+        source: original.clone(),
+        converted: directory.path().join("converted.sqlite"),
+        current_save: Some(copy.clone()),
+        photo: Some(portrait),
+    }));
+    controller.select_person(person).unwrap();
+    controller.edit_person_name("Local edit");
+    assert_eq!(controller.import_editor_photo(), FileOutcome::Completed);
+
+    let mut external = DocumentSession::open(SqliteDocumentRepository::new(), &original).unwrap();
+    external
+        .apply(DomainCommand::AddPerson(PersonDraft::named(
+            "Added elsewhere",
+        )))
+        .unwrap();
+    external.save().unwrap();
+    assert_eq!(controller.save_file(), FileOutcome::Failed);
+    assert_eq!(
+        controller.document_path().as_deref(),
+        Some(original.as_path())
+    );
+    assert_eq!(controller.relationship_document(), initial);
+    assert_eq!(controller.editor().unwrap().name, "Local edit");
+    assert_eq!(repository.load(&original).unwrap(), *external.document());
+
+    assert_eq!(
+        controller.resolve_save_conflict(SaveConflictDecision::KeepEditing),
+        FileOutcome::Cancelled
+    );
+    assert_eq!(controller.editor().unwrap().name, "Local edit");
+    assert_eq!(controller.save_file(), FileOutcome::Failed);
+    assert_eq!(
+        controller.resolve_save_conflict(SaveConflictDecision::SaveAs),
+        FileOutcome::Completed
+    );
+    assert_eq!(controller.document_path().as_deref(), Some(copy.as_path()));
+    assert_eq!(repository.load(&original).unwrap(), *external.document());
+    let copied = repository.load(&copy).unwrap();
+    assert_eq!(copied.persons.len(), 1);
+    let edited = &copied.persons[&person];
+    assert_eq!(edited.name, "Local edit");
+    assert_eq!(copied.media.len(), 1);
+    assert_eq!(
+        copied.media[&edited.photo_id.unwrap()].bytes.as_ref(),
+        expected_image
+    );
+
+    let mut external_copy = DocumentSession::open(SqliteDocumentRepository::new(), &copy).unwrap();
+    external_copy
+        .apply(DomainCommand::AddPerson(PersonDraft::named("New in copy")))
+        .unwrap();
+    external_copy.save().unwrap();
+    controller.edit_person_name("Discard this edit on reload");
+    assert_eq!(controller.new_file(), FileOutcome::NeedsConfirmation);
+    assert_eq!(
+        controller.resolve_file_action(FileDecision::Save),
+        FileOutcome::Failed
+    );
+    assert_eq!(
+        controller.resolve_save_conflict(SaveConflictDecision::Reload),
+        FileOutcome::Completed
+    );
+    assert_eq!(controller.document_path().as_deref(), Some(copy.as_path()));
+    assert_eq!(
+        controller.relationship_document(),
+        *external_copy.document()
+    );
+    assert!(!controller.is_dirty());
+    assert_eq!(
+        controller.resolve_file_action(FileDecision::Discard),
+        FileOutcome::Cancelled
+    );
 }
 
 fn press(window: &MainWindow, key: &str, shift: bool) {

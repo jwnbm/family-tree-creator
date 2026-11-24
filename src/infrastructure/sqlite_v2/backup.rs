@@ -90,16 +90,12 @@ pub(crate) fn backup_database(source: &Path, destination: &Path) -> Result<(), R
     Ok(())
 }
 
-pub(crate) fn save_as(
+pub(super) fn save_copy(
     repository: &SqliteDocumentRepository,
     source: Option<&Path>,
     destination: &Path,
     document: &TreeDocument,
 ) -> Result<(), RepositoryError> {
-    if source.is_some_and(|source| same_path(source, destination)) {
-        return repository.save(destination, document);
-    }
-
     let temporary = temporary_database(destination)?;
     let temporary_path = temporary.path().to_path_buf();
     if let Some(source) = source {
@@ -265,16 +261,6 @@ fn unique_backup_path(destination: &Path) -> Result<PathBuf, RepositoryError> {
             "could not allocate unique backup path",
         ),
     })
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    if left == right {
-        return true;
-    }
-    match (left.canonicalize(), right.canonicalize()) {
-        (Ok(left), Ok(right)) => left == right,
-        _ => false,
-    }
 }
 
 fn database_error(

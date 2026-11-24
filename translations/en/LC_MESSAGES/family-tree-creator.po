@@ -6,6 +6,15 @@ msgstr ""
 msgid "Back to tree"
 msgstr "Back to tree"
 
+msgid "Save conflict"
+msgstr "Save conflict"
+
+msgid "Discard edits and reload"
+msgstr "Discard edits and reload"
+
+msgid "Keep editing"
+msgstr "Keep editing"
+
 msgid "Choose event"
 msgstr "Choose event"
 
@@ -71,6 +80,9 @@ msgstr "Could not open the project. Check the file and try again."
 
 msgid "Could not save the project. Your changes are still available."
 msgstr "Could not save the project. Your changes are still available."
+
+msgid "Another editor changed this project. Save your edits to a different file, or reopen the project to load the saved changes."
+msgstr "Another editor changed this project. Save your edits to a different file, or reopen the project to load the saved changes."
 
 msgid "Could not show the file dialog. Please try again."
 msgstr "Could not show the file dialog. Please try again."
@@ -598,9 +610,6 @@ msgstr "Help"
 msgid "High contrast"
 msgstr "High contrast"
 
-msgid "Inspector"
-msgstr "Inspector"
-
 msgid "Japanese"
 msgstr "Japanese"
 
@@ -642,9 +651,6 @@ msgstr "Relationships selected"
 
 msgid "Save"
 msgstr "Save"
-
-msgid "Select an item in {0} to inspect it."
-msgstr "Select an item in {0} to inspect it."
 
 msgid "Settings"
 msgstr "Settings"
@@ -762,12 +768,6 @@ msgstr "Person order"
 
 msgid "Person timeline"
 msgstr "Person timeline"
-
-msgid "Project"
-msgstr "Project"
-
-msgid "Project section"
-msgstr "Project section"
 
 msgid "Restore panels"
 msgstr "Restore panels"

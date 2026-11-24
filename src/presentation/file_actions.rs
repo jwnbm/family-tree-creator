@@ -1,8 +1,8 @@
 use super::{AppController, NoticeCode, UserNotice};
 use crate::{
     application::{DocumentRepository, RepositoryError},
-    domain::{DomainCommand, MediaDraft, TreeDocument},
-    infrastructure::sqlite_v2::{ConversionReport, convert_legacy, import_media},
+    domain::TreeDocument,
+    infrastructure::sqlite_v2::{ConversionReport, convert_legacy, import_media, same_path},
 };
 use slint::{ComponentHandle, Model, Weak};
 use std::{
@@ -112,6 +112,12 @@ pub enum FileDecision {
     Cancel,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveConflictDecision {
+    SaveAs,
+    Reload,
+    KeepEditing,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileOutcome {
     Completed,
     Cancelled,
@@ -122,8 +128,13 @@ pub enum FileOutcome {
 enum Pending {
     New,
     Open(Box<TreeDocument>, PathBuf, Option<UserNotice>),
-    Legacy(PathBuf, PathBuf),
+    Deferred(DeferredOpen),
     Close,
+}
+#[derive(Clone)]
+enum DeferredOpen {
+    Legacy(PathBuf, PathBuf),
+    Migrate(PathBuf),
 }
 #[derive(Default)]
 pub(super) struct FileState {
@@ -174,19 +185,8 @@ impl<R: DocumentRepository> AppController<R> {
             Ok(media) => media,
             Err(error) => return self.failure(NoticeCode::DialogFailed, &error),
         };
-        let draft = MediaDraft::new(media.filename, media.mime_type, media.bytes);
-        let changes = match self
-            .session
-            .borrow_mut()
-            .apply(DomainCommand::AddMedia(draft))
-        {
-            Ok(changes) => changes,
-            Err(error) => return self.failure(NoticeCode::DialogFailed, &error),
-        };
-        let Some(id) = changes.created.first().copied() else {
-            return FileOutcome::Failed;
-        };
-        self.set_editor_photo(id);
+        self.edit_person(|editor| editor.stage_photo(media));
+        self.sync_people_window(true);
         FileOutcome::Completed
     }
     pub fn report_settings_error(&self, error: &dyn std::error::Error) {
@@ -283,15 +283,26 @@ impl<R: DocumentRepository> AppController<R> {
                         Ok(None) => return FileOutcome::Cancelled,
                         Err(e) => return self.failure(NoticeCode::DialogFailed, &e),
                     };
-                    return self.request_file_action(Pending::Legacy(path, destination));
+                    return self.request_file_action(Pending::Deferred(DeferredOpen::Legacy(
+                        path,
+                        destination,
+                    )));
                 }
                 Ok(false) => {}
                 Err(e) => return self.failure(NoticeCode::OpenFailed, &e),
             }
         }
         let repository = self.session.borrow().repository();
-        match repository.load(&path) {
-            Ok(document) => self.request_file_action(Pending::Open(Box::new(document), path, None)),
+        let candidate = if self.drafts_pending() {
+            repository.preview_load(&path)
+        } else {
+            repository.load(&path).map(Some)
+        };
+        match candidate {
+            Ok(Some(document)) => {
+                self.request_file_action(Pending::Open(Box::new(document), path, None))
+            }
+            Ok(None) => self.request_file_action(Pending::Deferred(DeferredOpen::Migrate(path))),
             Err(e) => self.failure(NoticeCode::OpenFailed, &e),
         }
     }
@@ -306,6 +317,40 @@ impl<R: DocumentRepository> AppController<R> {
             return FileOutcome::Cancelled;
         };
         self.persist_file(true)
+    }
+    pub fn resolve_save_conflict(&self, decision: SaveConflictDecision) -> FileOutcome {
+        let Some(_busy) = self.enter_file_action() else {
+            return FileOutcome::Cancelled;
+        };
+        {
+            let mut state = self.files.borrow_mut();
+            if state
+                .notice
+                .as_ref()
+                .is_none_or(|n| n.code != NoticeCode::SaveConflict)
+            {
+                return FileOutcome::Cancelled;
+            }
+            state.notice = None;
+            state.pending = None;
+        }
+        self.sync_files();
+        match decision {
+            SaveConflictDecision::KeepEditing => FileOutcome::Cancelled,
+            SaveConflictDecision::SaveAs => self.persist_file(true),
+            SaveConflictDecision::Reload => {
+                let Some(path) = self.document_path() else {
+                    return FileOutcome::Cancelled;
+                };
+                let repository = self.session.borrow().repository();
+                match repository.load(&path) {
+                    Ok(document) => {
+                        self.finish_file_action(Pending::Open(Box::new(document), path, None))
+                    }
+                    Err(error) => self.failure(NoticeCode::OpenFailed, &error),
+                }
+            }
+        }
     }
     fn prepare_file(&self) -> Result<Prepared, String> {
         self.prepare_drafts(false)
@@ -341,23 +386,43 @@ impl<R: DocumentRepository> AppController<R> {
                 return Err(self.failure(NoticeCode::ResolveEditors, &std::io::Error::other(e)));
             }
         };
-        let conflicts_with_conversion = match self.files.borrow().pending.as_ref() {
-            Some(Pending::Legacy(source, converted)) => {
+        let conflicts_with_open = match self.files.borrow().pending.as_ref() {
+            Some(Pending::Deferred(DeferredOpen::Legacy(source, converted))) => {
                 same_path(source, &destination) || same_path(converted, &destination)
+            }
+            Some(Pending::Deferred(DeferredOpen::Migrate(path))) => {
+                use_save_as && same_path(path, &destination)
             }
             _ => false,
         };
-        if conflicts_with_conversion {
-            return Err(self.failure(NoticeCode::SaveFailed, &RepositoryError::InvalidPath { path: destination, detail: "current save must use a path distinct from legacy source and conversion destination" }));
+        if conflicts_with_open {
+            return Err(self.failure(
+                NoticeCode::SaveFailed,
+                &RepositoryError::InvalidPath {
+                    path: destination,
+                    detail: "save would overwrite a project awaiting conversion or migration",
+                },
+            ));
         }
         let repository = self.session.borrow().repository();
-        let result = if use_save_as {
-            repository.save_as(current.as_deref(), &destination, &prepared.document)
-        } else {
-            repository.save(&destination, &prepared.document)
+        let result = match current.as_deref() {
+            Some(path) => {
+                let expected = self.session.borrow().saved_document();
+                repository.save_edits(
+                    path,
+                    save_as.then_some(destination.as_path()),
+                    &expected,
+                    &prepared.document,
+                )
+            }
+            None => repository.save_as(None, &destination, &prepared.document),
         };
         if let Err(e) = result {
-            return Err(self.failure(NoticeCode::SaveFailed, &e));
+            let code = match e {
+                RepositoryError::SaveConflict { .. } => NoticeCode::SaveConflict,
+                _ => NoticeCode::SaveFailed,
+            };
+            return Err(self.failure(code, &e));
         }
         Ok((prepared, destination))
     }
@@ -390,8 +455,6 @@ impl<R: DocumentRepository> AppController<R> {
             self.sync_files();
             return FileOutcome::Cancelled;
         }
-        // Finish every cancellable/current-save operation before the converter may write.
-        // Retain saved current state privately until the open candidate has fully loaded.
         let saved = if choice == FileDecision::Save {
             match self.persist_candidate(false) {
                 Ok(saved) => Some(saved),
@@ -400,22 +463,23 @@ impl<R: DocumentRepository> AppController<R> {
         } else {
             None
         };
-        let legacy = match self.files.borrow().pending.as_ref() {
-            Some(Pending::Legacy(source, destination)) => {
-                Some((source.clone(), destination.clone()))
-            }
+        let deferred = match self.files.borrow().pending.as_ref() {
+            Some(Pending::Deferred(open)) => Some(open.clone()),
             _ => None,
         };
-        if let Some((source, destination)) = legacy {
-            if saved.is_some() {
+        if let Some((prepared, destination)) = saved {
+            if matches!(deferred, Some(DeferredOpen::Legacy(..))) && self.document_path().is_none()
+            {
                 self.operation_log.push(UserNotice::new(NoticeCode::Saved));
+            } else {
+                self.publish_saved(prepared, destination);
             }
-            match self.convert_candidate(source, destination) {
+        }
+        if let Some(open) = deferred {
+            match self.load_deferred(open) {
                 Ok(candidate) => self.files.borrow_mut().pending = Some(candidate),
                 Err(e) => return self.failure(NoticeCode::OpenFailed, &e),
             }
-        } else if let Some((prepared, destination)) = saved {
-            self.publish_saved(prepared, destination);
         }
         let pending = self.files.borrow_mut().pending.take();
         let outcome = pending
@@ -426,8 +490,8 @@ impl<R: DocumentRepository> AppController<R> {
     }
     fn finish_file_action(&self, action: Pending) -> FileOutcome {
         let (document, path, notice) = match action {
-            Pending::Legacy(source, destination) => {
-                return match self.convert_candidate(source, destination) {
+            Pending::Deferred(open) => {
+                return match self.load_deferred(open) {
                     Ok(candidate) => self.finish_file_action(candidate),
                     Err(e) => self.failure(NoticeCode::OpenFailed, &e),
                 };
@@ -455,6 +519,18 @@ impl<R: DocumentRepository> AppController<R> {
         self.reconcile_file_models();
         self.notice(notice);
         FileOutcome::Completed
+    }
+    fn load_deferred(&self, open: DeferredOpen) -> Result<Pending, RepositoryError> {
+        match open {
+            DeferredOpen::Legacy(source, destination) => {
+                self.convert_candidate(source, destination)
+            }
+            DeferredOpen::Migrate(path) => {
+                let repository = self.session.borrow().repository();
+                let document = repository.load(&path)?;
+                Ok(Pending::Open(Box::new(document), path, None))
+            }
+        }
     }
     fn convert_candidate(
         &self,
@@ -514,6 +590,12 @@ impl<R: DocumentRepository> AppController<R> {
         };
         let state = self.files.borrow();
         window.set_file_confirmation(state.pending.is_some());
+        window.set_save_conflict(
+            state
+                .notice
+                .as_ref()
+                .is_some_and(|n| n.code == NoticeCode::SaveConflict),
+        );
         window.set_notice_code(state.notice.as_ref().map_or(0, |n| n.code as i32));
         window.set_notice_warnings(
             state
@@ -554,6 +636,14 @@ impl<R: DocumentRepository> AppController<R> {
             c.save_as_file();
         });
         let c = self.clone();
+        window.on_save_conflict_resolved(move |choice| {
+            c.resolve_save_conflict(match choice {
+                0 => SaveConflictDecision::SaveAs,
+                1 => SaveConflictDecision::Reload,
+                _ => SaveConflictDecision::KeepEditing,
+            });
+        });
+        let c = self.clone();
         window.on_file_close(move || {
             if c.close_file() == FileOutcome::Close {
                 c.hide_window();
@@ -592,12 +682,4 @@ impl<R: DocumentRepository> AppController<R> {
             tracing::error!(target: "file_actions", error = %e, "could not hide window");
         }
     }
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    left == right
-        || match (left.canonicalize(), right.canonicalize()) {
-            (Ok(left), Ok(right)) => left == right,
-            _ => false,
-        }
 }

@@ -1,7 +1,7 @@
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession},
     domain::{
-        DomainCommand, LegacyConversion, PersonDraft, TreeDocument,
+        DomainCommand, LegacyConversion, PersonDraft, TreeDocument, WritingMode,
         geometry::Point,
         layout::{LayoutEngine, LayoutHints},
     },
@@ -9,11 +9,11 @@ use family_tree_creator::{
     presentation::PersonEditorVm,
 };
 
-// Exercise the serialized boundary too: older drafts have no writing_mode field.
 fn vertical_draft(name: &str) -> PersonDraft {
-    let mut value = serde_json::to_value(PersonDraft::named(name)).unwrap();
-    value["writing_mode"] = "Vertical".into();
-    serde_json::from_value(value).unwrap()
+    PersonDraft {
+        writing_mode: WritingMode::Vertical,
+        ..PersonDraft::named(name)
+    }
 }
 
 #[test]
@@ -54,12 +54,8 @@ fn writing_mode_survives_editor_changes_and_sqlite_round_trip() {
     let repository = SqliteDocumentRepository;
     repository.save(&path, &document).unwrap();
     let loaded = repository.load(&path).unwrap();
-    assert_eq!(
-        serde_json::to_value(&loaded.persons[&id]).unwrap()["writing_mode"],
-        "Vertical"
-    );
+    assert_eq!(loaded.persons[&id].writing_mode, WritingMode::Vertical);
     assert_eq!(loaded, document);
-    // Changing back must overwrite the stored value as well.
     document
         .apply(DomainCommand::UpdatePerson {
             id,
@@ -68,37 +64,8 @@ fn writing_mode_survives_editor_changes_and_sqlite_round_trip() {
         .unwrap();
     repository.save(&path, &document).unwrap();
     assert_eq!(
-        serde_json::to_value(&repository.load(&path).unwrap().persons[&id]).unwrap()["writing_mode"],
-        "Horizontal"
-    );
-}
-
-#[test]
-fn changing_writing_mode_is_undoable_and_redoable() {
-    let mut session = DocumentSession::new(SqliteDocumentRepository);
-    let id = session
-        .apply(DomainCommand::AddPerson(PersonDraft::named("山田太郎")))
-        .unwrap()
-        .created[0];
-    session
-        .apply(DomainCommand::UpdatePerson {
-            id,
-            draft: vertical_draft("山田太郎"),
-        })
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(&session.document().persons[&id]).unwrap()["writing_mode"],
-        "Vertical"
-    );
-    assert!(session.undo());
-    assert_eq!(
-        serde_json::to_value(&session.document().persons[&id]).unwrap()["writing_mode"],
-        "Horizontal"
-    );
-    assert!(session.redo());
-    assert_eq!(
-        serde_json::to_value(&session.document().persons[&id]).unwrap()["writing_mode"],
-        "Vertical"
+        repository.load(&path).unwrap().persons[&id].writing_mode,
+        WritingMode::Horizontal
     );
 }
 
@@ -128,10 +95,7 @@ fn version_four_project_migrates_with_horizontal_names_and_keeps_a_backup() {
     drop(connection);
     let document = SqliteDocumentRepository.load(&path).unwrap();
     let person = document.persons.values().next().unwrap();
-    assert_eq!(
-        serde_json::to_value(person).unwrap()["writing_mode"],
-        "Horizontal"
-    );
+    assert_eq!(person.writing_mode, WritingMode::Horizontal);
     assert_eq!(person.position, Point { x: 40.0, y: 50.0 });
     assert!(directory.path().read_dir().unwrap().count() > 1);
 }
@@ -219,7 +183,7 @@ fn vertical_bounds_drive_hit_testing_edges_groups_and_drag_previews() {
 }
 
 #[test]
-fn legacy_person_direction_remains_editable_but_canvas_uses_common_preference() {
+fn vertical_name_preference_survives_undo_and_redo_and_relocalizes_empty_names() {
     use family_tree_creator::presentation::{AppController, HistoryUi, MainWindow};
     use slint::{ComponentHandle, Model};
     let directory = tempfile::tempdir().unwrap();
@@ -241,44 +205,7 @@ fn legacy_person_direction_remains_editable_but_canvas_uses_common_preference() 
     window.invoke_canvas_resized(800.0, 600.0);
     window.invoke_person_selected(id.to_string().into());
     let mut form = window.get_person_form();
-    form.writing_mode = 1;
-    window.invoke_person_edited(form.clone());
-    assert!(
-        !window.get_canvas_people().row_data(0).unwrap().vertical,
-        "a draft is not applied yet"
-    );
-    window.invoke_person_discarded();
-    assert_eq!(window.get_person_form().writing_mode, 0);
-    window.invoke_person_edited(form);
-    window.invoke_person_applied();
-    assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
-    window.invoke_name_writing_mode_selected(1);
-    assert_eq!(
-        window
-            .get_canvas_people()
-            .row_data(0)
-            .unwrap()
-            .name_cells
-            .row_count(),
-        4
-    );
-    window.invoke_name_writing_mode_selected(0);
-    window.global::<HistoryUi>().invoke_requested(0);
-    assert_eq!(window.get_person_form().writing_mode, 0);
-    assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
-    window.global::<HistoryUi>().invoke_requested(1);
-    assert_eq!(window.get_person_form().writing_mode, 1);
-    assert!(!window.get_canvas_people().row_data(0).unwrap().vertical);
-    let before = controller.relationship_document();
-    let mut form = window.get_person_form();
-    form.writing_mode = 9;
-    window.invoke_person_edited(form);
-    assert_eq!(controller.relationship_document(), before);
-    assert!(!window.get_people_error().is_empty());
-    // An empty name follows the UI language, even when the document revision is unchanged.
-    let mut form = window.get_person_form();
     form.name = "".into();
-    form.writing_mode = 1;
     window.invoke_person_edited(form);
     window.invoke_person_applied();
     window.invoke_name_writing_mode_selected(1);
@@ -292,6 +219,10 @@ fn legacy_person_direction_remains_editable_but_canvas_uses_common_preference() 
             .map(|cell| cell.text.to_string())
             .collect::<String>()
     };
+    window.global::<HistoryUi>().invoke_requested(0);
+    assert_eq!(cell_text(), "山田太郎");
+    assert!(!controller.can_undo());
+    window.global::<HistoryUi>().invoke_requested(1);
     slint::select_bundled_translation("en").unwrap();
     controller.set_canvas_viewport(controller.canvas_viewport());
     assert_eq!(cell_text(), "Unnamed person");

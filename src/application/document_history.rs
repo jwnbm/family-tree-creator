@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::{collections::VecDeque, rc::Rc};
 
 use crate::domain::TreeDocument;
 
@@ -6,7 +6,7 @@ use crate::domain::TreeDocument;
 pub(super) struct DocumentHistory {
     past: VecDeque<TreeDocument>,
     future: Vec<TreeDocument>,
-    saved: TreeDocument,
+    pub(super) saved: Rc<TreeDocument>,
 }
 
 impl DocumentHistory {
@@ -14,7 +14,7 @@ impl DocumentHistory {
         Self {
             past: VecDeque::new(),
             future: Vec::new(),
-            saved,
+            saved: Rc::new(saved),
         }
     }
 
@@ -49,9 +49,9 @@ impl DocumentHistory {
         !self.future.is_empty()
     }
     pub fn mark_saved(&mut self, document: &TreeDocument) {
-        self.saved = document.clone();
+        self.saved = Rc::new(document.clone());
     }
     pub fn is_dirty(&self, current: &TreeDocument) -> bool {
-        current != &self.saved
+        current != self.saved.as_ref()
     }
 }

@@ -6,6 +6,15 @@ msgstr ""
 msgid "Back to tree"
 msgstr "家系図へ戻る"
 
+msgid "Save conflict"
+msgstr "保存の競合"
+
+msgid "Discard edits and reload"
+msgstr "編集を破棄して開き直す"
+
+msgid "Keep editing"
+msgstr "編集を続ける"
+
 msgid "Choose event"
 msgstr "イベントを選択"
 
@@ -71,6 +80,9 @@ msgstr "プロジェクトを開けませんでした。ファイルを確認し
 
 msgid "Could not save the project. Your changes are still available."
 msgstr "プロジェクトを保存できませんでした。変更内容は保持されています。"
+
+msgid "Another editor changed this project. Save your edits to a different file, or reopen the project to load the saved changes."
+msgstr "別の編集画面でプロジェクトが更新されました。手元の変更を別のファイルに保存するか、プロジェクトを開き直して保存済みの変更を読み込んでください。"
 
 msgid "Could not show the file dialog. Please try again."
 msgstr "ファイル選択画面を表示できませんでした。再試行してください。"
@@ -598,9 +610,6 @@ msgstr "ヘルプ"
 msgid "High contrast"
 msgstr "ハイコントラスト"
 
-msgid "Inspector"
-msgstr "インスペクター"
-
 msgid "Japanese"
 msgstr "日本語"
 
@@ -642,9 +651,6 @@ msgstr "関係を選択しました"
 
 msgid "Save"
 msgstr "保存"
-
-msgid "Select an item in {0} to inspect it."
-msgstr "{0} の項目を選択して確認します。"
 
 msgid "Settings"
 msgstr "設定"
@@ -769,12 +775,6 @@ msgstr "人物の並び順"
 
 msgid "Person timeline"
 msgstr "人物年表"
-
-msgid "Project"
-msgstr "プロジェクト"
-
-msgid "Project section"
-msgstr "表示する項目"
 
 msgid "Restore panels"
 msgstr "パネルを戻す"

@@ -10,7 +10,8 @@ mod notices;
 pub mod timeline;
 mod workbench;
 pub use file_actions::{
-    ConverterPort, FileDecision, FileDialogPort, FileOutcome, RfdFileDialogs, SqliteConverter,
+    ConverterPort, FileDecision, FileDialogPort, FileOutcome, RfdFileDialogs, SaveConflictDecision,
+    SqliteConverter,
 };
 pub use notices::{NoticeCode, NoticeSeverity, OperationLog, SafeLogLayer, UserNotice};
 mod group_editor;

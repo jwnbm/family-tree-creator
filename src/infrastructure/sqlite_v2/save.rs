@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{Connection, Transaction, params_from_iter, types::Value};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params_from_iter, types::Value};
 
 use crate::{
     application::RepositoryError,
@@ -10,17 +10,23 @@ use crate::{
     },
 };
 
-use super::{date_columns::bind_date, reconcile};
+use super::{date_columns::bind_date, load, reconcile};
 
 pub(crate) fn save(
     connection: &mut Connection,
     path: &Path,
     document: &TreeDocument,
+    expected: Option<&TreeDocument>,
 ) -> Result<(), RepositoryError> {
     validate_document(path, document)?;
     let transaction = connection
-        .transaction()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|source| database(path, "begin save transaction", source))?;
+    if let Some(expected) = expected
+        && load::load(&transaction, path)? != *expected
+    {
+        return Err(RepositoryError::SaveConflict { path: path.into() });
+    }
     reconcile::sync(&transaction, path, document)?;
     transaction
         .commit()

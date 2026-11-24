@@ -98,7 +98,7 @@ struct Snapshot {
     selection: Option<uuid::Uuid>,
     rows: Vec<family_tree_creator::presentation::PersonRowVm>,
 }
-fn snapshot(c: &AppController<Repository>) -> Snapshot {
+fn snapshot<R: DocumentRepository>(c: &AppController<R>) -> Snapshot {
     Snapshot {
         document: c.relationship_document(),
         path: c.document_path(),
@@ -556,6 +556,52 @@ fn callbacks_localize_notices_and_preserve_pending_close_until_explicit_decision
 }
 
 #[test]
+fn stale_editor_can_save_a_copy_or_reopen_the_newer_project() {
+    use family_tree_creator::infrastructure::sqlite_v2::SqliteDocumentRepository;
+    for keep_copy in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("project.sqlite");
+        let copy = dir.path().join("copy.sqlite");
+        let repository = SqliteDocumentRepository::new();
+        let mut document = TreeDocument::default();
+        let id = document
+            .apply(DomainCommand::AddPerson(PersonDraft::named("original")))
+            .unwrap()
+            .created[0];
+        repository.save(&project, &document).unwrap();
+        let c = AppController::new(
+            DocumentSession::open(SqliteDocumentRepository::new(), &project).unwrap(),
+        );
+        let dialogs = Rc::new(Dialogs::default());
+        c.set_file_dialogs(dialogs.clone());
+        c.select_person(id).unwrap();
+        c.edit_person_name("local");
+        document.persons.get_mut(&id).unwrap().name = "external".into();
+        repository.save(&project, &document).unwrap();
+
+        assert_eq!(c.save_file(), FileOutcome::Failed);
+        assert_eq!(c.last_notice().unwrap().code, NoticeCode::SaveConflict);
+        assert_eq!(c.editor().unwrap().name, "local");
+        assert!(c.editor().unwrap().is_dirty());
+        assert_eq!(repository.load(&project).unwrap(), document);
+        if keep_copy {
+            *dialogs.save.borrow_mut() = Some(copy.clone());
+            assert_eq!(c.save_as_file(), FileOutcome::Completed);
+            assert_eq!(repository.load(&copy).unwrap().persons[&id].name, "local");
+        } else {
+            *dialogs.open.borrow_mut() = Some(project.clone());
+            assert_eq!(c.open_file(), FileOutcome::NeedsConfirmation);
+            assert_eq!(
+                c.resolve_file_action(FileDecision::Discard),
+                FileOutcome::Completed
+            );
+            assert_eq!(c.relationship_document(), document);
+        }
+        assert_eq!(repository.load(&project).unwrap(), document);
+    }
+}
+
+#[test]
 fn invalid_secondary_editor_blocks_save_of_valid_person_draft() {
     let (c, repo, _) = setup();
     c.new_group().unwrap();
@@ -660,4 +706,150 @@ fn real_legacy_conversion_keeps_source_bytes_and_only_opens_valid_v2() {
     assert_eq!(c.document_path(), Some(destination.clone()));
     assert_eq!(original, std::fs::read(source).unwrap());
     assert!(SqliteDocumentRepository::new().load(&destination).is_ok());
+}
+
+fn older_v2_project(path: &Path) {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    connection
+        .execute_batch(include_str!("../migrations/0001_initial.sql"))
+        .unwrap();
+    connection
+        .execute_batch(
+            "PRAGMA user_version = 1;
+        INSERT INTO persons (id, name, gender, memo, position_x, position_y)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'Ancestor', 'unknown', '', 0, 0)",
+        )
+        .unwrap();
+}
+
+#[test]
+fn older_v2_open_waits_for_the_decision_before_migrating() {
+    use family_tree_creator::{
+        infrastructure::sqlite_v2::SqliteDocumentRepository, presentation::SqliteConverter,
+    };
+    for choice in [
+        FileDecision::Cancel,
+        FileDecision::Discard,
+        FileDecision::Save,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("older.sqlite");
+        let saved_path = dir.path().join("saved.sqlite");
+        older_v2_project(&path);
+        let original = std::fs::read(&path).unwrap();
+        let c = AppController::new(DocumentSession::new(SqliteDocumentRepository::new()));
+        c.set_file_dialogs(Rc::new(Dialogs {
+            open: RefCell::new(Some(path.clone())),
+            save: RefCell::new(Some(saved_path.clone())),
+        }));
+        c.set_converter(Rc::new(SqliteConverter));
+        c.new_person().unwrap();
+        c.edit_person_name("Unsaved draft");
+        let before = snapshot(&c);
+        assert_eq!(c.open_file(), FileOutcome::NeedsConfirmation);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(std::fs::read(&path).unwrap() == original);
+        let outcome = c.resolve_file_action(choice);
+        if choice == FileDecision::Cancel {
+            assert_eq!(outcome, FileOutcome::Cancelled);
+            assert_eq!(snapshot(&c), before);
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+            assert!(std::fs::read(&path).unwrap() == original);
+            continue;
+        }
+        assert_eq!(outcome, FileOutcome::Completed);
+        assert_eq!(c.document_path().as_deref(), Some(path.as_path()));
+        assert_eq!(
+            c.relationship_document()
+                .persons
+                .values()
+                .next()
+                .unwrap()
+                .name,
+            "Ancestor"
+        );
+        assert_eq!(saved_path.exists(), choice == FileDecision::Save);
+        let backups: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|entry| entry != &path && entry != &saved_path)
+            .collect();
+        assert_eq!(backups.len(), 1);
+        let version = |db| {
+            rusqlite::Connection::open(db)
+                .unwrap()
+                .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
+                .unwrap()
+        };
+        assert_eq!(version(&backups[0]), 1);
+        assert!(version(&path) > 1);
+    }
+}
+
+#[test]
+fn older_v2_failed_migration_keeps_the_saved_current_project_editable() {
+    use family_tree_creator::infrastructure::sqlite_v2::SqliteDocumentRepository;
+
+    let dir = tempfile::tempdir().unwrap();
+    let current = dir.path().join("current.sqlite");
+    let older = dir.path().join("older.sqlite");
+    older_v2_project(&older);
+    rusqlite::Connection::open(&older)
+        .unwrap()
+        .execute_batch("ALTER TABLE persons ADD COLUMN writing_mode TEXT")
+        .unwrap();
+    let repository = SqliteDocumentRepository::new();
+    repository.save(&current, &TreeDocument::default()).unwrap();
+    let c = AppController::new(DocumentSession::open(repository, &current).unwrap());
+    c.set_file_dialogs(Rc::new(Dialogs {
+        open: RefCell::new(Some(older)),
+        ..Default::default()
+    }));
+    c.new_person().unwrap();
+    c.edit_person_name("My new person");
+    assert_eq!(c.open_file(), FileOutcome::NeedsConfirmation);
+    assert_eq!(
+        c.resolve_file_action(FileDecision::Save),
+        FileOutcome::Failed
+    );
+    assert_eq!(c.last_notice().unwrap().code, NoticeCode::OpenFailed);
+    assert_eq!(c.document_path().as_deref(), Some(current.as_path()));
+    let saved = SqliteDocumentRepository::new().load(&current).unwrap();
+    assert_eq!(c.relationship_document(), saved);
+    c.resolve_file_action(FileDecision::Cancel);
+    c.edit_person_name("Follow-up");
+    assert_eq!(c.save_file(), FileOutcome::Completed);
+    let updated = SqliteDocumentRepository::new().load(&current).unwrap();
+    assert_eq!(updated.persons.len(), 1);
+    assert_eq!(
+        updated.persons[saved.persons.keys().next().unwrap()].name,
+        "Follow-up"
+    );
+}
+
+#[test]
+fn older_v2_pending_open_cannot_be_overwritten_by_the_untitled_project() {
+    use family_tree_creator::infrastructure::sqlite_v2::SqliteDocumentRepository;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("older.sqlite");
+    older_v2_project(&path);
+    let original = std::fs::read(&path).unwrap();
+    let c = AppController::new(DocumentSession::new(SqliteDocumentRepository::new()));
+    c.set_file_dialogs(Rc::new(Dialogs {
+        open: RefCell::new(Some(path.clone())),
+        save: RefCell::new(Some(path.clone())),
+    }));
+    c.new_person().unwrap();
+    c.edit_person_name("Unsaved draft");
+    let before = snapshot(&c);
+    assert_eq!(c.open_file(), FileOutcome::NeedsConfirmation);
+    assert_eq!(
+        c.resolve_file_action(FileDecision::Save),
+        FileOutcome::Failed
+    );
+    assert_eq!(c.last_notice().unwrap().code, NoticeCode::SaveFailed);
+    assert_eq!(snapshot(&c), before);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert!(std::fs::read(&path).unwrap() == original);
 }

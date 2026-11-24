@@ -8,10 +8,10 @@ import { WorkbenchSections } from "components/workbench-sections.slint";
 import { RelationshipActions } from "components/relationship-actions.slint";
 import { HistoryUi } from "globals/history-ui.slint";
 export { HistoryUi } from "globals/history-ui.slint";
-import { NoticeMessages } from "components/notice-dialog.slint";
+import { NoticeMessages } from "globals/notice-messages.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
-export { NoticeMessages } from "components/notice-dialog.slint";
+export { NoticeMessages } from "globals/notice-messages.slint";
 import { ListView, AboutSlint, ScrollView, ComboBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
@@ -38,7 +38,7 @@ export { DateMessages } from "globals/date-messages.slint";
 
 export component MainWindow inherits Window {
     // One dialog owns input, including when an apply opens a relationship warning.
-    private property <int> dialog-kind: root.file-confirmation ? 1 : root.delete-confirmation ? 2 : RelationshipUi.confirmation ? 3 : root.selection-confirmation ? 4 : ContentUi.confirmation ? 5 : ConfirmationUi.active ? 6 : root.notice-code != 0 ? 7 : 0;
+    private property <int> dialog-kind: root.save-conflict ? 8 : root.file-confirmation ? 1 : root.delete-confirmation ? 2 : RelationshipUi.confirmation ? 3 : root.selection-confirmation ? 4 : ContentUi.confirmation ? 5 : ConfirmationUi.active ? 6 : root.notice-code != 0 ? 7 : 0;
     out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible || root.settings-visible;
     changed dialog-kind => { if root.dialog-kind != 0 { message-dialog.activate(); } }
     changed modal-active => { if !root.modal-active { shortcuts.focus(); } }
@@ -106,6 +106,8 @@ export component MainWindow inherits Window {
     in property <float> canvas-zoom: 1;
     in property <bool> canvas-snap;
     in-out property <bool> file-confirmation;
+    in property <bool> save-conflict;
+    callback save-conflict-resolved(int);
     in-out property <int> notice-code;
     in-out property <int> notice-warnings;
     in property <[LogRow]> operation-logs;
@@ -172,7 +174,6 @@ export component MainWindow inherits Window {
     callback person-delete-cancelled();
     callback photo-import-requested();
     in-out property <int> selected-section: 0;
-    out property <int> navigation-visible-selected-section: root.selected-section;
     in-out property <bool> settings-visible;
     callback settings-close();
     settings-close => { root.settings-visible = false; }
@@ -441,7 +442,7 @@ export component MainWindow inherits Window {
     message-dialog := MessageDialog {
         width: parent.width; height: parent.height;
         active: root.dialog-kind != 0 && !HistoryUi.confirmation && !HistoryUi.warning-confirmation && !root.about-visible;
-        title: root.dialog-kind == 1 ? @tr("Save") : root.dialog-kind == 2 ? @tr("Delete") : root.dialog-kind == 3 ? @tr("Relationships") : root.dialog-kind == 6 ? ConfirmationUi.title : root.dialog-kind == 7 ? root.translated-title : @tr("Unsaved changes");
+        title: root.dialog-kind == 8 ? @tr("Save conflict") : root.dialog-kind == 1 ? @tr("Save") : root.dialog-kind == 2 ? @tr("Delete") : root.dialog-kind == 3 ? @tr("Relationships") : root.dialog-kind == 6 ? ConfirmationUi.title : root.dialog-kind == 7 ? root.translated-title : @tr("Unsaved changes");
         relationship-warnings: root.dialog-kind == 3;
         messages: root.dialog-kind == 1 ? [root.notice-text, @tr("Save all changes before continuing?")]
             : root.dialog-kind == 2 ? [@tr("Delete this person?"), root.person-form.name,
@@ -455,15 +456,17 @@ export component MainWindow inherits Window {
             : root.dialog-kind == 4 || root.dialog-kind == 5 ? root.selection-dialog-messages
             : root.dialog-kind == 6 ? [ConfirmationUi.subject, ConfirmationUi.message, ConfirmationUi.impact]
             : [root.notice-text];
-        buttons: root.dialog-kind == 1 ? [@tr("Save"), @tr("Discard"), @tr("Cancel")]
+        buttons: root.dialog-kind == 8 ? [@tr("Save as"), @tr("Discard edits and reload"), @tr("Keep editing")]
+            : root.dialog-kind == 1 ? [@tr("Save"), @tr("Discard"), @tr("Cancel")]
             : root.dialog-kind == 4 || root.dialog-kind == 5 ? [@tr("Apply"), @tr("Discard"), @tr("Cancel")]
             : root.dialog-kind == 2 ? [@tr("Delete"), @tr("Cancel")]
             : root.dialog-kind == 3 ? [@tr("Continue"), @tr("Cancel")]
             : root.dialog-kind == 6 ? [ConfirmationUi.title, @tr("Cancel")]
             : [@tr("Dismiss")];
-        cancel-index: root.dialog-kind == 1 || root.dialog-kind == 4 || root.dialog-kind == 5 ? 2 : root.dialog-kind == 7 ? 0 : 1;
+        cancel-index: root.dialog-kind == 8 || root.dialog-kind == 1 || root.dialog-kind == 4 || root.dialog-kind == 5 ? 2 : root.dialog-kind == 7 ? 0 : 1;
         resolved(choice) => {
-            if root.dialog-kind == 1 { root.file-resolved(choice); }
+            if root.dialog-kind == 8 { root.save-conflict-resolved(choice); }
+            else if root.dialog-kind == 1 { root.file-resolved(choice); }
             else if root.dialog-kind == 2 { if choice == 0 { root.person-delete-confirmed(); } else { root.person-delete-cancelled(); } }
             else if root.dialog-kind == 3 { if choice == 0 { RelationshipUi.confirm(); } else { RelationshipUi.cancel(); } }
             else if root.dialog-kind == 4 { root.selection-resolved(choice); }

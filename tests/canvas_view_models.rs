@@ -17,8 +17,7 @@ use family_tree_creator::{
         canvas::{
             EdgeVm, SceneDetail, Viewport,
             view_model::{
-                PhotoSource, caption_geometry, edge_label_rect, edge_paths, photo_source,
-                screen_rect, world_to_screen,
+                caption_geometry, edge_label_rect, edge_paths, screen_rect, world_to_screen,
             },
         },
     },
@@ -504,62 +503,6 @@ fn event_clipping_handles_horizontal_vertical_and_coincident_nodes() {
     }
 }
 
-#[test]
-fn photo_fallback_and_lod_respect_blob_validity_and_display_mode() {
-    let mut doc = TreeDocument::default();
-    let person = with_person(&mut doc, "Photo", 0.0, 0.0);
-    let mut p = doc.persons[&person].clone();
-    p.legacy_display_mode = LegacyDisplayMode::NameAndPhoto;
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Distant),
-        PhotoSource::Hidden
-    );
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Medium),
-        PhotoSource::Hidden
-    );
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Near),
-        PhotoSource::Placeholder(Gender::Unknown)
-    );
-    p.gender = Gender::Female;
-    let invalid = doc
-        .apply(DomainCommand::AddMedia(MediaDraft::new(
-            "broken.png",
-            "image/png",
-            [1, 2, 3],
-        )))
-        .unwrap()
-        .created[0];
-    p.photo_id = Some(invalid);
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Near),
-        PhotoSource::Placeholder(Gender::Female)
-    );
-    let mut bytes = Cursor::new(Vec::new());
-    image::DynamicImage::new_rgba8(2, 3)
-        .write_to(&mut bytes, image::ImageFormat::Png)
-        .unwrap();
-    let valid = doc
-        .apply(DomainCommand::AddMedia(MediaDraft::new(
-            "portrait.png",
-            "image/png",
-            bytes.into_inner(),
-        )))
-        .unwrap()
-        .created[0];
-    p.photo_id = Some(valid);
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Near),
-        PhotoSource::Embedded(valid)
-    );
-    p.legacy_display_mode = LegacyDisplayMode::NameOnly;
-    assert_eq!(
-        photo_source(&p, &doc, SceneDetail::Near),
-        PhotoSource::Hidden
-    );
-}
-
 struct OpenDialogs(PathBuf);
 impl FileDialogPort for OpenDialogs {
     fn pick_open(&self) -> Result<Option<PathBuf>, RepositoryError> {
@@ -680,10 +623,19 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
         "Edited"
     );
     assert!(window.get_canvas_people().row_data(0).unwrap().selected);
-    controller.edit_person(|p| p.photo_id = invalid_photo.to_string());
+    controller.edit_person(|p| p.display_mode = LegacyDisplayMode::NameOnly);
+    controller.apply_person().unwrap();
+    let name_only = window.get_canvas_people().row_data(0).unwrap();
+    assert!(!name_only.show_photo && !name_only.has_photo);
+    controller.edit_person(|p| {
+        p.display_mode = LegacyDisplayMode::NameAndPhoto;
+        p.gender = Gender::Female;
+        p.photo_id = invalid_photo.to_string();
+    });
     controller.apply_person().unwrap();
     let fallback = window.get_canvas_people().row_data(0).unwrap();
     assert!(fallback.show_photo && !fallback.has_photo);
+    assert_eq!(fallback.placeholder, 1);
     assert_eq!(fallback.photo.size().width, 0);
     controller.edit_person(|person| {
         person.name = "Invalid draft".into();

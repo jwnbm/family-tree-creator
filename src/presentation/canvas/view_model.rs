@@ -1,7 +1,6 @@
 use uuid::Uuid;
 
 use crate::domain::{
-    Gender, LegacyDisplayMode, Person, TreeDocument,
     geometry::{Point, Rect, Size},
     layout::EdgeKind,
 };
@@ -296,26 +295,6 @@ fn offset_polyline(points: &[Point], offset: f32) -> Vec<Point> {
     }
     path.push(shifted(*unique.last().unwrap(), *normals.last().unwrap()));
     path
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PhotoSource {
-    Hidden,
-    Placeholder(Gender),
-    Embedded(Uuid),
-}
-
-pub fn photo_source(person: &Person, document: &TreeDocument, detail: SceneDetail) -> PhotoSource {
-    if detail != SceneDetail::Near || person.legacy_display_mode == LegacyDisplayMode::NameOnly {
-        return PhotoSource::Hidden;
-    }
-    if let Some(id) = person.photo_id
-        && let Some(media) = document.media.get(&id)
-        && image::load_from_memory(&media.bytes).is_ok()
-    {
-        return PhotoSource::Embedded(id);
-    }
-    PhotoSource::Placeholder(person.gender)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

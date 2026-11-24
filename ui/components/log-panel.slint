@@ -1,6 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { AppSettings } from "../globals/app-settings.slint";
-import { NoticeMessages } from "notice-dialog.slint";
+import { NoticeMessages } from "../globals/notice-messages.slint";
 export struct LogRow { timestamp: string, level: int, code: int, warnings: int }
 export component LogPanel inherits Rectangle {
     in property <[LogRow]> rows;
