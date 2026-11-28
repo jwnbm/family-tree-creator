@@ -23,7 +23,7 @@ export component EventNode inherits Rectangle {
         width: max(0px, parent.width - 16px * root.data.caption.scale);
         height: root.data.caption.name-h * 1px;
         text: root.data.name == "" ? @tr("Unnamed event") : root.data.name;
-        color: AppSettings.foreground; font-size: (root.data.detail == 0 ? 10px : 13px) * root.data.caption.scale;
+        color: AppSettings.foreground; font-size: 12px * root.data.caption.scale;
         vertical-alignment: center; overflow: elide;
     }
     if root.data.detail > 0 && root.data.date != "" : Text {

@@ -23,9 +23,9 @@ export component PersonNode inherits Rectangle {
     accessible-role: text;
     accessible-label: (root.data.name == "" ? @tr("Unnamed person") : root.data.name) + " " + root.data.dates;
     if root.data.show-photo : Rectangle {
-        x: root.data.vertical ? root.data.photo-rect.x * 1px : 4px * root.data.caption.scale;
+        x: root.data.vertical ? root.data.photo-rect.x * 1px : (parent.width - self.width) / 2;
         y: root.data.vertical ? root.data.photo-rect.y * 1px : 4px * root.data.caption.scale;
-        width: root.data.vertical ? root.data.photo-rect.w * 1px : max(0px, parent.width - 8px * root.data.caption.scale);
+        width: root.data.vertical ? root.data.photo-rect.w * 1px : min(self.height, max(0px, parent.width - 8px * root.data.caption.scale));
         height: root.data.vertical ? root.data.photo-rect.h * 1px : max(0px, root.data.caption.name-y * 1px - 6px * root.data.caption.scale);
         background: AppSettings.inspector-background;
         if root.data.has-photo : Image { source: root.data.photo; width: parent.width; height: parent.height; image-fit: contain; }
@@ -50,14 +50,14 @@ export component PersonNode inherits Rectangle {
         x: 4px * root.data.caption.scale; y: root.data.caption.name-y * 1px;
         width: max(0px, parent.width - 8px * root.data.caption.scale); height: root.data.caption.name-h * 1px;
         text: root.data.name == "" ? @tr("Unnamed person") : root.data.name;
-        color: AppSettings.foreground; font-size: (root.data.detail == 0 ? 10px : 13px) * root.data.caption.scale;
+        color: AppSettings.foreground; font-size: 12px * root.data.caption.scale;
         horizontal-alignment: center; vertical-alignment: center; overflow: elide;
     }
     for cell in root.data.name-cells : Text {
         x: cell.x * 1px; y: cell.y * 1px;
         width: cell.size * 1px; height: cell.size * 1px;
         text: cell.text; color: AppSettings.foreground;
-        font-size: (root.data.detail == 0 ? 10px : 13px) * root.data.caption.scale;
+        font-size: 12px * root.data.caption.scale;
         horizontal-alignment: center; vertical-alignment: center;
         transform-rotation: cell.rotation * 1deg;
         transform-origin: { x: self.width / 2, y: self.height / 2 };

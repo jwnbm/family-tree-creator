@@ -374,8 +374,8 @@ fn incremental_move_updates_node_incident_path_and_group_without_stale_bounds() 
             }
         ]
     );
-    assert_eq!(scene.groups[0].rect, rect(-20.0, -52.0, 70.0, 102.0));
-    assert_eq!(scene.groups[0].label_rect, rect(0.0, -48.0, 80.0, 16.0));
+    assert_eq!(scene.groups[0].rect, rect(-14.0, -20.0, 58.0, 64.0));
+    assert_eq!(scene.groups[0].label_rect, rect(-6.0, -17.0, 42.0, 14.0));
     builder.update_entity(id(1), rect(5000.0, 5000.0, 30.0, 30.0));
     let scene = builder.build(&viewport(), &[]);
     assert!(scene.nodes.is_empty());
@@ -425,7 +425,7 @@ fn aligned_parentage_preserves_configured_bend_after_move() {
         .unwrap()
         .created[0];
     let mut draft = PersonDraft::named("Child");
-    draft.position = Point { x: 200.0, y: 30.0 };
+    draft.position = Point { x: 200.0, y: 22.0 };
     let child = document
         .apply(DomainCommand::AddPerson(draft))
         .unwrap()
@@ -446,18 +446,18 @@ fn aligned_parentage_preserves_configured_bend_after_move() {
         .unwrap();
     let snapshot = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
     let mut builder = SceneBuilder::new(&snapshot);
-    builder.update_entity(child, rect(200.0, 130.0, 100.0, 30.0));
+    builder.update_entity(child, rect(200.0, 130.0, 100.0, 22.0));
     let scene = builder.build(&viewport(), &[child]);
     assert_eq!(
         scene.edges[0].points,
         vec![
-            Point { x: 50.0, y: 30.0 },
-            Point { x: 50.0, y: 55.0 },
-            Point { x: 250.0, y: 55.0 },
+            Point { x: 50.0, y: 22.0 },
+            Point { x: 50.0, y: 49.0 },
+            Point { x: 250.0, y: 49.0 },
             Point { x: 250.0, y: 130.0 }
         ]
     );
-    assert_eq!(scene.edges[0].bounds, rect(50.0, 30.0, 200.0, 100.0));
+    assert_eq!(scene.edges[0].bounds, rect(50.0, 22.0, 200.0, 108.0));
 }
 
 #[test]

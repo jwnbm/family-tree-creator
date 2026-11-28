@@ -16,7 +16,9 @@ The only supported entry point is `src/main.rs`; the Windows executable is `targ
 
 ## Work with projects
 
-The workbench opens on a wide family-tree canvas with an inspector on the right. The toolbar provides New, Open, Save, commands for adding people, groups and connections, tree/timeline switching, List and Settings. The row below controls inspector and grid visibility, zoom (30–300%) and Fit. List toggles a left panel with person search, generation/order filters and group/connection selection. The inspector has tabs for People, Kinship, Groups and Connections. The person editor has Basic, Relationships and Display tabs. Primary editing actions stay below the scrolling form.
+The workbench opens on a wide family-tree canvas with an inspector on the right. The toolbar provides New, Open, Save, commands for adding people, groups and connections, tree/timeline switching, List and Settings. The row below controls inspector and grid visibility, zoom (25–300%) and Fit. List toggles a left panel with person search, generation/order filters and group/connection selection. The inspector has tabs for People, Kinship, Groups and Connections. The person editor has Basic, Relationships and Display tabs. Primary editing actions stay below the scrolling form.
+
+Person and connection cards scale with the canvas. Names and photos retain their proportions as you zoom, and group frames leave compact margins around their members. Photos fit inside their frame at the chosen photo scale. Below 50% zoom, photo cards show a placeholder and fine date details are available on hover.
 
 To register a group or connection, use New in its tab or the toolbar command, enter a name, then select Choose people. Check the people you want and select OK to apply the name and selection to the family tree. For connections, choose a plain line or either arrow direction for each person. Reopen the picker to add or remove people. Details contains additional fields such as dates, coordinates and colors.
 

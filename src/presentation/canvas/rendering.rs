@@ -9,7 +9,12 @@ use crate::domain::{
     Gender, LegacyDisplayMode, MediaId, ParentageKind, RgbColor, TreeDocument, UnionKind,
     date::{DateQualifier, HistoricalDate},
     geometry::Size,
-    layout::{EdgeKind, LayoutHints, NodeId},
+    layout::{
+        EdgeKind, LayoutHints, NodeId,
+        node_geometry::{
+            DATE_HEIGHT, estimated_text_width, event_caption_height, person_caption_height,
+        },
+    },
 };
 use crate::presentation::{
     CanvasCaption, CanvasEdge, CanvasEvent, CanvasGroup, CanvasNameCell, CanvasPerson, CanvasRegion,
@@ -140,9 +145,8 @@ pub(super) fn render(
             .filter_map(|node| {
                 let person = document.persons.get(&node.id)?;
                 let rect = screen_rect(node.rect, viewport);
-                let show_photo = node.detail == SceneDetail::Near
-                    && person.legacy_display_mode == LegacyDisplayMode::NameAndPhoto;
-                let photo = if show_photo {
+                let show_photo = person.legacy_display_mode == LegacyDisplayMode::NameAndPhoto;
+                let photo = if show_photo && node.detail != SceneDetail::Distant {
                     person.photo_id.and_then(|id| photos.image(id, document))
                 } else {
                     None
@@ -210,8 +214,8 @@ pub(super) fn render(
                     caption: caption_geometry(
                         rect.max.y - rect.min.y,
                         viewport.zoom,
-                        30.0,
-                        13.0,
+                        person_caption_height(person),
+                        DATE_HEIGHT,
                         show_photo,
                         !dates.is_empty(),
                     )
@@ -247,8 +251,8 @@ pub(super) fn render(
                     caption: caption_geometry(
                         rect.max.y - rect.min.y,
                         viewport.zoom,
-                        29.0,
-                        12.0,
+                        event_caption_height(event),
+                        DATE_HEIGHT,
                         false,
                         !date.is_empty(),
                     )
@@ -341,12 +345,12 @@ pub(super) fn render(
                     .filter_map(|id| node_rects.get(id).copied())
                     .collect();
                 let label_size = Size {
-                    width: if kind == 2 {
-                        (label.chars().count() as f32 * 7.0 + 8.0).clamp(24.0, 240.0)
+                    width: if label.is_empty() {
+                        72.0 * viewport.zoom
                     } else {
-                        160.0
+                        (estimated_text_width(label) + 8.0).clamp(24.0, 180.0) * viewport.zoom
                     },
-                    height: 16.0,
+                    height: 14.0 * viewport.zoom,
                 };
                 let points: Vec<_> = edge
                     .points
@@ -424,7 +428,7 @@ mod tests {
         assert_eq!(person.name_cells.row_count(), 4);
         let first = person.name_cells.row_data(0).unwrap();
         assert_eq!(first.text, "山");
-        assert_eq!(first.size, 36.0);
+        assert_eq!(first.size, 26.0);
         assert!(person.photo_rect.x + person.photo_rect.w < first.x);
         assert!(first.y + first.size <= person.date_rect.y);
         assert_eq!(person.dates, "1900");

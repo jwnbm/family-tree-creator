@@ -11,6 +11,7 @@ export struct CanvasEdge {
 export component RelationEdge inherits Rectangle {
     in property <CanvasEdge> data;
     in property <bool> selection-overlay: false;
+    in property <float> zoom: 1;
     x: root.data.x * 1px; y: root.data.y * 1px;
     width: root.data.w * 1px; height: root.data.h * 1px;
     Path {
@@ -29,6 +30,6 @@ export component RelationEdge inherits Rectangle {
         width: root.data.label-w * 1px; height: root.data.label-h * 1px;
         text: root.data.kind == 0 ? RelationshipUi.kind-label(root.data.label-kind, root.data.label) :
             (root.data.kind == 1 ? (root.data.label-kind == 0 ? @tr("Marriage") : (root.data.label-kind == 1 ? @tr("Partnership") : root.data.label)) : root.data.label);
-        color: AppSettings.foreground; font-size: 11px; vertical-alignment: center; overflow: elide;
+        color: AppSettings.foreground; font-size: 11px * root.zoom; vertical-alignment: center; overflow: elide;
     }
 }

@@ -11,8 +11,9 @@ use crate::domain::WritingMode;
 const LEGACY_SETTINGS_DIR_NAME: &str = ".family-tree-creator";
 const CANONICAL_SETTINGS_DIR_NAME: &str = "FamilyTreeCreator";
 const SETTINGS_FILE_NAME: &str = "settings.toml";
-const MIN_GRID_SIZE: f32 = 10.0;
-const MAX_GRID_SIZE: f32 = 200.0;
+pub(crate) const MIN_GRID_SIZE: f32 = 10.0;
+pub(crate) const MAX_GRID_SIZE: f32 = 200.0;
+pub(crate) const DEFAULT_GRID_SIZE: f32 = 10.0;
 
 /// The color treatment used for the canvas and workbench chrome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,7 +116,7 @@ impl Default for AppSettings {
         Self {
             language: Language::Japanese,
             show_grid: true,
-            grid_size: 50.0,
+            grid_size: DEFAULT_GRID_SIZE,
             node_color_theme: ThemePreset::Default,
             snap: false,
             name_writing_mode: WritingMode::Horizontal,
@@ -174,7 +175,7 @@ impl AppSettings {
         self.grid_size = if self.grid_size.is_finite() {
             self.grid_size.clamp(MIN_GRID_SIZE, MAX_GRID_SIZE)
         } else {
-            Self::default().grid_size
+            DEFAULT_GRID_SIZE
         };
         self
     }

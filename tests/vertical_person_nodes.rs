@@ -28,10 +28,8 @@ fn vertical_name_changes_bounds_without_moving_the_person() {
     let snapshot = LayoutEngine::compute(&document, &LayoutHints::default()).unwrap();
     let rect = snapshot.persons[&id].rect;
     assert_eq!(rect.min, Point { x: 40.0, y: 50.0 });
-    assert!(
-        rect.max.y - rect.min.y > rect.max.x - rect.min.x,
-        "a short vertical name should have a tall, narrow node"
-    );
+    assert_eq!(rect.max.x - rect.min.x, 21.0);
+    assert_eq!(rect.max.y - rect.min.y, 110.0);
 }
 
 #[test]

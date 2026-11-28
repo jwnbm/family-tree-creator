@@ -1,5 +1,6 @@
 //! Controller-owned gesture and ordered selection policy; no document mutation.
 use super::{Viewport, VisibleScene};
+use crate::application::app_settings::{DEFAULT_GRID_SIZE, MAX_GRID_SIZE, MIN_GRID_SIZE};
 use crate::domain::{
     geometry::Point,
     layout::{EdgeKind, NodeId},
@@ -39,7 +40,7 @@ impl Default for CanvasInteraction {
             drag: None,
             show_grid: true,
             snap: false,
-            grid_size: 50.0,
+            grid_size: DEFAULT_GRID_SIZE,
         }
     }
 }
@@ -167,7 +168,7 @@ impl CanvasInteraction {
     }
     pub fn set_grid_size(&mut self, size: f32) {
         if size.is_finite() {
-            self.grid_size = size.clamp(10.0, 200.0);
+            self.grid_size = size.clamp(MIN_GRID_SIZE, MAX_GRID_SIZE);
         }
     }
     pub fn snap_point(&self, point: Point) -> Point {

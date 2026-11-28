@@ -431,8 +431,6 @@ fn one_endpoint_edge_keeps_its_full_clipped_path_when_the_other_node_is_culled()
         .apply(DomainCommand::AddEvent(EventDraft::named("E")))
         .unwrap()
         .created[0];
-    // Align the centers exactly: event has height 29, person has height 30.
-    document.events.get_mut(&event).unwrap().position.y = 0.5;
     document
         .apply(DomainCommand::AddEventParticipation {
             event,
@@ -449,26 +447,14 @@ fn one_endpoint_edge_keeps_its_full_clipped_path_when_the_other_node_is_culled()
     assert_eq!(scene.edges.len(), 1);
     assert_eq!(
         scene.edges[0].points,
-        vec![Point { x: 122.0, y: 15.0 }, Point { x: 9998.0, y: 15.0 }]
+        vec![Point { x: 66.0, y: 11.0 }, Point { x: 9998.0, y: 11.0 }]
     );
     let paths = edge_paths(&scene.edges[0], &viewport());
     assert_eq!(
         paths.lines[0],
-        vec![
-            Point { x: 254.0, y: 10.0 },
-            Point {
-                x: 20006.0,
-                y: 10.0
-            }
-        ]
+        vec![Point { x: 142.0, y: 2.0 }, Point { x: 20006.0, y: 2.0 }]
     );
-    assert_eq!(
-        paths.arrow[1],
-        Point {
-            x: 20006.0,
-            y: 10.0
-        }
-    );
+    assert_eq!(paths.arrow[1], Point { x: 20006.0, y: 2.0 });
 }
 
 #[test]
@@ -494,20 +480,18 @@ fn with_person(document: &mut TreeDocument, name: &str, x: f32, y: f32) -> Uuid 
 
 #[test]
 fn event_clipping_handles_horizontal_vertical_and_coincident_nodes() {
-    for (x, y, event_y, expected) in [
+    for (x, y, expected) in [
         (
             500.0,
             0.0,
-            0.5,
-            vec![Point { x: 122.0, y: 15.0 }, Point { x: 498.0, y: 15.0 }],
+            vec![Point { x: 66.0, y: 11.0 }, Point { x: 498.0, y: 11.0 }],
         ),
         (
-            10.0,
+            -18.0,
             500.0,
-            0.0,
-            vec![Point { x: 60.0, y: 31.0 }, Point { x: 60.0, y: 498.0 }],
+            vec![Point { x: 32.0, y: 24.0 }, Point { x: 32.0, y: 498.0 }],
         ),
-        (10.0, -0.5, 0.0, vec![Point { x: 60.0, y: 14.5 }; 2]),
+        (-18.0, 0.0, vec![Point { x: 32.0, y: 11.0 }; 2]),
     ] {
         let mut document = TreeDocument::default();
         let person = with_person(&mut document, "P", x, y);
@@ -515,7 +499,6 @@ fn event_clipping_handles_horizontal_vertical_and_coincident_nodes() {
             .apply(DomainCommand::AddEvent(EventDraft::named("E")))
             .unwrap()
             .created[0];
-        document.events.get_mut(&event).unwrap().position.y = event_y;
         document
             .apply(DomainCommand::AddEventParticipation {
                 event,
@@ -596,7 +579,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
         window.get_canvas_people().row_data(0).unwrap().name,
         "Visible"
     );
-    assert!(!window.get_canvas_people().row_data(0).unwrap().show_photo);
+    assert!(window.get_canvas_people().row_data(0).unwrap().has_photo);
     assert_eq!(
         window.get_canvas_people().row_data(0).unwrap().dates,
         "1900"
@@ -605,8 +588,8 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     let near = window.get_canvas_people().row_data(0).unwrap();
     assert_eq!(near.x, 10.0);
     assert_eq!(near.y, -20.0);
-    assert_eq!(near.w, 128.0);
-    assert_eq!(near.h, 156.0);
+    assert_eq!(near.w, 200.0);
+    assert_eq!(near.h, 220.0);
     assert!(near.show_photo && near.has_photo);
     assert_eq!(near.photo.size().width, 64);
     assert_eq!(near.photo.size().height, 48);
@@ -618,7 +601,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     let medium_person = window.get_canvas_people().row_data(0).unwrap();
     assert_eq!(medium_person.name, "Far");
     assert_eq!(medium_person.dates, "1901");
-    assert_eq!(medium_person.h, 15.0);
+    assert_eq!(medium_person.h, 14.0);
     assert_eq!(
         (
             medium_person.caption.name_y,
@@ -626,7 +609,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
             medium_person.caption.date_y,
             medium_person.caption.date_h
         ),
-        (0.0, 8.5, 8.5, 6.5)
+        (0.0, 8.0, 8.0, 6.0)
     );
     assert!(controller.set_canvas_viewport(Viewport {
         zoom: 0.4,
@@ -634,7 +617,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     }));
     let distant = window.get_canvas_people().row_data(0).unwrap();
     assert!(distant.dates.is_empty());
-    assert!(!distant.show_photo);
+    assert!(distant.show_photo && !distant.has_photo);
     assert_eq!(distant.detail, 0);
     assert!(!controller.set_canvas_viewport(Viewport {
         zoom: f32::NAN,
@@ -694,7 +677,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     let bounds = window.get_canvas_groups().row_data(0).unwrap();
     assert_eq!(
         (bounds.x, bounds.y, bounds.w, bounds.h),
-        (-30.0, -124.0, 280.0, 324.0)
+        (-18.0, -60.0, 256.0, 288.0)
     );
     assert_eq!(
         (
@@ -703,7 +686,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
             bounds.label_w,
             bounds.label_h
         ),
-        (10.0, -116.0, 200.0, 32.0)
+        (-2.0, -54.0, 224.0, 28.0)
     );
     for zoom in [1.0, 0.75, 0.5] {
         controller.set_canvas_viewport(Viewport { zoom, ..viewport() });
@@ -726,7 +709,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
     });
     let medium_event = window.get_canvas_events().row_data(0).unwrap();
     assert_eq!(medium_event.date, "1900");
-    assert_eq!(medium_event.h, 14.5);
+    assert_eq!(medium_event.h, 14.0);
     assert_eq!(
         (
             medium_event.caption.name_y,
@@ -734,7 +717,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
             medium_event.caption.date_y,
             medium_event.caption.date_h
         ),
-        (0.0, 8.5, 8.5, 6.0)
+        (0.0, 8.0, 8.0, 6.0)
     );
     controller.set_canvas_viewport(viewport());
     controller
@@ -758,7 +741,7 @@ fn bound_window_renders_culled_scene_and_updates_after_edit_resize_and_new() {
         .find(|edge| edge.kind == 2)
         .unwrap();
     assert!(note.label_visible);
-    assert_eq!((note.label_w, note.label_h), (36.0, 16.0));
+    assert_eq!((note.label_w, note.label_h), (72.0, 28.0));
     let note_bounds = rect(note.label_x, note.label_y, note.label_w, note.label_h);
     for person in window.get_canvas_people().iter() {
         assert!(!rectangles_intersect(

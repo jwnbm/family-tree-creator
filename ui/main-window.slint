@@ -109,6 +109,7 @@ export component MainWindow inherits Window {
     in property <bool> canvas-group-selection-available;
     callback canvas-fit();
     callback canvas-zoom-selected(int);
+    out property <string> unnamed-event-label: @tr("Unnamed event");
     callback canvas-grid-changed(bool, float, bool);
     callback name-writing-mode-selected(int);
     in property <float> canvas-pan-x;
@@ -328,7 +329,7 @@ export component MainWindow inherits Window {
                 }
                 if root.canvas-visible : SpinBox {
                     horizontal-stretch: 0;
-                    minimum: 30; maximum: 300;
+                    minimum: 25; maximum: 300;
                     value <=> root.zoom-percent;
                     accessible-label: @tr("Zoom percent");
                     edited(percent) => { root.canvas-zoom-selected(percent); }

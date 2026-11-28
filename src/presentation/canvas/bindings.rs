@@ -28,6 +28,7 @@ pub(in crate::presentation) struct CanvasState {
     selection_active: bool,
     revision: Option<u64>,
     empty_person_label: String,
+    empty_event_label: String,
     name_writing_mode: Option<crate::domain::WritingMode>,
     builder: Option<SceneBuilder>,
     visible: Option<VisibleScene>,
@@ -588,7 +589,9 @@ impl<R: DocumentRepository> AppController<R> {
         window.on_canvas_fit(move || controller.fit_canvas());
         let controller = self.clone();
         window.on_canvas_zoom_selected(move |percent| {
-            if !(30..=300).contains(&percent) {
+            if !(super::viewport::MIN_ZOOM_PERCENT..=super::viewport::MAX_ZOOM_PERCENT)
+                .contains(&percent)
+            {
                 return;
             }
             let mut viewport = controller.canvas_viewport();
@@ -655,9 +658,11 @@ impl<R: DocumentRepository> AppController<R> {
         selected.sort();
         selected.dedup();
         let empty_person_label = relations.get_unnamed_person().to_string();
+        let empty_event_label = window.get_unnamed_event_label().to_string();
         let name_writing_mode = self.settings.borrow().name_writing_mode;
         if state.revision != Some(session.revision())
             || state.empty_person_label != empty_person_label
+            || state.empty_event_label != empty_event_label
             || state.name_writing_mode != Some(name_writing_mode)
         {
             state.interaction.cancel();
@@ -665,12 +670,14 @@ impl<R: DocumentRepository> AppController<R> {
             state.index_builds += 1;
             state.revision = Some(session.revision());
             state.empty_person_label = empty_person_label.clone();
+            state.empty_event_label = empty_event_label.clone();
             state.name_writing_mode = Some(name_writing_mode);
             state.photos.clear();
             state.visible = None;
             let mut hints = layout_hints(document);
             hints.name_writing_mode = Some(name_writing_mode);
             hints.empty_person_label = empty_person_label;
+            hints.empty_event_label = empty_event_label;
             state.builder = match LayoutEngine::compute(document, &hints) {
                 Ok(layout) => Some(SceneBuilder::new(&layout)),
                 Err(_) => {

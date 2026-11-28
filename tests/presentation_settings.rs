@@ -14,6 +14,7 @@ fn basic_settings_create_defaults_and_round_trip_new_preferences() {
     let locations = SettingsLocations::new(None, sandbox.path().to_path_buf());
     let mut settings = AppSettings::load_or_create_from_locations(&locations).unwrap();
     assert!(locations.settings_path().exists());
+    assert_eq!(settings.grid_size, 10.0);
     assert!(!settings.snap);
     assert_eq!(settings.name_writing_mode, WritingMode::Horizontal);
     settings.snap = true;
@@ -265,5 +266,5 @@ fn saving_non_finite_grid_size_writes_a_valid_default_grid_size() {
         .unwrap()
         .unwrap();
 
-    assert_eq!(loaded.grid_size, 50.0);
+    assert_eq!(loaded.grid_size, 10.0);
 }

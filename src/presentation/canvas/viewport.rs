@@ -1,5 +1,10 @@
 use crate::domain::geometry::{Point, Rect, Size};
 
+pub(super) const MIN_ZOOM_PERCENT: i32 = 25;
+pub(super) const MAX_ZOOM_PERCENT: i32 = 300;
+const MIN_ZOOM: f32 = MIN_ZOOM_PERCENT as f32 / 100.0;
+const MAX_ZOOM: f32 = MAX_ZOOM_PERCENT as f32 / 100.0;
+
 /// `screen = world * zoom + pan`; size is the canvas size in screen units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Viewport {
@@ -36,7 +41,7 @@ impl Viewport {
             return;
         }
         let world = self.screen_to_world(pointer);
-        self.zoom = (self.zoom * factor).clamp(0.3, 3.0);
+        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
         self.pan = Point {
             x: pointer.x - world.x * self.zoom,
             y: pointer.y - world.y * self.zoom,
@@ -54,7 +59,7 @@ impl Viewport {
         }
         self.zoom = (((self.size.width - 48.0).max(1.0) / (bounds.max.x - bounds.min.x).max(1.0))
             .min((self.size.height - 48.0).max(1.0) / (bounds.max.y - bounds.min.y).max(1.0)))
-        .clamp(0.3, 3.0);
+        .clamp(MIN_ZOOM, MAX_ZOOM);
         self.pan = Point {
             x: self.size.width * 0.5 - (bounds.min.x * 0.5 + bounds.max.x * 0.5) * self.zoom,
             y: self.size.height * 0.5 - (bounds.min.y * 0.5 + bounds.max.y * 0.5) * self.zoom,

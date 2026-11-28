@@ -6,9 +6,14 @@ use unicode_segmentation::UnicodeSegmentation;
 const MAX_ROWS: usize = 12;
 const MAX_COLUMNS: usize = 2;
 const PADDING: f32 = 4.0;
-const PHOTO_GAP: f32 = 8.0;
+const MIN_NODE_HEIGHT: f32 = 110.0;
+const MIN_DATE_WIDTH: f32 = 82.0;
+const PHOTO_WIDTH: f32 = 70.0;
+const PHOTO_HEIGHT: f32 = 75.0;
+const PHOTO_GAP: f32 = 5.0;
 const DATE_HEIGHT: f32 = 18.0;
 const MAX_PHOTO_SIDE: f32 = 250.0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerticalNameCell {
     pub text: String,
@@ -24,7 +29,7 @@ pub struct VerticalNameLayout {
     pub height: f32,
 }
 
-pub const NAME_CELL_SIZE: f32 = 18.0;
+pub const NAME_CELL_SIZE: f32 = 13.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct VerticalPersonGeometry {
@@ -44,16 +49,19 @@ pub fn vertical_person_geometry(person: &Person, hints: &LayoutHints) -> Vertica
     };
     let name = vertical_name_layout(label);
     let photo_size = (person.legacy_display_mode == LegacyDisplayMode::NameAndPhoto).then(|| {
-        let (w, h) = hints
+        let (width, height) = hints
             .photo_dimensions
             .get(&person.id)
-            .copied()
-            .unwrap_or((60, 60));
-        // A finite f32 photo scale may overflow when multiplied by pixel dimensions.
-        let w = (f64::from(w) * f64::from(person.legacy_photo_scale)).max(1.0);
-        let h = (f64::from(h) * f64::from(person.legacy_photo_scale)).max(1.0);
-        let scale = (f64::from(MAX_PHOTO_SIDE) / w.max(h)).min(1.0);
-        ((w * scale) as f32, (h * scale) as f32)
+            .map(|&(width, height)| (f64::from(width.max(1)), f64::from(height.max(1))))
+            .unwrap_or((f64::from(PHOTO_WIDTH), f64::from(PHOTO_HEIGHT)));
+        let fit = (f64::from(PHOTO_WIDTH) / width)
+            .min(f64::from(PHOTO_HEIGHT) / height)
+            .min(1.0);
+        let side = width.max(height);
+        let scale = (fit * f64::from(person.legacy_photo_scale))
+            .max(1.0 / side)
+            .min(f64::from(MAX_PHOTO_SIDE) / side);
+        ((width * scale) as f32, (height * scale) as f32)
     });
     let has_date = [
         (person.birth, &person.legacy_birth_date_raw),
@@ -66,14 +74,24 @@ pub fn vertical_person_geometry(person: &Person, hints: &LayoutHints) -> Vertica
             |date| date.start.is_some(),
         )
     });
-    let content_width = name.width + photo_size.map_or(0.0, |(w, _)| w + PHOTO_GAP);
-    let content_height = name.height.max(photo_size.map_or(0.0, |(_, h)| h));
-    let width = (content_width + 2.0 * PADDING).max(if has_date { 120.0 } else { 40.0 });
-    let height = content_height + 2.0 * PADDING + if has_date { DATE_HEIGHT } else { 0.0 };
+    let photo_slot_width = photo_size.map_or(0.0, |(width, _)| width.max(PHOTO_WIDTH));
+    let photo_space = photo_size.map_or(0.0, |_| PADDING + photo_slot_width + PHOTO_GAP);
+    let content_width = name.width + photo_space;
+    let date_height = if has_date { DATE_HEIGHT } else { 0.0 };
+    let content_height = name
+        .height
+        .max(photo_size.map_or(0.0, |(_, height)| height))
+        .max(MIN_NODE_HEIGHT - 2.0 * PADDING - date_height);
+    let width = if has_date {
+        content_width.max(MIN_DATE_WIDTH)
+    } else {
+        content_width
+    };
+    let height = content_height + 2.0 * PADDING + date_height;
     let left = (width - content_width) / 2.0;
     let name_rect = rect_at(
         crate::domain::geometry::Point {
-            x: left + photo_size.map_or(0.0, |(w, _)| w + PHOTO_GAP),
+            x: left + photo_space,
             y: PADDING + (content_height - name.height) / 2.0,
         },
         name.width,
@@ -82,7 +100,7 @@ pub fn vertical_person_geometry(person: &Person, hints: &LayoutHints) -> Vertica
     let photo_rect = photo_size.map(|(w, h)| {
         rect_at(
             crate::domain::geometry::Point {
-                x: left,
+                x: left + PADDING + (photo_slot_width - w) / 2.0,
                 y: PADDING + (content_height - h) / 2.0,
             },
             w,
@@ -292,7 +310,16 @@ mod tests {
         assert!(photo.max.y <= dates.min.y);
         assert!(geometry.name_rect.max.y <= dates.min.y);
         assert!(dates.max.x <= geometry.width && dates.max.y <= geometry.height);
-        assert!(photo.max.x - photo.min.x <= 250.0);
+        assert_eq!(geometry.width, 100.0);
+        assert_eq!(geometry.height, 110.0);
+        assert_eq!(photo.max.x - photo.min.x, 70.0);
+        assert!(((photo.max.x - photo.min.x) / (photo.max.y - photo.min.y) - 1.5).abs() < 0.00001);
+
+        let mut enlarged = document.persons[&id].clone();
+        enlarged.legacy_photo_scale = 2.0;
+        let enlarged = vertical_person_geometry(&enlarged, &hints);
+        let photo = enlarged.photo_rect.unwrap();
+        assert_eq!(photo.max.x - photo.min.x, 140.0);
         assert!(((photo.max.x - photo.min.x) / (photo.max.y - photo.min.y) - 1.5).abs() < 0.00001);
     }
 }

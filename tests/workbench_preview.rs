@@ -136,12 +136,24 @@ fn capture_native_workbench() {
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
     let mode = std::env::var("FTC_PREVIEW_MODE").unwrap_or_else(|_| "light".into());
+    let requested_zoom = std::env::var("FTC_PREVIEW_ZOOM")
+        .ok()
+        .map(|value| value.parse::<i32>().expect("preview zoom percentage"));
     let preferences = std::env::var_os("APPDATA").expect("isolated APPDATA for native preview");
     assert!(
         Path::new(&preferences).starts_with(Path::new(env!("CARGO_MANIFEST_DIR")).join("target"))
     );
     if !mode.contains("empty") {
         window.invoke_person_selected(first.to_string().into());
+    }
+    if mode.contains("photo") {
+        controller.edit_person(|person| {
+            person.display_mode = family_tree_creator::domain::LegacyDisplayMode::NameAndPhoto;
+        });
+        controller.apply_person().unwrap();
+    }
+    if mode.contains("vertical") {
+        window.invoke_name_writing_mode_selected(1);
     }
     if mode.contains("compact") {
         window
@@ -207,7 +219,13 @@ fn capture_native_workbench() {
         .set_position(slint::PhysicalPosition::new(-10000, -10000));
     window.show().unwrap();
     let fit = window.clone_strong();
-    slint::Timer::single_shot(Duration::from_millis(100), move || fit.invoke_canvas_fit());
+    slint::Timer::single_shot(Duration::from_millis(100), move || {
+        fit.invoke_canvas_fit();
+        if let Some(percent) = requested_zoom {
+            fit.invoke_canvas_zoom_selected(percent);
+            assert_eq!((fit.get_canvas_zoom() * 100.0).round() as i32, percent);
+        }
+    });
     let output = Rc::new(RefCell::new(None));
     let result = output.clone();
     let preview = window.clone_strong();

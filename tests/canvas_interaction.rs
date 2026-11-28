@@ -30,9 +30,9 @@ fn zoom_preserves_pointer_world_position_even_when_clamped() {
     for factor in [1.25, 100.0, 0.0001] {
         v.zoom_at(pointer, factor);
         close(v.screen_to_world(pointer), before);
-        assert!((0.3..=3.0).contains(&v.zoom));
+        assert!((0.25..=3.0).contains(&v.zoom));
     }
-    assert_eq!(v.zoom, 0.3);
+    assert_eq!(v.zoom, 0.25);
     let before = v;
     v.zoom_at(pointer, f32::NAN);
     assert_eq!(v, before);
@@ -647,7 +647,18 @@ fn canvas_hits_typed_relations_events_groups_and_guards_hidden_relation_drafts()
     window.invoke_canvas_clicked(20.0, 410.0, false, 1);
     assert_eq!(controller.selected_event(), Some(event));
     assert!(window.get_canvas_events().iter().any(|row| row.selected));
-    window.invoke_canvas_clicked(179.0, 315.0, false, 1);
+    let event_node = window.get_canvas_events().row_data(0).unwrap();
+    let person_node = window
+        .get_canvas_people()
+        .iter()
+        .find(|row| row.name == "B")
+        .unwrap();
+    window.invoke_canvas_clicked(
+        (event_node.x + event_node.w / 2.0 + person_node.x + person_node.w / 2.0) / 2.0,
+        (event_node.y + event_node.h / 2.0 + person_node.y + person_node.h / 2.0) / 2.0,
+        false,
+        1,
+    );
     assert!(
         window
             .get_canvas_edges()

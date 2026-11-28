@@ -50,7 +50,7 @@ export component FamilyTreeCanvas inherits Rectangle {
     clip: true;
     changed width => { root.resized(root.width / 1px, root.height / 1px); }
     changed height => { root.resized(root.width / 1px, root.height / 1px); }
-    if AppSettings.show-grid : Rectangle {
+    if AppSettings.show-grid && root.grid-step >= 7.5 : Rectangle {
         for col in ceil(root.width / 1px / root.grid-step) : Rectangle {
             x: (root.grid-x + col * root.grid-step) * 1px; width: 1px; height: parent.height;
             background: AppSettings.border-color; opacity: 0.35;
@@ -61,11 +61,11 @@ export component FamilyTreeCanvas inherits Rectangle {
         }
     }
     for group in root.groups : GroupRegion { data: group; zoom: root.zoom; }
-    for edge in root.edges : RelationEdge { data: edge; }
+    for edge in root.edges : RelationEdge { data: edge; zoom: root.zoom; }
     for person in root.people : PersonNode { data: person; }
     for event in root.events : EventNode { data: event; }
     // The final layer holds selection decorations above every node and edge.
-    for edge in root.edges : RelationEdge { data: edge; selection-overlay: true; visible: edge.selected; }
+    for edge in root.edges : RelationEdge { data: edge; zoom: root.zoom; selection-overlay: true; visible: edge.selected; }
     for group in root.groups : Rectangle {
         visible: group.selected;
         x: group.x * 1px; y: group.y * 1px; width: group.w * 1px; height: group.h * 1px;

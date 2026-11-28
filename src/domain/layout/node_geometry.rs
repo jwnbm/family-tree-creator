@@ -2,10 +2,56 @@ use std::collections::BTreeMap;
 
 use crate::domain::{
     Event, LegacyDisplayMode, Person, PersonId, VisualGroupId,
+    date::HistoricalDate,
     geometry::{Point, Rect},
 };
 
 use super::{GroupGeometry, LayoutHints, NodeGeometry};
+use unicode_segmentation::UnicodeSegmentation;
+
+pub(crate) const PLAIN_CAPTION_HEIGHT: f32 = 22.0;
+pub(crate) const DATED_CAPTION_HEIGHT: f32 = 28.0;
+pub(crate) const DATE_HEIGHT: f32 = 12.0;
+
+pub(crate) fn estimated_text_width(label: &str) -> f32 {
+    label
+        .graphemes(true)
+        .map(|character| {
+            if character.trim().is_empty() {
+                4.0
+            } else if character.is_ascii() {
+                7.0
+            } else {
+                12.0
+            }
+        })
+        .sum()
+}
+
+fn has_date(date: Option<HistoricalDate>, legacy: &Option<String>) -> bool {
+    date.map_or_else(
+        || legacy.as_ref().is_some_and(|value| !value.is_empty()),
+        |date| date.start.is_some(),
+    )
+}
+
+pub(crate) fn person_caption_height(person: &Person) -> f32 {
+    if has_date(person.birth, &person.legacy_birth_date_raw)
+        || has_date(person.death, &person.legacy_death_date_raw)
+    {
+        DATED_CAPTION_HEIGHT
+    } else {
+        PLAIN_CAPTION_HEIGHT
+    }
+}
+
+pub(crate) fn event_caption_height(event: &Event) -> f32 {
+    if has_date(event.occurred, &event.legacy_date_raw) {
+        DATED_CAPTION_HEIGHT
+    } else {
+        PLAIN_CAPTION_HEIGHT
+    }
+}
 
 pub(super) fn rect_at(position: Point, width: f32, height: f32) -> Rect {
     Rect {
@@ -18,21 +64,24 @@ pub(super) fn rect_at(position: Point, width: f32, height: f32) -> Rect {
 }
 
 pub(super) fn person_rect(person: &Person, hints: &LayoutHints) -> Rect {
+    let label = if person.name.is_empty() {
+        &hints.empty_person_label
+    } else {
+        &person.name
+    };
     let text_width = hints
         .person_text_widths
         .get(&person.id)
         .copied()
-        .unwrap_or_else(|| person.name.chars().count() as f32 * 14.0)
+        .unwrap_or_else(|| estimated_text_width(label) + 8.0)
         .clamp(100.0, 250.0);
+    let caption = person_caption_height(person);
     let (width, height) = match person.legacy_display_mode {
-        LegacyDisplayMode::NameOnly => (text_width, 30.0),
-        LegacyDisplayMode::NameAndPhoto => match hints.photo_dimensions.get(&person.id) {
-            Some(&(width, height)) => (
-                width as f32 * person.legacy_photo_scale,
-                height as f32 * person.legacy_photo_scale + 30.0,
-            ),
-            None => (text_width, 90.0),
-        },
+        LegacyDisplayMode::NameOnly => (text_width, caption),
+        LegacyDisplayMode::NameAndPhoto => {
+            let side = (76.0 * person.legacy_photo_scale).clamp(16.0, 250.0);
+            (text_width.max(side + 8.0), side + caption + 6.0)
+        }
     };
     rect_at(person.position, width, height)
 }
@@ -47,10 +96,10 @@ pub(super) fn event_rect(event: &Event, hints: &LayoutHints) -> Rect {
         .event_text_widths
         .get(&event.id)
         .copied()
-        .unwrap_or_else(|| label.chars().count() as f32 * 13.0)
+        .unwrap_or_else(|| estimated_text_width(label))
         + 20.0)
-        .clamp(120.0, 250.0);
-    rect_at(event.position, width, 29.0)
+        .clamp(64.0, 250.0);
+    rect_at(event.position, width, event_caption_height(event))
 }
 
 pub(crate) fn center(rect: Rect) -> Point {
@@ -156,21 +205,21 @@ pub(crate) fn group_geometry(
     let member_bounds = bounds(&points);
     let rect = Rect {
         min: Point {
-            x: member_bounds.min.x - 20.0,
-            y: member_bounds.min.y - 52.0,
+            x: member_bounds.min.x - 14.0,
+            y: member_bounds.min.y - 20.0,
         },
         max: Point {
-            x: member_bounds.max.x + 20.0,
-            y: member_bounds.max.y + 20.0,
+            x: member_bounds.max.x + 14.0,
+            y: member_bounds.max.y + 14.0,
         },
     };
     let label_rect = rect_at(
         Point {
-            x: rect.min.x + 20.0,
-            y: rect.min.y + 4.0,
+            x: rect.min.x + 8.0,
+            y: rect.min.y + 3.0,
         },
-        (rect.max.x - rect.min.x - 40.0).max(80.0),
-        16.0,
+        rect.max.x - rect.min.x - 16.0,
+        14.0,
     );
     GroupGeometry {
         id,

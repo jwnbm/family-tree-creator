@@ -65,7 +65,7 @@ fn single_person_preserves_manual_position_and_name_size() {
         snapshot.person(id).unwrap().rect,
         Rect {
             min: Point { x: 50.0, y: 75.0 },
-            max: Point { x: 150.0, y: 105.0 },
+            max: Point { x: 150.0, y: 97.0 },
         }
     );
     assert_eq!(document.persons[&id].position, Point { x: 50.0, y: 75.0 });
@@ -88,7 +88,7 @@ fn parent_child_and_multiple_generations_use_ancestry_only() {
 }
 
 #[test]
-fn photo_dimensions_and_scale_preserve_legacy_geometry() {
+fn photo_card_uses_a_compact_frame_independent_of_image_resolution() {
     let mut document = TreeDocument::default();
     let id = person(&mut document, "Photo Person", 20.0, 30.0);
     let p = document.persons.get_mut(&id).unwrap();
@@ -101,14 +101,14 @@ fn photo_dimensions_and_scale_preserve_legacy_geometry() {
         snapshot.person(id).unwrap().rect,
         Rect {
             min: Point { x: 20.0, y: 30.0 },
-            max: Point { x: 120.0, y: 110.0 },
+            max: Point { x: 120.0, y: 96.0 },
         }
     );
     hints.photo_dimensions.clear();
     let snapshot = LayoutEngine::compute(&document, &hints).unwrap();
     assert_eq!(
         snapshot.person(id).unwrap().rect.max,
-        Point { x: 188.0, y: 120.0 }
+        Point { x: 120.0, y: 96.0 }
     );
 }
 
@@ -136,17 +136,17 @@ fn unicode_and_measured_text_widths_respect_node_limits() {
 }
 
 #[test]
-fn event_size_and_world_position_match_legacy_at_unit_zoom() {
+fn relationship_cards_fit_their_label_at_unit_zoom() {
     let mut document = TreeDocument::default();
     for (name, expected_width) in [
-        ("", 137.0),
-        ("Test", 120.0),
-        ("Test Event", 150.0),
+        ("", 80.0),
+        ("Test", 64.0),
+        ("Test Event", 87.0),
         (
             "This is a very long event name that should be truncated",
             250.0,
         ),
-        ("イベント", 120.0),
+        ("イベント", 68.0),
     ] {
         let mut draft = EventDraft::named(name);
         draft.position = Point { x: 100.0, y: 200.0 };
@@ -161,7 +161,7 @@ fn event_size_and_world_position_match_legacy_at_unit_zoom() {
                 min: Point { x: 100.0, y: 200.0 },
                 max: Point {
                     x: 100.0 + expected_width,
-                    y: 229.0
+                    y: 222.0
                 },
             }
         );
@@ -290,16 +290,16 @@ fn snapshot_exposes_distinct_typed_edges_and_padded_group_bounds() {
     assert_eq!(
         edge.points,
         vec![
-            Point { x: 50.0, y: 30.0 },
-            Point { x: 50.0, y: 47.5 },
-            Point { x: 250.0, y: 47.5 },
+            Point { x: 50.0, y: 22.0 },
+            Point { x: 50.0, y: 41.5 },
+            Point { x: 250.0, y: 41.5 },
             Point { x: 250.0, y: 100.0 }
         ]
     );
     assert_eq!(
         edge.bounds,
         Rect {
-            min: Point { x: 50.0, y: 30.0 },
+            min: Point { x: 50.0, y: 22.0 },
             max: Point { x: 250.0, y: 100.0 }
         }
     );
@@ -315,10 +315,10 @@ fn snapshot_exposes_distinct_typed_edges_and_padded_group_bounds() {
         .find(|e| matches!(e.kind, EdgeKind::Union { .. }))
         .unwrap();
     let forward = vec![
-        Point { x: 50.0, y: 15.0 },
-        Point { x: 150.0, y: 15.0 },
-        Point { x: 150.0, y: 115.0 },
-        Point { x: 250.0, y: 115.0 },
+        Point { x: 50.0, y: 11.0 },
+        Point { x: 150.0, y: 11.0 },
+        Point { x: 150.0, y: 111.0 },
+        Point { x: 250.0, y: 111.0 },
     ];
     let reverse: Vec<_> = forward.iter().rev().copied().collect();
     assert!(union_edge.points == forward || union_edge.points == reverse);
@@ -332,16 +332,16 @@ fn snapshot_exposes_distinct_typed_edges_and_padded_group_bounds() {
     assert_eq!(
         snapshot.groups[&group].rect,
         Rect {
-            min: Point { x: -20.0, y: -52.0 },
-            max: Point { x: 320.0, y: 150.0 }
+            min: Point { x: -14.0, y: -20.0 },
+            max: Point { x: 314.0, y: 136.0 }
         }
     );
     assert!(!snapshot.groups.contains_key(&empty_group));
     assert_eq!(
         snapshot.groups[&group].label_rect,
         Rect {
-            min: Point { x: 0.0, y: -48.0 },
-            max: Point { x: 300.0, y: -32.0 },
+            min: Point { x: -6.0, y: -17.0 },
+            max: Point { x: 306.0, y: -3.0 },
         }
     );
 }

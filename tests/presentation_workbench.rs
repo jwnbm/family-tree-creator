@@ -57,6 +57,12 @@ fn toolbar_zoom_keeps_the_canvas_center_and_draft() {
 
     window.invoke_canvas_zoom_selected(0);
     assert_eq!(controller.canvas_viewport(), zoomed);
+    window.invoke_canvas_zoom_selected(25);
+    assert_eq!(window.get_canvas_zoom(), 0.25);
+    assert_eq!(
+        controller.canvas_viewport().screen_to_world(center),
+        viewport.screen_to_world(center)
+    );
     window.invoke_canvas_fit();
     assert_eq!(window.get_canvas_zoom(), 1.0);
 }

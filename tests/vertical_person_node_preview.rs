@@ -1,15 +1,15 @@
 //! Explicit offscreen native screenshot, excluded from routine tests.
 use family_tree_creator::{
-    application::{DocumentRepository, DocumentSession},
+    application::{DocumentRepository, DocumentSession, SettingsLocations},
     domain::{
-        DomainCommand, LegacyDisplayMode, MediaDraft, PersonDraft, TreeDocument, WritingMode,
+        DomainCommand, LegacyDisplayMode, MediaDraft, PersonDraft, TreeDocument,
         date::{DateValue, HistoricalDate},
         geometry::{Point, Size},
     },
     infrastructure::sqlite_v2::SqliteDocumentRepository,
     presentation::{AppController, MainWindow, canvas::Viewport},
 };
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, io::Cursor, rc::Rc, time::Duration};
 
 #[test]
@@ -35,7 +35,6 @@ fn capture_vertical_person_nodes() {
         "ジョー（太郎）、。",
         "か\u{3099}葛\u{e0100}A1",
         "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸山田太郎花子",
-        "横書き氏名",
     ]
     .iter()
     .enumerate()
@@ -45,23 +44,21 @@ fn capture_vertical_person_nodes() {
             x: 12.0 + index as f32 * 65.0,
             y: 12.0,
         };
-        draft.writing_mode = if index == 4 {
-            WritingMode::Horizontal
-        } else {
-            WritingMode::Vertical
-        };
         document.apply(DomainCommand::AddPerson(draft)).unwrap();
     }
-    for (index, name) in ["山田花子", "佐藤太郎"].iter().enumerate() {
+    for (index, name) in ["山田花子", "佐藤太郎", "鈴木次郎"].iter().enumerate() {
         let mut draft = PersonDraft::named(*name);
         draft.position = Point {
-            x: 12.0 + index as f32 * 190.0,
-            y: 270.0,
+            x: 12.0 + index as f32 * 128.0,
+            y: 212.0,
         };
-        draft.writing_mode = WritingMode::Vertical;
-        draft.legacy_display_mode = LegacyDisplayMode::NameAndPhoto;
-        draft.birth = Some(HistoricalDate::exact(DateValue::year(1900)));
-        draft.death = Some(HistoricalDate::exact(DateValue::year(1980)));
+        if index < 2 {
+            draft.legacy_display_mode = LegacyDisplayMode::NameAndPhoto;
+        }
+        if index > 0 {
+            draft.birth = Some(HistoricalDate::exact(DateValue::year(1900)));
+            draft.death = Some(HistoricalDate::exact(DateValue::year(1980)));
+        }
         draft.photo_id = (index == 0).then_some(photo);
         document.apply(DomainCommand::AddPerson(draft)).unwrap();
     }
@@ -69,9 +66,11 @@ fn capture_vertical_person_nodes() {
     let path = directory.path().join("preview.sqlite");
     SqliteDocumentRepository.save(&path, &document).unwrap();
     let controller =
-        AppController::new(DocumentSession::open(SqliteDocumentRepository, path).unwrap());
+        AppController::new(DocumentSession::open(SqliteDocumentRepository, path).unwrap())
+            .with_settings_locations(SettingsLocations::new(None, directory.path().to_path_buf()));
     let window = MainWindow::new().unwrap();
     controller.bind(&window);
+    window.invoke_name_writing_mode_selected(1);
     window.set_timeline_view(false);
     window
         .window()
@@ -83,12 +82,15 @@ fn capture_vertical_person_nodes() {
     window.show().unwrap();
     controller.set_canvas_viewport(Viewport {
         pan: Point::default(),
-        zoom: 1.5,
+        zoom: 1.0,
         size: Size {
             width: 800.0,
             height: 700.0,
         },
     });
+    let people = window.get_canvas_people();
+    assert_eq!(people.row_count(), 7);
+    assert!(people.iter().all(|person| person.vertical));
     let output = Rc::new(RefCell::new(None));
     let result = output.clone();
     let preview = window.clone_strong();
