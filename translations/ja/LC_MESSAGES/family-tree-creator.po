@@ -916,3 +916,15 @@ msgstr "関係を選ぶか、新規作成してください。"
 
 msgid "OK applies the name and selected people to the family tree."
 msgstr "「OK」で名前と選んだ人物が家系図に反映されます。"
+
+msgid "Select all canvas items"
+msgstr "キャンバスを全選択"
+
+msgid "Select group members"
+msgstr "グループの人物を一括選択"
+
+msgid "Show events"
+msgstr "イベントを表示"
+
+msgid "No dated events in this range."
+msgstr "表示範囲内に年のあるイベントはありません。"

@@ -162,6 +162,7 @@ fn capture_native_workbench() {
     }
     if mode.contains("timeline") {
         window.invoke_workbench_view_requested(true);
+        window.invoke_timeline_probe_selected(2000);
     }
     if mode.contains("group") {
         window.invoke_navigation_selected(2);
@@ -211,6 +212,18 @@ fn capture_native_workbench() {
     let result = output.clone();
     let preview = window.clone_strong();
     slint::Timer::single_shot(Duration::from_millis(600), move || {
+        if mode.contains("canvas-hover") {
+            let person = preview
+                .get_canvas_people()
+                .iter()
+                .find(|person| person.name == "山田 一郎")
+                .unwrap();
+            preview
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+                    position: slint::LogicalPosition::new(person.x + 8.0, person.y + 8.0 + 88.0),
+                });
+        }
         let captured = preview
             .window()
             .take_snapshot()

@@ -86,7 +86,7 @@ fn color(color: RgbColor) -> slint::Color {
     slint::Color::from_rgb_u8(color.red, color.green, color.blue)
 }
 
-fn date(date: Option<HistoricalDate>, legacy: &Option<String>) -> String {
+pub(super) fn date(date: Option<HistoricalDate>, legacy: &Option<String>) -> String {
     let Some(date) = date else {
         return legacy.clone().unwrap_or_default();
     };

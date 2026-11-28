@@ -18,6 +18,11 @@ impl TimelineRange {
     fn position(self, year: i32) -> f64 {
         (f64::from(year) - f64::from(self.start)) / (f64::from(self.end) - f64::from(self.start))
     }
+    pub(super) fn visible_position(self, year: i32) -> Option<f64> {
+        (self.start..=self.end)
+            .contains(&year)
+            .then(|| self.position(year))
+    }
     fn interval(self, start: i32, end: i32) -> Option<Interval> {
         if start >= end || end < self.start || start > self.end {
             return None;
@@ -115,10 +120,7 @@ impl Bounds {
         Endpoint {
             kind: self.kind,
             year: self.year,
-            position: self
-                .year
-                .filter(|y| *y >= range.start && *y <= range.end)
-                .map(|y| range.position(y)),
+            position: self.year.and_then(|year| range.visible_position(year)),
             open: matches!(self.kind, EndpointKind::Before | EndpointKind::After),
         }
     }

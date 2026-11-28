@@ -3,6 +3,7 @@ import { PersonNode, CanvasPerson, CanvasCaption } from "person-node.slint";
 import { EventNode, CanvasEvent } from "event-node.slint";
 import { RelationEdge, CanvasEdge } from "relation-edge.slint";
 import { GroupRegion, CanvasGroup } from "group-region.slint";
+import { CanvasTooltip } from "canvas-tooltip.slint";
 export { CanvasPerson, CanvasEvent, CanvasEdge, CanvasGroup, CanvasCaption }
 export { CanvasNameCell, CanvasRegion } from "person-node.slint";
 
@@ -18,6 +19,10 @@ export component FamilyTreeCanvas inherits Rectangle {
     callback clicked(float,float,bool,int);
     callback wheel(float,float,float,float,bool);
     callback cancelled();
+    callback select-all();
+    callback select-group();
+    callback nudge(int, int);
+    callback hovered(float, float) -> string;
     in property <float> pan-x;
     in property <float> pan-y;
     in property <float> zoom: 1;
@@ -30,6 +35,17 @@ export component FamilyTreeCanvas inherits Rectangle {
     private property <float> down-x;
     private property <float> down-y;
     private property <bool> double-click;
+    private property <bool> pointer-down;
+    private property <string> hover-text;
+    function hide-hover() {
+        root.hover-text = "";
+    }
+    changed enabled => {
+        if !root.enabled { root.pointer-down = false; root.hide-hover(); }
+    }
+    changed pan-x => { root.hide-hover(); }
+    changed pan-y => { root.hide-hover(); }
+    changed zoom => { root.hide-hover(); }
     background: AppSettings.canvas-background;
     clip: true;
     changed width => { root.resized(root.width / 1px, root.height / 1px); }
@@ -69,12 +85,32 @@ export component FamilyTreeCanvas inherits Rectangle {
     }
     if root.scene-error : Text { text: @tr("Could not display the tree geometry."); color: AppSettings.foreground; }
     FocusScope {
-        changed has-focus => { if !self.has-focus { root.cancelled(); } }
-        TouchArea {
+        enabled: root.enabled;
+        changed has-focus => { if !self.has-focus { root.pointer-down = false; root.hide-hover(); root.cancelled(); } }
+        key-pressed(event) => {
+            if event.modifiers.control && (event.text == "a" || event.text == "A") {
+                if event.modifiers.shift { root.select-group(); } else { root.select-all(); }
+                return accept;
+            }
+            if !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                let dx = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+                let dy = event.text == Key.UpArrow ? -1 : event.text == Key.DownArrow ? 1 : 0;
+                if dx != 0 || dy != 0 {
+                    root.hide-hover();
+                    root.nudge(dx, dy);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+        pointer := TouchArea {
             enabled: root.enabled;
+            changed has-hover => { if !self.has-hover { root.hide-hover(); } }
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down {
                     parent.focus();
+                    root.pointer-down = true;
+                    root.hide-hover();
                     root.click-control = event.modifiers.control;
                     root.pressed-left = event.button == PointerEventButton.left;
                     root.click-moved = false; root.double-click = false;
@@ -82,13 +118,25 @@ export component FamilyTreeCanvas inherits Rectangle {
                 }
                 if (event.kind == PointerEventKind.move || event.kind == PointerEventKind.up) && (abs(self.mouse-x / 1px - root.down-x) > 3 || abs(self.mouse-y / 1px - root.down-y) > 3) { root.click-moved = true; }
                 root.pointer-event(event, self.mouse-x / 1px, self.mouse-y / 1px);
+                if event.kind == PointerEventKind.move && !root.pointer-down {
+                    root.hover-text = root.hovered(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
                 if event.kind == PointerEventKind.up && root.pressed-left && !root.click-moved {
                     root.clicked(self.mouse-x / 1px, self.mouse-y / 1px, root.click-control, root.double-click ? 2 : 1);
                 }
-                if event.kind == PointerEventKind.cancel { root.pressed-left = false; root.cancelled(); }
+                if event.kind == PointerEventKind.up { root.pointer-down = false; }
+                if event.kind == PointerEventKind.cancel { root.pointer-down = false; root.pressed-left = false; root.hide-hover(); root.cancelled(); }
             }
             double-clicked => { root.double-click = true; }
-            scroll-event(event) => { root.wheel(self.mouse-x / 1px,self.mouse-y / 1px,event.delta-x / 1px,event.delta-y / 1px,event.modifiers.control); accept }
+            scroll-event(event) => {
+                root.hide-hover();
+                root.wheel(self.mouse-x / 1px,self.mouse-y / 1px,event.delta-x / 1px,event.delta-y / 1px,event.modifiers.control);
+                accept
+            }
         }
+    }
+    CanvasTooltip {
+        width: parent.width; height: parent.height;
+        text: root.hover-text; pointer-x: pointer.mouse-x; pointer-y: pointer.mouse-y;
     }
 }

@@ -1,8 +1,8 @@
 use family_tree_creator::{
     application::{DocumentRepository, DocumentSession, RepositoryError},
     domain::{
-        DomainCommand, PersonDraft, TreeDocument,
-        date::{DateValue, HistoricalDate},
+        DomainCommand, EventDraft, PersonDraft, TreeDocument,
+        date::{Calendar, DateQualifier, DateValue, HistoricalDate},
     },
     presentation::{AppController, FileDialogPort, MainWindow},
 };
@@ -268,8 +268,89 @@ impl DocumentRepository for Repository {
         Ok(())
     }
 }
+fn timeline_groups_events_by_recorded_year() {
+    let mut doc = TreeDocument::default();
+    let mut person = PersonDraft::named("Ancestor");
+    person.birth = Some(HistoricalDate::exact(DateValue::year(1900)));
+    doc.apply(DomainCommand::AddPerson(person)).unwrap();
+    let add_event = |doc: &mut TreeDocument, name, occurred| {
+        let mut draft = EventDraft::named(name);
+        draft.occurred = occurred;
+        doc.apply(DomainCommand::AddEvent(draft)).unwrap().created[0]
+    };
+    let fair = add_event(
+        &mut doc,
+        "World fair",
+        Some(HistoricalDate::exact(DateValue::year(1950))),
+    );
+    add_event(
+        &mut doc,
+        "Air show",
+        Some(HistoricalDate::exact(DateValue::year(1950))),
+    );
+    add_event(
+        &mut doc,
+        "Expedition",
+        Some(
+            HistoricalDate::new(
+                DateQualifier::Range,
+                DateValue::year(2200),
+                Some(DateValue::year(2260)),
+                Calendar::Unspecified,
+            )
+            .unwrap(),
+        ),
+    );
+    add_event(&mut doc, "Undated gathering", None);
+
+    let controller = AppController::new(DocumentSession::open(Repository(doc), "test").unwrap());
+    let window = MainWindow::new().unwrap();
+    controller.bind(&window);
+    assert!(window.get_timeline_range_end().parse::<i32>().unwrap() >= 2260);
+    assert!(window.get_timeline_show_events());
+    window.invoke_workbench_view_requested(true);
+    window.set_timeline_show_events(false);
+    window.invoke_workbench_view_requested(false);
+    window.invoke_workbench_view_requested(true);
+    assert!(!window.get_timeline_show_events());
+    window.set_timeline_show_events(true);
+    let markers = window.get_timeline_event_markers();
+    assert_eq!(
+        markers.iter().map(|event| event.year).collect::<Vec<_>>(),
+        [1950, 2200]
+    );
+    let ranged = markers.row_data(1).unwrap();
+    assert!(ranged.details.contains("Expedition"));
+    assert!(ranged.details.contains("2260"));
+
+    window.invoke_timeline_range_selected("1950".into(), "2000".into());
+    assert_eq!(markers.row_count(), 1);
+    let first = markers.row_data(0).unwrap();
+    assert_eq!(first.position, 0.0);
+    assert_eq!(first.details, "1950\nAir show\nWorld fair");
+
+    window.invoke_workbench_filter("no matching person".into(), 0, 0);
+    assert_eq!(window.get_timeline_rows().row_count(), 0);
+    assert_eq!(markers.row_count(), 1);
+    let builds = controller.workbench_builds();
+    window.invoke_timeline_probe_selected(1950);
+    assert_eq!(window.get_timeline_event_details(), first.details);
+    window.invoke_timeline_probe_selected(1951);
+    assert!(window.get_timeline_event_details().is_empty());
+    assert_eq!(controller.workbench_builds(), builds);
+
+    controller.select_event(fair).unwrap();
+    controller.edit_event(|event| event.name = "International fair".into());
+    controller.apply_event().unwrap();
+    assert_eq!(
+        markers.row_data(0).unwrap().details,
+        "1950\nAir show\nInternational fair"
+    );
+}
+
 #[test]
 fn timeline_filter_selection_apply_and_invalid_range_use_existing_transactions() {
+    timeline_groups_events_by_recorded_year();
     toolbar_zoom_keeps_the_canvas_center_and_draft();
     toolbar_creation_preserves_source_section_when_retained_draft_is_canceled();
     workbench_opens_on_the_tree_without_changing_the_document();

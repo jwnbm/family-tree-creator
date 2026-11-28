@@ -1,19 +1,19 @@
 //! Explorer and timeline models cached independently of canvas pointer updates.
 use super::{
-    AppController, PersonRowVm, TimelineRow, TimelineTick,
+    AppController, PersonRowVm, TimelineEventMarker, TimelineRow, TimelineTick,
     timeline::{EndpointKind, ProbeStatus, TimelineRange, probe_status, project_person},
 };
 use crate::{
     application::DocumentRepository,
     core::i18n::Language,
     domain::{
-        Person,
+        Event, Person,
         date::{Calendar, DatePrecision, DateQualifier, DateValue, HistoricalDate},
         layout::generation::assign_generations,
     },
 };
-use slint::{Model, VecModel, Weak};
-use std::{cell::RefCell, rc::Rc};
+use slint::{Model, SharedString, VecModel, Weak};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 type CacheKey = (u64, Language, String, i32, i32, TimelineRange);
 pub(super) struct WorkbenchState {
@@ -23,10 +23,13 @@ pub(super) struct WorkbenchState {
     range: TimelineRange,
     probe: i32,
     cached: Option<CacheKey>,
+    cached_events: Option<(u64, Language, TimelineRange)>,
     builds: usize,
     people: Rc<VecModel<PersonRowVm>>,
     rows: Rc<VecModel<TimelineRow>>,
     ticks: Rc<VecModel<TimelineTick>>,
+    event_markers: Rc<VecModel<TimelineEventMarker>>,
+    event_details: BTreeMap<i32, SharedString>,
 }
 impl Default for WorkbenchState {
     fn default() -> Self {
@@ -37,10 +40,13 @@ impl Default for WorkbenchState {
             range: TimelineRange::new(1900, 2030).unwrap(),
             probe: 1980,
             cached: None,
+            cached_events: None,
             builds: 0,
             people: Default::default(),
             rows: Default::default(),
             ticks: Default::default(),
+            event_markers: Default::default(),
+            event_details: BTreeMap::new(),
         }
     }
 }
@@ -249,6 +255,55 @@ fn row(person: &Person, range: TimelineRange, language: Language) -> TimelineRow
         note: note.into(),
     }
 }
+
+fn event_markers<'a>(
+    events: impl IntoIterator<Item = &'a Event>,
+    range: TimelineRange,
+    language: Language,
+) -> Vec<TimelineEventMarker> {
+    let mut by_year = BTreeMap::new();
+    for event in events {
+        let Some(date) = event.occurred.filter(|date| date.validate().is_ok()) else {
+            continue;
+        };
+        let Some(start) = date.start else {
+            continue;
+        };
+        let Some(position) = range.visible_position(start.year) else {
+            continue;
+        };
+        let (_, entries) = by_year
+            .entry(start.year)
+            .or_insert((position as f32, Vec::new()));
+        let name = if event.name.trim().is_empty() {
+            text(language, "名称未設定のイベント", "Unnamed event")
+        } else {
+            event.name.clone()
+        };
+        let label = match date.qualifier {
+            DateQualifier::Exact => name.clone(),
+            _ => format!("{name} ({})", date_label(Some(date), language)),
+        };
+        entries.push((start, name, event.id, label));
+    }
+    by_year
+        .into_iter()
+        .map(|(year, (position, mut entries))| {
+            entries.sort_unstable();
+            let mut details = year_label(year, language);
+            for (_, _, _, label) in entries {
+                details.push('\n');
+                details.push_str(&label);
+            }
+            TimelineEventMarker {
+                year,
+                position,
+                details: details.into(),
+            }
+        })
+        .collect()
+}
+
 fn publish<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
     while model.row_count() > rows.len() {
         model.remove(model.row_count() - 1);
@@ -274,6 +329,7 @@ impl<R: DocumentRepository> AppController<R> {
         window.set_filtered_people(state.people.clone().into());
         window.set_timeline_rows(state.rows.clone().into());
         window.set_timeline_ticks(state.ticks.clone().into());
+        window.set_timeline_event_markers(state.event_markers.clone().into());
         drop(state);
         let c = self.clone();
         window.on_workbench_view_requested(move |timeline| c.request_workbench_view(timeline));
@@ -328,17 +384,18 @@ impl<R: DocumentRepository> AppController<R> {
         let c = self.clone();
         window.on_timeline_fit(move || {
             let session = c.session.borrow();
-            let mut years = vec![];
-            for p in session.document().persons.values() {
-                for d in [p.birth, p.death].into_iter().flatten() {
-                    for v in [d.start, d.end].into_iter().flatten() {
-                        years.push(v.year)
-                    }
-                }
-                if let Some(y) = p.alive_confirmed_year {
-                    years.push(y)
-                }
-            }
+            let doc = session.document();
+            let years: Vec<_> = doc
+                .persons
+                .values()
+                .flat_map(|person| [person.birth, person.death])
+                .chain(doc.events.values().map(|event| event.occurred))
+                .flatten()
+                .flat_map(|date| [date.start, date.end])
+                .flatten()
+                .map(|value| value.year)
+                .chain(doc.persons.values().filter_map(|p| p.alive_confirmed_year))
+                .collect();
             if let (Some(&lo), Some(&hi)) = (years.iter().min(), years.iter().max()) {
                 let padding = ((i64::from(hi) - i64::from(lo)) / 20)
                     .max(5)
@@ -364,6 +421,7 @@ impl<R: DocumentRepository> AppController<R> {
         state.range = TimelineRange::new(1900, 2030).unwrap();
         state.probe = 1980;
         state.cached = None;
+        state.cached_events = None;
         drop(state);
         if let Some(window) = self.window.borrow().as_ref().and_then(Weak::upgrade) {
             window.set_people_query("".into());
@@ -381,6 +439,16 @@ impl<R: DocumentRepository> AppController<R> {
         let doc = session.document();
         let language = self.settings.borrow().language;
         let mut state = self.workbench_state.borrow_mut();
+        let event_key = (session.revision(), language, state.range);
+        if state.cached_events != Some(event_key) {
+            let markers = event_markers(doc.events.values(), state.range, language);
+            state.event_details = markers
+                .iter()
+                .map(|marker| (marker.year, marker.details.clone()))
+                .collect();
+            publish(&state.event_markers, markers);
+            state.cached_events = Some(event_key);
+        }
         let key = (
             session.revision(),
             language,
@@ -469,6 +537,13 @@ impl<R: DocumentRepository> AppController<R> {
         window.set_timeline_range_end(state.range.end.to_string().into());
         window.set_timeline_probe_year(state.probe);
         window.set_timeline_probe_label(year_label(state.probe, language).into());
+        window.set_timeline_event_details(
+            state
+                .event_details
+                .get(&state.probe)
+                .cloned()
+                .unwrap_or_default(),
+        );
         window.set_timeline_probe_position(
             ((f64::from(state.probe) - f64::from(state.range.start))
                 / (f64::from(state.range.end) - f64::from(state.range.start))) as f32,

@@ -912,3 +912,15 @@ msgstr "Select a connection or add a new connection."
 
 msgid "OK applies the name and selected people to the family tree."
 msgstr "OK applies the name and selected people to the family tree."
+
+msgid "Select all canvas items"
+msgstr "Select all canvas items"
+
+msgid "Select group members"
+msgstr "Select group members"
+
+msgid "Show events"
+msgstr "Show events"
+
+msgid "No dated events in this range."
+msgstr "No dated events in this range."

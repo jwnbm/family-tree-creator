@@ -1,8 +1,9 @@
 import { HistoryLineEdit } from "history-text-input.slint";
-import { ListView, ScrollView, Slider } from "std-widgets.slint";
+import { CheckBox, ListView, ScrollView, Slider } from "std-widgets.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 import { ThemedButton } from "themed-button.slint";
 export struct TimelineTick { position: float, label: string }
+export struct TimelineEventMarker { year: int, position: float, details: string }
 export struct TimelineRow {
     id: string, name: string, dates: string, birth-label: string, death-label: string,
     birth-position: float, death-position: float, birth-visible: bool, death-visible: bool,
@@ -25,6 +26,9 @@ component Hatching inherits Rectangle {
 export component PersonTimeline inherits Rectangle {
     in property <[TimelineRow]> rows;
     in property <[TimelineTick]> ticks;
+    in property <[TimelineEventMarker]> event-markers;
+    in property <string> event-details;
+    in-out property <bool> show-events: true;
     in property <string> selected-id;
     in-out property <string> range-start;
     in-out property <string> range-end;
@@ -34,6 +38,13 @@ export component PersonTimeline inherits Rectangle {
     in property <float> probe-position;
     in property <string> details;
     in property <bool> enabled: true;
+    private property <int> hovered-event-index: -1;
+    private property <int> hovered-event-year;
+    private property <string> displayed-event-details: !root.show-events ? ""
+        : (root.hovered-event-index >= 0 && root.hovered-event-index < root.event-markers.length
+            && root.event-markers[root.hovered-event-index].year == root.hovered-event-year
+            ? root.event-markers[root.hovered-event-index].details : root.event-details);
+    changed show-events => { root.hovered-event-index = -1; }
     callback selected(string);
     callback range-selected(string,string);
     callback fit();
@@ -45,7 +56,11 @@ export component PersonTimeline inherits Rectangle {
         Rectangle {
             height: 76px; background: AppSettings.inspector-background;
             VerticalLayout { padding: 8px; spacing: 4px;
-                Text { text: @tr("Person timeline") + " · " + root.rows.length; color: AppSettings.foreground; font-weight: 600; font-size: 15px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: @tr("Person timeline") + " · " + root.rows.length; color: AppSettings.foreground; font-weight: 600; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    CheckBox { text: @tr("Show events"); checked <=> root.show-events; enabled: root.enabled; }
+                }
                 HorizontalLayout { spacing: 6px;
                     Text { text: @tr("Years"); color: AppSettings.foreground; vertical-alignment: center; }
                     HistoryLineEdit { width: 78px; text <=> root.range-start; accessible-label: @tr("Start year"); enabled: root.enabled; }
@@ -65,6 +80,48 @@ export component PersonTimeline inherits Rectangle {
             Text { x: 8px; width: 130px; height: parent.height; text: @tr("Person / dates"); color: AppSettings.foreground; vertical-alignment: center; font-size: 11px; }
             Rectangle { x: 150px; width: max(1px,parent.width - 160px); height: parent.height;
                 for tick in root.ticks : Text { x: min(parent.width - 46px,max(0px,tick.position * parent.width - 23px)); width: 46px; height: parent.height; text: tick.label; color: AppSettings.foreground; font-size: 10px; vertical-alignment: center; horizontal-alignment: center; }
+            }
+        }
+        if root.show-events : Rectangle {
+            height: 28px; background: AppSettings.panel-background;
+            Text { x: 8px; width: 130px; height: parent.height; text: @tr("Events"); color: AppSettings.foreground; vertical-alignment: center; font-size: 11px; }
+            event-plot := Rectangle {
+                x: 150px; width: max(1px,parent.width - 160px); height: parent.height; clip: true;
+                if root.event-markers.length == 0 : Text { width: parent.width; height: parent.height; text: @tr("No dated events in this range."); color: AppSettings.foreground; vertical-alignment: center; font-size: 11px; overflow: elide; }
+                if root.event-markers.length > 0 : Rectangle { width: parent.width; height: 1px; y: parent.height / 2; background: AppSettings.border-color; }
+                for event[index] in root.event-markers : Rectangle {
+                    private property <length> center: event.position * event-plot.width;
+                    private property <length> left-boundary: index == 0 ? 0px
+                        : (root.event-markers[index - 1].position * event-plot.width + self.center) / 2;
+                    private property <length> right-boundary: index + 1 == root.event-markers.length ? event-plot.width
+                        : (root.event-markers[index + 1].position * event-plot.width + self.center) / 2;
+                    x: max(self.left-boundary, self.center - 8px);
+                    width: min(self.right-boundary, self.center + 8px) - self.x;
+                    height: parent.height;
+                    accessible-role: button;
+                    accessible-label: event.details;
+                    accessible-action-default => { if root.enabled { root.probe-selected(event.year); } }
+                    Rectangle {
+                        x: min(event-plot.width - self.width, max(0px, parent.center - self.width / 2)) - parent.x;
+                        y: (parent.height - self.height) / 2;
+                        width: marker-touch.has-hover || event.year == root.probe-year ? 10px : 7px;
+                        height: self.width; border-radius: self.width / 2;
+                        background: AppSettings.accent;
+                    }
+                    marker-touch := TouchArea {
+                        enabled: root.enabled;
+                        mouse-cursor: pointer;
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.hovered-event-year = event.year;
+                                root.hovered-event-index = index;
+                            } else if root.hovered-event-index == index {
+                                root.hovered-event-index = -1;
+                            }
+                        }
+                        clicked => { root.probe-selected(event.year); }
+                    }
+                }
             }
         }
         ListView {
@@ -108,7 +165,13 @@ export component PersonTimeline inherits Rectangle {
             }
         }
         Rectangle { height: 88px; background: AppSettings.inspector-background;
-            ScrollView { Text { text: root.details; color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; } }
+            ScrollView {
+                VerticalLayout {
+                    spacing: 4px;
+                    if root.displayed-event-details != "" : Text { text: root.displayed-event-details; color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; }
+                    Text { text: root.details; color: AppSettings.foreground; wrap: word-wrap; font-size: 11px; }
+                }
+            }
         }
     }
 }

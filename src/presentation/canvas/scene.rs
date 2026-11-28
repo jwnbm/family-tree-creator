@@ -105,6 +105,13 @@ impl SceneBuilder {
                 },
             })
     }
+    pub(super) fn node_rect(&self, node: NodeId) -> Option<Rect> {
+        match node {
+            NodeId::Person(id) => self.snapshot.persons.get(&id),
+            NodeId::Event(id) => self.snapshot.events.get(&id),
+        }
+        .map(|node| node.rect)
+    }
 
     /// UUID-only moves choose a Person before an Event when their UUIDs collide.
     /// `update_node` allows the caller to disambiguate. Unknown IDs are ignored.
@@ -188,6 +195,15 @@ impl SceneBuilder {
     /// their offscreen endpoint nodes stay culled. Results are deterministic by UUID,
     /// with edges following the layout's stable order.
     pub fn build(&self, viewport: &Viewport, selected: &[Uuid]) -> VisibleScene {
+        self.build_with_selection(viewport, selected, true)
+    }
+
+    pub(super) fn build_with_selection(
+        &self,
+        viewport: &Viewport,
+        selected: &[Uuid],
+        pin_selection: bool,
+    ) -> VisibleScene {
         let detail = SceneDetail::for_zoom(viewport.zoom);
         let region = viewport.buffered_world_rect();
         let selected: BTreeSet<_> = selected.iter().copied().collect();
@@ -203,18 +219,20 @@ impl SceneBuilder {
         let mut groups = region
             .map(|rect| self.groups.intersecting(rect))
             .unwrap_or_default();
-        for &id in &selected {
-            if self.snapshot.persons.contains_key(&id) {
-                persons.insert(id);
-            }
-            if self.snapshot.events.contains_key(&id) {
-                events.insert(id);
-            }
-            if self.snapshot.groups.contains_key(&id) {
-                groups.insert(id);
-            }
-            if let Some(relation) = self.relation_edges.get(&id) {
-                edges.extend(relation);
+        if pin_selection {
+            for &id in &selected {
+                if self.snapshot.persons.contains_key(&id) {
+                    persons.insert(id);
+                }
+                if self.snapshot.events.contains_key(&id) {
+                    events.insert(id);
+                }
+                if self.snapshot.groups.contains_key(&id) {
+                    groups.insert(id);
+                }
+                if let Some(relation) = self.relation_edges.get(&id) {
+                    edges.extend(relation);
+                }
             }
         }
         for node in persons

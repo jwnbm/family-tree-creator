@@ -1,6 +1,9 @@
 //! Controller-owned gesture and ordered selection policy; no document mutation.
 use super::{Viewport, VisibleScene};
-use crate::domain::{geometry::Point, layout::EdgeKind};
+use crate::domain::{
+    geometry::Point,
+    layout::{EdgeKind, NodeId},
+};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub enum CanvasTarget {
 #[derive(Debug, Clone)]
 pub struct CanvasInteraction {
     people: Vec<Uuid>,
+    events: Vec<Uuid>,
+    bulk_selection: bool,
     target: Option<CanvasTarget>,
     pan_pointer: Option<Point>,
     drag: Option<crate::application::move_entities::EntityDrag>,
@@ -27,6 +32,8 @@ impl Default for CanvasInteraction {
     fn default() -> Self {
         Self {
             people: vec![],
+            events: vec![],
+            bulk_selection: false,
             target: None,
             pan_pointer: None,
             drag: None,
@@ -66,6 +73,24 @@ impl CanvasInteraction {
     pub fn selected_people(&self) -> &[Uuid] {
         &self.people
     }
+    pub(super) fn selected_events(&self) -> &[Uuid] {
+        &self.events
+    }
+    pub(super) fn movable_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.people
+            .iter()
+            .copied()
+            .map(NodeId::Person)
+            .chain(self.events.iter().copied().map(NodeId::Event))
+    }
+    pub(super) fn select_many(&mut self, people: Vec<Uuid>, events: Vec<Uuid>) {
+        self.people = people;
+        self.events = events;
+        self.bulk_selection = true;
+    }
+    pub(super) fn is_bulk_selection(&self) -> bool {
+        self.bulk_selection
+    }
     /// Whether a detached node move is in progress.
     pub fn is_dragging(&self) -> bool {
         self.drag.is_some()
@@ -74,6 +99,7 @@ impl CanvasInteraction {
     /// Remove selections whose document records no longer exist after history movement.
     pub fn reconcile_selection(&mut self, document: &crate::domain::TreeDocument) {
         self.people.retain(|id| document.persons.contains_key(id));
+        self.events.retain(|id| document.events.contains_key(id));
         let valid = self.target.is_some_and(|target| match target {
             CanvasTarget::Person(id) => document.persons.contains_key(&id),
             CanvasTarget::Event(id) => document.events.contains_key(&id),
@@ -92,6 +118,11 @@ impl CanvasInteraction {
         self.target
     }
     pub fn select(&mut self, target: Option<CanvasTarget>, control: bool) {
+        self.bulk_selection = false;
+        self.events.clear();
+        if let Some(CanvasTarget::Event(id)) = target {
+            self.events.push(id);
+        }
         if let Some(CanvasTarget::Person(id)) = target {
             if control {
                 if let Some(index) = self.people.iter().position(|item| *item == id) {

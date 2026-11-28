@@ -381,6 +381,126 @@ fn bound_callbacks_navigate_select_guard_and_reuse_buffered_scene() {
     );
     canvas_hits_typed_relations_events_groups_and_guards_hidden_relation_drafts();
     canvas_draft_apply_is_atomic_and_warning_resumes(&window);
+    bulk_selection_moves_together_and_hover_respects_visibility(&window);
+}
+
+fn bulk_selection_moves_together_and_hover_respects_visibility(
+    window: &family_tree_creator::presentation::MainWindow,
+) {
+    use family_tree_creator::{
+        application::DocumentSession,
+        domain::{DomainCommand, EventDraft, PersonDraft, TreeDocument, VisualGroupDraft},
+        infrastructure::sqlite_v2::SqliteDocumentRepository,
+        presentation::{AppController, HistoryAction},
+    };
+    use slint::{ComponentHandle, Model};
+
+    let mut document = TreeDocument::default();
+    let mut add = |command| document.apply(command).unwrap().created[0];
+    let mut person = PersonDraft::named("Member");
+    person.position = Point { x: 100.0, y: 100.0 };
+    person.memo = "Person memo".into();
+    let member = add(DomainCommand::AddPerson(person));
+    let mut person = PersonDraft::named("Other");
+    person.position = Point {
+        x: 9000.0,
+        y: 100.0,
+    };
+    let other = add(DomainCommand::AddPerson(person));
+    let mut event = EventDraft::named("Meeting");
+    event.position = Point { x: 280.0, y: 200.0 };
+    let event = add(DomainCommand::AddEvent(event));
+    let group = add(DomainCommand::AddVisualGroup(VisualGroupDraft::named(
+        "Family",
+    )));
+    document
+        .apply(DomainCommand::AddVisualGroupMember {
+            group,
+            person: member,
+        })
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bulk.sqlite");
+    let repository = SqliteDocumentRepository::new();
+    use family_tree_creator::application::DocumentRepository;
+    repository.save(&path, &document).unwrap();
+    let controller = AppController::new(DocumentSession::open(repository, &path).unwrap())
+        .with_settings_locations(family_tree_creator::application::SettingsLocations::new(
+            None,
+            dir.path().to_path_buf(),
+        ));
+    controller.bind(window);
+    controller.set_canvas_grid(true, 25.0, false);
+    controller.set_canvas_viewport(Viewport {
+        size: Size {
+            width: 550.0,
+            height: 400.0,
+        },
+        ..Viewport::default()
+    });
+
+    let hover = window.invoke_canvas_hovered(105.0, 105.0);
+    assert!(hover.contains("Member") && hover.contains("Person memo"));
+    assert!(
+        window
+            .invoke_canvas_hovered(285.0, 205.0)
+            .contains("Meeting")
+    );
+    window.invoke_canvas_layers_changed(true, true, true, false);
+    assert!(window.invoke_canvas_hovered(285.0, 205.0).is_empty());
+    window.invoke_canvas_layers_changed(true, true, true, true);
+
+    let region = window.get_canvas_groups().row_data(0).unwrap();
+    window.invoke_canvas_clicked(region.label_x + 2.0, region.label_y + 2.0, false, 1);
+    assert_eq!(controller.selected_group(), Some(group));
+    window.invoke_canvas_select_group();
+    assert_eq!(controller.canvas_selected_people(), vec![member]);
+    window.invoke_canvas_nudge(1, 0);
+    assert_eq!(
+        controller.relationship_document().persons[&member]
+            .position
+            .x,
+        101.0
+    );
+    controller.request_history(HistoryAction::Undo).unwrap();
+    assert_eq!(controller.relationship_document(), document);
+
+    use slint::platform::{Key, PointerEventButton, WindowEvent};
+    let point = slint::LogicalPosition::new(430.0, 360.0);
+    window.window().dispatch_event(WindowEvent::PointerPressed {
+        position: point,
+        button: PointerEventButton::Left,
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: point,
+            button: PointerEventButton::Left,
+        });
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: "a".into() });
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: "a".into() });
+    window.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
+    assert_eq!(controller.canvas_selected_people().len(), 2);
+    assert_eq!(window.get_canvas_people().row_count(), 1);
+    assert!(window.get_canvas_events().row_data(0).unwrap().selected);
+    window.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::UpArrow.into(),
+    });
+    let moved = controller.relationship_document();
+    assert_eq!(moved.persons[&member].position.y, 99.0);
+    assert_eq!(moved.persons[&other].position.y, 99.0);
+    assert_eq!(moved.events[&event].position.y, 199.0);
+    controller.request_history(HistoryAction::Undo).unwrap();
+    assert_eq!(controller.relationship_document(), document);
 }
 
 #[derive(Default)]

@@ -14,8 +14,8 @@ import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "globals/notice-messages.slint";
 import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, SpinBox, Palette } from "std-widgets.slint";
-import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
-export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
+import { PersonTimeline, TimelineEventMarker, TimelineRow, TimelineTick } from "components/person-timeline.slint";
+export { TimelineEventMarker, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 import { ContentUi, ContentErrorCode, PersonPickerKind } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
 import { EventEditor } from "components/event-editor.slint";
@@ -54,6 +54,9 @@ export component MainWindow inherits Window {
     in property <[PersonRowVm]> filtered-people;
     in property <[TimelineRow]> timeline-rows;
     in property <[TimelineTick]> timeline-ticks;
+    in property <[TimelineEventMarker]> timeline-event-markers;
+    in property <string> timeline-event-details;
+    in-out property <bool> timeline-show-events: true;
     in property <[string]> generation-labels;
     in-out property <bool> timeline-view: false;
     in-out property <bool> list-visible: false;
@@ -99,6 +102,11 @@ export component MainWindow inherits Window {
     callback canvas-clicked(float, float, bool, int);
     callback canvas-wheel(float, float, float, float, bool);
     callback canvas-cancelled();
+    callback canvas-select-all();
+    callback canvas-select-group();
+    callback canvas-nudge(int, int);
+    callback canvas-hovered(float, float) -> string;
+    in property <bool> canvas-group-selection-available;
     callback canvas-fit();
     callback canvas-zoom-selected(int);
     callback canvas-grid-changed(bool, float, bool);
@@ -226,6 +234,9 @@ export component MainWindow inherits Window {
             title: @tr("Edit");
             MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(0); } }
             MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(1); } }
+            MenuSeparator {}
+            MenuItem { title: @tr("Select all canvas items") + " (Ctrl+A)"; enabled: root.canvas-visible && !root.modal-active; activated => { root.canvas-select-all(); } }
+            MenuItem { title: @tr("Select group members") + " (Ctrl+Shift+A)"; enabled: root.canvas-visible && root.canvas-group-selection-available && !root.modal-active; activated => { root.canvas-select-group(); } }
             MenuSeparator {}
             MenuItem { title: @tr("Add person"); enabled: !root.modal-active; activated => { root.person-new(); } }
             MenuItem { title: @tr("Add visual group"); enabled: !root.modal-active; activated => { ContentUi.group-new(); } }
@@ -375,6 +386,8 @@ export component MainWindow inherits Window {
                     if root.selected-section == 0 && root.timeline-view : PersonTimeline {
                         vertical-stretch: 1;
                         rows: root.timeline-rows; ticks: root.timeline-ticks; selected-id: root.selected-person-id;
+                        event-markers: root.timeline-event-markers; event-details: root.timeline-event-details;
+                        show-events <=> root.timeline-show-events;
                         range-start <=> root.timeline-range-start; range-end <=> root.timeline-range-end;
                         range-error: root.timeline-range-error; probe-year: root.timeline-probe-year;
                         probe-label: root.timeline-probe-label; probe-position: root.timeline-probe-position;
@@ -405,6 +418,10 @@ export component MainWindow inherits Window {
                         clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
                         wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
                         cancelled => { root.canvas-cancelled(); }
+                        select-all => { root.canvas-select-all(); }
+                        select-group => { root.canvas-select-group(); }
+                        nudge(dx,dy) => { root.canvas-nudge(dx,dy); }
+                        hovered(x,y) => { root.canvas-hovered(x,y) }
                     }
                 }
             }

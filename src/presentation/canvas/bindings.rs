@@ -3,6 +3,7 @@ use super::{
     LayerVisibility, SceneBuilder, SceneDetail, Viewport, VisibleScene,
     interaction::{CanvasInteraction, CanvasTarget, hit_test},
     rendering::{PhotoCache, layout_hints, render},
+    tooltip,
 };
 use crate::presentation::{
     AppController, CanvasEdge, CanvasEvent, CanvasGroup, CanvasPerson, ContentError,
@@ -11,6 +12,7 @@ use crate::presentation::{
 use crate::{
     application::DocumentRepository,
     domain::{
+        DomainCommand, TreeDocument,
         geometry::{Point, Rect, Size},
         layout::{EdgeKind, LayoutEngine, NodeId},
     },
@@ -32,11 +34,11 @@ pub(in crate::presentation) struct CanvasState {
     layers: LayerVisibility,
     projected: Option<Viewport>,
     selected: Vec<uuid::Uuid>,
+    bulk_selection: bool,
     target: Option<CanvasTarget>,
     builds: usize,
     index_builds: usize,
-    drag_rects: BTreeMap<uuid::Uuid, Rect>,
-    drag_event: bool,
+    drag_rects: BTreeMap<uuid::Uuid, (NodeId, Rect)>,
     suppress_click: bool,
     down_pointer: Option<Point>,
     photos: PhotoCache,
@@ -44,6 +46,24 @@ pub(in crate::presentation) struct CanvasState {
     events: Rc<VecModel<CanvasEvent>>,
     groups: Rc<VecModel<CanvasGroup>>,
     edges: Rc<VecModel<CanvasEdge>>,
+}
+
+fn movable_position(document: &TreeDocument, node: NodeId) -> Option<(uuid::Uuid, Point)> {
+    match node {
+        NodeId::Person(id) => document
+            .persons
+            .get(&id)
+            .map(|person| (id, person.position)),
+        NodeId::Event(id) => document.events.get(&id).map(|event| (id, event.position)),
+    }
+}
+
+impl CanvasState {
+    fn movable_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.interaction
+            .movable_nodes()
+            .filter(|node| self.layers.events || matches!(node, NodeId::Person(_)))
+    }
 }
 
 impl<R: DocumentRepository> AppController<R> {
@@ -67,7 +87,7 @@ impl<R: DocumentRepository> AppController<R> {
     fn preview_canvas_move(&self, positions: &BTreeMap<uuid::Uuid, Point>) {
         let mut state = self.canvas_state.borrow_mut();
         for (&id, position) in positions {
-            let Some(original) = state.drag_rects.get(&id).copied() else {
+            let Some((node, original)) = state.drag_rects.get(&id).copied() else {
                 continue;
             };
             let rect = Rect {
@@ -76,11 +96,6 @@ impl<R: DocumentRepository> AppController<R> {
                     x: position.x + original.max.x - original.min.x,
                     y: position.y + original.max.y - original.min.y,
                 },
-            };
-            let node = if state.drag_event {
-                NodeId::Event(id)
-            } else {
-                NodeId::Person(id)
             };
             if let Some(builder) = state.builder.as_mut() {
                 builder.update_node(node, rect);
@@ -109,7 +124,7 @@ impl<R: DocumentRepository> AppController<R> {
             let state = self.canvas_state.borrow();
             match target {
                 CanvasTarget::Person(id) => state.interaction.selected_people().contains(&id),
-                CanvasTarget::Event(_) => state.interaction.target() == Some(target),
+                CanvasTarget::Event(id) => state.interaction.selected_events().contains(&id),
                 _ => false,
             }
         };
@@ -119,46 +134,26 @@ impl<R: DocumentRepository> AppController<R> {
         let session = self.session.borrow();
         let document = session.document();
         let mut state = self.canvas_state.borrow_mut();
-        let (anchor, positions) = match target {
-            CanvasTarget::Person(id) => (
-                id,
-                state
-                    .interaction
-                    .selected_people()
-                    .iter()
-                    .filter_map(|id| document.persons.get(id).map(|p| (*id, p.position)))
-                    .collect(),
-            ),
-            CanvasTarget::Event(id) => (
-                id,
-                document
-                    .events
-                    .get(&id)
-                    .map(|e| BTreeMap::from([(id, e.position)]))
-                    .unwrap_or_default(),
-            ),
+        let anchor = match target {
+            CanvasTarget::Person(id) | CanvasTarget::Event(id) => id,
             _ => return,
         };
+        let positions = state
+            .movable_nodes()
+            .filter_map(|node| movable_position(document, node))
+            .collect();
         let zoom = state.viewport.zoom;
         let rects = state
-            .visible
+            .builder
             .as_ref()
-            .map(|scene| {
-                if matches!(target, CanvasTarget::Event(_)) {
-                    scene
-                        .events
-                        .iter()
-                        .filter(|n| positions.contains_key(&n.id))
-                        .map(|n| (n.id, n.rect))
-                        .collect()
-                } else {
-                    scene
-                        .nodes
-                        .iter()
-                        .filter(|n| positions.contains_key(&n.id))
-                        .map(|n| (n.id, n.rect))
-                        .collect()
-                }
+            .map(|builder| {
+                state
+                    .movable_nodes()
+                    .filter_map(|node| {
+                        let (id, _) = movable_position(document, node)?;
+                        builder.node_rect(node).map(|rect| (id, (node, rect)))
+                    })
+                    .collect::<BTreeMap<_, _>>()
             })
             .unwrap_or_default();
         if state
@@ -166,7 +161,6 @@ impl<R: DocumentRepository> AppController<R> {
             .begin_drag(anchor, pointer, zoom, positions)
         {
             state.drag_rects = rects;
-            state.drag_event = matches!(target, CanvasTarget::Event(_));
         }
     }
     fn finish_canvas_drag(&self, pointer: Point) {
@@ -182,39 +176,120 @@ impl<R: DocumentRepository> AppController<R> {
             self.preview_canvas_move(&positions);
         }
         let command = self.canvas_state.borrow_mut().interaction.finish_drag();
-        if let Some(crate::domain::DomainCommand::MoveEntities { positions }) = command {
-            let result =
-                self.session
-                    .borrow_mut()
-                    .apply(crate::domain::DomainCommand::MoveEntities {
-                        positions: positions.clone(),
-                    });
-            match result {
-                Ok(_) => {
-                    self.preview_canvas_move(&positions);
-                    self.canvas_state.borrow_mut().revision =
-                        Some(self.session.borrow().revision());
-                    self.rebase_moved_person_editor(&positions);
-                    self.rebase_moved_event_editor(&positions);
-                    self.sync_people_window(true);
-                }
-                Err(error) => {
-                    // The atomic command failed; discard the preview and reproject current state.
-                    self.canvas_state.borrow_mut().revision = None;
-                    self.record_canvas_move_error(error);
-                }
-            }
+        if let Some(DomainCommand::MoveEntities { positions }) = command {
+            self.commit_canvas_move(positions, true);
         } else {
             let positions = self
                 .canvas_state
                 .borrow()
                 .drag_rects
                 .iter()
-                .map(|(&id, rect)| (id, rect.min))
+                .map(|(&id, (_, rect))| (id, rect.min))
                 .collect();
             self.preview_canvas_move(&positions);
         }
         self.canvas_state.borrow_mut().drag_rects.clear();
+    }
+    fn commit_canvas_move(&self, positions: BTreeMap<uuid::Uuid, Point>, has_preview: bool) {
+        let result = self
+            .session
+            .borrow_mut()
+            .apply(DomainCommand::MoveEntities {
+                positions: positions.clone(),
+            });
+        match result {
+            Ok(_) => {
+                if has_preview {
+                    self.preview_canvas_move(&positions);
+                    self.canvas_state.borrow_mut().revision =
+                        Some(self.session.borrow().revision());
+                }
+                self.rebase_moved_person_editor(&positions);
+                self.rebase_moved_event_editor(&positions);
+                self.sync_people_window(true);
+            }
+            Err(error) => {
+                if has_preview {
+                    self.canvas_state.borrow_mut().revision = None;
+                }
+                self.record_canvas_move_error(error);
+            }
+        }
+    }
+    fn select_canvas_entities(&self, group_only: bool) {
+        if self.history_pending() || self.content_pending() || self.people_pending() {
+            return;
+        }
+        self.cancel_canvas_drag();
+        let session = self.session.borrow();
+        let document = session.document();
+        let mut state = self.canvas_state.borrow_mut();
+        let (people, events) = if group_only {
+            let Some(CanvasTarget::Group(group)) = state.interaction.target() else {
+                return;
+            };
+            if !state.layers.groups {
+                return;
+            }
+            (
+                document
+                    .visual_group_members
+                    .iter()
+                    .filter(|member| member.group == group)
+                    .map(|member| member.person)
+                    .collect(),
+                Vec::new(),
+            )
+        } else {
+            let events = if state.layers.events {
+                document.events.keys().copied().collect()
+            } else {
+                Vec::new()
+            };
+            (document.persons.keys().copied().collect(), events)
+        };
+        state.interaction.select_many(people, events);
+        state.selection_active = true;
+        drop(state);
+        drop(session);
+        self.sync_canvas();
+    }
+    fn nudge_canvas_entities(&self, dx: i32, dy: i32) {
+        if !matches!((dx, dy), (-1 | 1, 0) | (0, -1 | 1))
+            || self.history_pending()
+            || self.content_pending()
+            || self.people_pending()
+        {
+            return;
+        }
+        let positions = {
+            let state = self.canvas_state.borrow();
+            if state.down_pointer.is_some() {
+                return;
+            }
+            let step = if state.interaction.snap {
+                state.interaction.grid_size()
+            } else {
+                1.0
+            };
+            let session = self.session.borrow();
+            state
+                .movable_nodes()
+                .filter_map(|node| movable_position(session.document(), node))
+                .map(|(id, position)| {
+                    (
+                        id,
+                        Point {
+                            x: position.x + step * dx as f32,
+                            y: position.y + step * dy as f32,
+                        },
+                    )
+                })
+                .collect::<BTreeMap<_, _>>()
+        };
+        if !positions.is_empty() {
+            self.commit_canvas_move(positions, false);
+        }
     }
     pub fn set_canvas_grid(&self, show: bool, size: f32, snap: bool) {
         let mut state = self.canvas_state.borrow_mut();
@@ -474,6 +549,42 @@ impl<R: DocumentRepository> AppController<R> {
             controller.cancel_canvas_drag();
         });
         let controller = self.clone();
+        window.on_canvas_select_all(move || controller.select_canvas_entities(false));
+        let controller = self.clone();
+        window.on_canvas_select_group(move || controller.select_canvas_entities(true));
+        let controller = self.clone();
+        window.on_canvas_nudge(move |dx, dy| controller.nudge_canvas_entities(dx, dy));
+        let controller = self.clone();
+        window.on_canvas_hovered(move |x, y| {
+            let target = {
+                let state = controller.canvas_state.borrow();
+                if state.down_pointer.is_some()
+                    || !x.is_finite()
+                    || !y.is_finite()
+                    || x < 0.0
+                    || y < 0.0
+                    || x >= state.viewport.size.width
+                    || y >= state.viewport.size.height
+                {
+                    return Default::default();
+                }
+                state
+                    .visible
+                    .as_ref()
+                    .and_then(|scene| hit_test(scene, &state.viewport, Point { x, y }))
+            };
+            target
+                .map(|target| {
+                    tooltip::describe(
+                        target,
+                        controller.session.borrow().document(),
+                        controller.settings.borrow().language,
+                    )
+                    .into()
+                })
+                .unwrap_or_default()
+        });
+        let controller = self.clone();
         window.on_canvas_fit(move || controller.fit_canvas());
         let controller = self.clone();
         window.on_canvas_zoom_selected(move |percent| {
@@ -525,7 +636,12 @@ impl<R: DocumentRepository> AppController<R> {
         if state.selection_active {
             selected.clear();
             selected.extend_from_slice(state.interaction.selected_people());
+            selected.extend_from_slice(state.interaction.selected_events());
         }
+        window.set_canvas_group_selection_available(
+            state.layers.groups
+                && matches!(state.interaction.target(), Some(CanvasTarget::Group(_))),
+        );
         if let Some(target) = state.interaction.target() {
             match target {
                 CanvasTarget::Person(_) => {}
@@ -575,7 +691,9 @@ impl<R: DocumentRepository> AppController<R> {
         window.set_canvas_pan_x(viewport.pan.x);
         window.set_canvas_pan_y(viewport.pan.y);
         window.set_canvas_zoom(viewport.zoom);
+        let bulk_selection = state.interaction.is_bulk_selection();
         let recull = state.selected != selected
+            || state.bulk_selection != bulk_selection
             || state.target != state.interaction.target()
             || state.visible.as_ref().is_none_or(|scene| {
                 scene.detail != SceneDetail::for_zoom(viewport.zoom)
@@ -591,7 +709,7 @@ impl<R: DocumentRepository> AppController<R> {
                     }
             });
         if recull {
-            let mut scene = builder.build(&viewport, &selected);
+            let mut scene = builder.build_with_selection(&viewport, &selected, !bulk_selection);
             state.layers.apply(&mut scene);
             if let Some(CanvasTarget::Participation { event, person }) = state.interaction.target()
             {
@@ -601,6 +719,7 @@ impl<R: DocumentRepository> AppController<R> {
             }
             state.visible = Some(scene);
             state.selected = selected;
+            state.bulk_selection = bulk_selection;
             state.target = state.interaction.target();
             state.builds += 1;
         }

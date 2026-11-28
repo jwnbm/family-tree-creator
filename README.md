@@ -22,6 +22,8 @@ To register a group or connection, use New in its tab or the toolbar command, en
 
 The timeline places years horizontally and people vertically. All years fits the range. The focus-year slider and person selection reveal details. Signed inputs use `0` for 1 BCE and `-1` for 2 BCE.
 
+Show events adds markers aligned to the timeline. Events in the same year share a marker. Hover to see the events, or select a marker to focus that year. A ranged event appears at its start year, and All years includes its end year.
+
 Solid spans show certain intervals; hatching shows estimates. Unknown endpoints use short symbolic tails, and entirely unknown dates keep their row without a bar. About dates have no invented tolerance. Alive confirmation ends at an explicitly recorded year; missing death alone never implies alive. The axis uses source calendar years without calendar conversion or exact age calculation. The View menu controls List, inspector visibility, operation logs, compact mode and display layers. Open Settings from the Tools menu or the toolbar. The General tab contains language and theme settings, while the Display tab contains grid and name direction settings. Close or Esc returns to the current view with pending edits preserved. Hidden layers also lose their pointer targets. Switching tree/timeline for the same person, toggling the list and searching preserve drafts and do not edit the document; changing editor sections still resolves pending edits.
 
 Basic forms and common actions remain visible and become disabled when no record is selected or a confirmation is pending. UI specific to a feature, such as tab contents, custom relationship labels, range end dates and group colors, appears when needed.
@@ -37,6 +39,8 @@ Saving retains history, and returning to the saved document content clears the u
 Use File > New, add people in the person editor and Apply each edit. Add parentages and unions, visual groups and events through the editors; an event participation can point either way or use a plain line. Drag people/events on the canvas, Ctrl-click for multi-selection, Ctrl+wheel to zoom, and use Fit or double-click to fit the scene. Settings provide Japanese/English, default/dark/high-contrast themes, grid visibility, spacing, Snap and horizontal/vertical names. Name direction applies to every person in all family trees without changing project files. Photos are imported into project media, not left dependent on their original filesystem paths.
 
 File > Save / Save as writes SQLite v2 projects (`.sqlite`). New/Open/Save/Save as shortcuts are Ctrl+N/Ctrl+O/Ctrl+S/Ctrl+Shift+S. Dirty editors use Apply/Discard/Cancel decisions. Always test with copies of real projects.
+
+With the canvas focused, Ctrl+A selects all people and visible events. Select a group's label or border and press Ctrl+Shift+A to select its members. Both commands are also in the Edit menu. Use the arrow keys to move selected items by one world unit, or by the grid spacing when Snap is on. Hover over people, groups, events and relationship lines to see their details.
 
 If another window saves changes to the same project first, the Save conflict dialog keeps your edits. Choose Save as and a different filename to keep your version, Discard edits and reload to open the latest saved version, or Keep editing to return to your draft.
 

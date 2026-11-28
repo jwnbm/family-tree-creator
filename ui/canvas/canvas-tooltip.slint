@@ -1,0 +1,35 @@
+import { AppSettings } from "../globals/app-settings.slint";
+
+export component CanvasTooltip inherits Rectangle {
+    in property <string> text;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+
+    visible: root.text != "" && root.width >= 48px && root.height >= 32px;
+
+    Rectangle {
+        width: min(304px, parent.width - 12px);
+        height: min(parent.height - 12px, contents.preferred-height + 24px);
+        x: clamp(root.pointer-x + 12px, 6px, parent.width - self.width - 6px);
+        y: root.pointer-y + 18px + self.height + 6px <= parent.height
+            ? root.pointer-y + 18px
+            : max(6px, root.pointer-y - self.height - 10px);
+        background: AppSettings.inspector-background;
+        border-color: AppSettings.border-color;
+        border-width: 1px;
+        border-radius: 6px;
+        clip: true;
+
+        contents := Text {
+            x: 10px;
+            y: 8px;
+            width: max(0px, parent.width - 20px);
+            height: max(0px, parent.height - 16px);
+            text: root.text;
+            color: AppSettings.foreground;
+            font-size: 12px;
+            wrap: word-wrap;
+            overflow: clip;
+        }
+    }
+}
