@@ -20,7 +20,7 @@ export component RelationEdge inherits Rectangle {
         commands: root.data.commands;
         fill: transparent;
         stroke: root.selection-overlay ? AppSettings.accent : (root.data.kind == 2 ? AppSettings.accent : AppSettings.foreground);
-        stroke-width: root.selection-overlay ? 4px : (root.data.kind == 0 ? 2px : 1px);
+        stroke-width: root.selection-overlay ? 2px : (root.data.kind == 0 ? 1px : 0.75px);
         stroke-line-cap: round; stroke-line-join: round;
     }
     if !root.selection-overlay && root.data.detail == 2 && root.data.label-visible : Text {
