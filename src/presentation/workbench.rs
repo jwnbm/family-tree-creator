@@ -70,7 +70,7 @@ fn year_label(year: i32, language: Language) -> String {
         year.to_string()
     }
 }
-fn date_label(date: Option<HistoricalDate>, language: Language) -> String {
+pub(super) fn date_label(date: Option<HistoricalDate>, language: Language) -> String {
     let Some(date) = date else {
         return text(language, "不詳", "Unknown");
     };

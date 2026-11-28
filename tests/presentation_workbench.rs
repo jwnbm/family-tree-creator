@@ -20,6 +20,47 @@ fn empty_workbench() -> (AppController<Repository>, MainWindow) {
     (controller, window)
 }
 
+fn toolbar_zoom_keeps_the_canvas_center_and_draft() {
+    use family_tree_creator::{
+        domain::geometry::{Point, Size},
+        presentation::canvas::Viewport,
+    };
+
+    let (controller, window) = empty_workbench();
+    let center = Point { x: 400.0, y: 300.0 };
+    let viewport = Viewport {
+        pan: Point { x: 120.0, y: 60.0 },
+        zoom: 1.0,
+        size: Size {
+            width: 800.0,
+            height: 600.0,
+        },
+    };
+    assert!(controller.set_canvas_viewport(viewport));
+    window.invoke_person_new();
+    let mut draft = window.get_person_form();
+    draft.name = "Draft while zooming".into();
+    window.set_person_form(draft.clone());
+    window.invoke_person_edited(draft.clone());
+
+    window.invoke_canvas_zoom_selected(200);
+    let zoomed = controller.canvas_viewport();
+    assert_eq!(zoomed.zoom, 2.0);
+    assert_eq!(window.get_canvas_zoom(), 2.0);
+    assert_eq!(
+        zoomed.screen_to_world(center),
+        viewport.screen_to_world(center)
+    );
+    assert_eq!(window.get_person_form(), draft);
+    assert!(window.get_editor_dirty());
+    assert!(!controller.is_dirty());
+
+    window.invoke_canvas_zoom_selected(0);
+    assert_eq!(controller.canvas_viewport(), zoomed);
+    window.invoke_canvas_fit();
+    assert_eq!(window.get_canvas_zoom(), 1.0);
+}
+
 fn timeline_request_waits_for_group_draft_decision() {
     use family_tree_creator::presentation::ContentUi;
     let (controller, window) = empty_workbench();
@@ -229,6 +270,7 @@ impl DocumentRepository for Repository {
 }
 #[test]
 fn timeline_filter_selection_apply_and_invalid_range_use_existing_transactions() {
+    toolbar_zoom_keeps_the_canvas_center_and_draft();
     toolbar_creation_preserves_source_section_when_retained_draft_is_canceled();
     workbench_opens_on_the_tree_without_changing_the_document();
     opening_and_closing_lists_preserves_person_drafts_and_filters();

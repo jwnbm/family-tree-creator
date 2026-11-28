@@ -855,3 +855,60 @@ msgstr "Show grid"
 
 msgid "Applies to all people in every family tree."
 msgstr "Applies to all people in every family tree."
+
+msgid "General"
+msgstr "General"
+
+msgid "Tools"
+msgstr "Tools"
+
+msgid "Zoom percent"
+msgstr "Zoom percent"
+
+msgid "Kinship"
+msgstr "Kinship"
+
+msgid "Connections"
+msgstr "Connections"
+
+msgid "Connections selected"
+msgstr "Connections selected"
+
+msgid "Connection objects"
+msgstr "Connection objects"
+
+msgid "Add connection"
+msgstr "Add connection"
+
+msgid "Links"
+msgstr "Links"
+
+msgid "Choose people"
+msgstr "Choose people"
+
+msgid "Choose group members"
+msgstr "Choose group members"
+
+msgid "Choose people to connect"
+msgstr "Choose people to connect"
+
+msgid "For each person, choose a plain line or the direction of the arrow."
+msgstr "For each person, choose a plain line or the direction of the arrow."
+
+msgid "Add a person to the family tree before selecting people."
+msgstr "Add a person to the family tree before selecting people."
+
+msgid "Person → connection"
+msgstr "Person → connection"
+
+msgid "Connection → person"
+msgstr "Connection → person"
+
+msgid "Linked people"
+msgstr "Linked people"
+
+msgid "Select a connection or add a new connection."
+msgstr "Select a connection or add a new connection."
+
+msgid "OK applies the name and selected people to the family tree."
+msgstr "OK applies the name and selected people to the family tree."

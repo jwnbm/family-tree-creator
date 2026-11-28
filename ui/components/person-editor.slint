@@ -3,6 +3,7 @@ import { ScrollView, ComboBox, CheckBox } from "std-widgets.slint";
 import { HistoricalDateEditor, DateForm } from "historical-date-editor.slint";
 import { LabeledInput } from "labeled-input.slint";
 import { ThemedButton } from "themed-button.slint";
+import { WorkbenchSections } from "workbench-sections.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { RelationshipActions } from "relationship-actions.slint";
@@ -33,10 +34,11 @@ export component PersonEditor inherits Rectangle {
         Rectangle { height: 42px; background: AppSettings.panel-background;
             Text { x: 10px; width: parent.width - 20px; height: parent.height; text: root.data.name == "" ? @tr("Person details") : root.data.name; color: AppSettings.foreground; font-size: 15px; font-weight: 600; vertical-alignment: center; overflow: elide; }
         }
-        HorizontalLayout { padding: 6px; spacing: 4px;
-            ThemedButton { enabled: root.editing-enabled; text: @tr("Basic"); primary: root.selected-tab == 0; clicked => { root.selected-tab = 0; } }
-            ThemedButton { enabled: root.editing-enabled; text: @tr("Relationships"); primary: root.selected-tab == 1; clicked => { root.selected-tab = 1; } }
-            ThemedButton { enabled: root.editing-enabled; text: @tr("Display"); primary: root.selected-tab == 2; clicked => { root.selected-tab = 2; } }
+        WorkbenchSections {
+            labels: [@tr("Basic"), @tr("Relationships"), @tr("Display")];
+            selected-index: root.selected-tab;
+            enabled: root.editing-enabled;
+            selected(index) => { root.selected-tab = index; }
         }
         ScrollView {
             vertical-stretch: 1;

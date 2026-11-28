@@ -6,19 +6,20 @@ import { HistoryDialog } from "components/history-dialog.slint";
 import { HistoryLineEdit } from "components/history-text-input.slint";
 import { WorkbenchSections } from "components/workbench-sections.slint";
 import { RelationshipActions } from "components/relationship-actions.slint";
+import { PersonPicker } from "components/person-picker.slint";
 import { HistoryUi } from "globals/history-ui.slint";
 export { HistoryUi } from "globals/history-ui.slint";
 import { NoticeMessages } from "globals/notice-messages.slint";
 import { LogPanel, LogRow } from "components/log-panel.slint";
 export { LogRow } from "components/log-panel.slint";
 export { NoticeMessages } from "globals/notice-messages.slint";
-import { ListView, AboutSlint, ScrollView, ComboBox, Palette } from "std-widgets.slint";
+import { ListView, AboutSlint, ScrollView, ComboBox, CheckBox, SpinBox, Palette } from "std-widgets.slint";
 import { PersonTimeline, TimelineRow, TimelineTick } from "components/person-timeline.slint";
 export { TimelineRow, TimelineTick } from "components/person-timeline.slint";
-import { ContentUi, ContentErrorCode } from "globals/content-ui.slint";
+import { ContentUi, ContentErrorCode, PersonPickerKind } from "globals/content-ui.slint";
 import { GroupEditor } from "components/group-editor.slint";
 import { EventEditor } from "components/event-editor.slint";
-export { ContentUi, ContentErrorCode, GroupForm, EventForm, ParticipationRow } from "globals/content-ui.slint";
+export { ContentUi, ContentErrorCode, GroupForm, EventForm, ParticipationRow, PersonChoice, PersonPickerKind } from "globals/content-ui.slint";
 import { StatusBar } from "components/status-bar.slint";
 import { ThemedButton } from "components/themed-button.slint";
 import { AppSettings } from "globals/app-settings.slint";
@@ -39,7 +40,7 @@ export { DateMessages } from "globals/date-messages.slint";
 export component MainWindow inherits Window {
     // One dialog owns input, including when an apply opens a relationship warning.
     private property <int> dialog-kind: root.save-conflict ? 8 : root.file-confirmation ? 1 : root.delete-confirmation ? 2 : RelationshipUi.confirmation ? 3 : root.selection-confirmation ? 4 : ContentUi.confirmation ? 5 : ConfirmationUi.active ? 6 : root.notice-code != 0 ? 7 : 0;
-    out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible || root.settings-visible;
+    out property <bool> modal-active: root.dialog-kind != 0 || HistoryUi.confirmation || HistoryUi.warning-confirmation || root.about-visible || root.settings-visible || ContentUi.picker-kind != PersonPickerKind.none;
     changed dialog-kind => { if root.dialog-kind != 0 { message-dialog.activate(); } }
     changed modal-active => { if !root.modal-active { shortcuts.focus(); } }
     public function resolve-action(accepted: bool) {
@@ -99,11 +100,15 @@ export component MainWindow inherits Window {
     callback canvas-wheel(float, float, float, float, bool);
     callback canvas-cancelled();
     callback canvas-fit();
+    callback canvas-zoom-selected(int);
     callback canvas-grid-changed(bool, float, bool);
     callback name-writing-mode-selected(int);
     in property <float> canvas-pan-x;
     in property <float> canvas-pan-y;
     in property <float> canvas-zoom: 1;
+    private property <int> zoom-percent: 100;
+    changed canvas-zoom => { root.zoom-percent = round(root.canvas-zoom * 100); }
+    private property <bool> canvas-visible: root.selected-section < 4 && !root.timeline-view;
     in property <bool> canvas-snap;
     in-out property <bool> file-confirmation;
     in property <bool> save-conflict;
@@ -181,9 +186,9 @@ export component MainWindow inherits Window {
     out property <string> translated-title: @tr("Family Tree Workbench");
     private property <string> active-section-label: {
         if root.selected-section == 0 { @tr("People") }
-        else if root.selected-section == 1 { @tr("Relationships") }
+        else if root.selected-section == 1 { @tr("Kinship") }
         else if root.selected-section == 2 { @tr("Groups") }
-        else if root.selected-section == 3 { @tr("Events") }
+        else if root.selected-section == 3 { @tr("Connections") }
         else { @tr("Logs") }
     }
     private property <string> status-message: {
@@ -192,7 +197,7 @@ export component MainWindow inherits Window {
         } else if root.selected-section == 0 { @tr("People selected") }
         else if root.selected-section == 1 { @tr("Relationships selected") }
         else if root.selected-section == 2 { @tr("Groups selected") }
-        else if root.selected-section == 3 { @tr("Events selected") }
+        else if root.selected-section == 3 { @tr("Connections selected") }
         else { @tr("Logs selected") }
     }
     callback navigation-selected(int);
@@ -221,6 +226,10 @@ export component MainWindow inherits Window {
             title: @tr("Edit");
             MenuItem { title: @tr("Undo") + " (Ctrl+Z)"; enabled: HistoryUi.can-undo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(0); } }
             MenuItem { title: @tr("Redo") + " (Ctrl+Y)"; enabled: HistoryUi.can-redo && !HistoryUi.blocked && !root.modal-active; activated => { HistoryUi.requested(1); } }
+            MenuSeparator {}
+            MenuItem { title: @tr("Add person"); enabled: !root.modal-active; activated => { root.person-new(); } }
+            MenuItem { title: @tr("Add visual group"); enabled: !root.modal-active; activated => { ContentUi.group-new(); } }
+            MenuItem { title: @tr("Add connection"); enabled: !root.modal-active; activated => { ContentUi.event-new(); } }
         }
         Menu {
             title: @tr("View"); enabled: !root.modal-active;
@@ -229,10 +238,18 @@ export component MainWindow inherits Window {
             MenuItem { title: @tr("Operation log"); activated => { root.log-visible = !root.log-visible; } }
             MenuItem { title: @tr("Compact"); activated => { AppSettings.compact = !AppSettings.compact; } }
             MenuSeparator {}
+            MenuItem { title: @tr("Family tree"); activated => { root.workbench-view-requested(false); } }
+            MenuItem { title: @tr("Person timeline"); activated => { root.workbench-view-requested(true); } }
+            MenuItem { title: @tr("Fit"); enabled: root.canvas-visible; activated => { root.canvas-fit(); } }
+            MenuSeparator {}
             MenuItem { title: (root.show-parentages ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Parentages"); activated => { root.show-parentages = !root.show-parentages; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
             MenuItem { title: (root.show-unions ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Unions"); activated => { root.show-unions = !root.show-unions; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
             MenuItem { title: (root.show-groups ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Visual groups"); activated => { root.show-groups = !root.show-groups; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
-            MenuItem { title: (root.show-events ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Events"); activated => { root.show-events = !root.show-events; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+            MenuItem { title: (root.show-events ? @tr("Hide layer") : @tr("Show layer")) + ": " + @tr("Connection objects"); activated => { root.show-events = !root.show-events; root.canvas-layers-changed(root.show-parentages,root.show-unions,root.show-groups,root.show-events); } }
+        }
+        Menu {
+            title: @tr("Tools"); enabled: !root.modal-active;
+            MenuItem { title: @tr("Settings"); activated => { root.navigation-selected(4); } }
         }
         Menu {
             title: @tr("Help"); enabled: !root.modal-active;
@@ -263,16 +280,54 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 x: 10px; y: 8px; width: parent.width - 20px; height: 32px; spacing: 6px;
                 alignment: start;
-                ThemedButton { width: 66px; horizontal-stretch: 0; text: @tr("Save"); clicked => { root.file-menu-selected(2); } }
+                ThemedButton { width: 64px; horizontal-stretch: 0; text: root.file-menu-labels[0]; enabled: root.file-menu-enabled; clicked => { root.file-menu-selected(0); } }
+                ThemedButton { width: 64px; horizontal-stretch: 0; text: root.file-menu-labels[1]; enabled: root.file-menu-enabled; clicked => { root.file-menu-selected(1); } }
+                ThemedButton { width: 66px; horizontal-stretch: 0; text: root.file-menu-labels[2]; enabled: root.file-menu-enabled; clicked => { root.file-menu-selected(2); } }
+                Rectangle { width: 1px; horizontal-stretch: 0; background: AppSettings.border-color; }
                 ThemedButton { width: 108px; horizontal-stretch: 0; text: @tr("Add person"); clicked => { root.person-new(); } }
                 ThemedButton { width: 128px; horizontal-stretch: 0; text: @tr("Add visual group"); clicked => { ContentUi.group-new(); } }
-                ThemedButton { width: 100px; horizontal-stretch: 0; text: @tr("Add event"); clicked => { ContentUi.event-new(); } }
+                ThemedButton { width: 120px; horizontal-stretch: 0; text: @tr("Add connection"); clicked => { ContentUi.event-new(); } }
                 Rectangle { width: 1px; horizontal-stretch: 0; background: AppSettings.border-color; }
                 ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Family tree"); primary: root.selected-section < 4 && !root.timeline-view; clicked => { root.workbench-view-requested(false); } }
                 ThemedButton { width: 112px; horizontal-stretch: 0; text: @tr("Person timeline"); primary: root.selected-section == 0 && root.timeline-view; clicked => { root.workbench-view-requested(true); } }
                 Rectangle { horizontal-stretch: 1; }
                 ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("List"); primary: root.list-visible; clicked => { root.list-visible = !root.list-visible; } }
                 ThemedButton { width: 88px; horizontal-stretch: 0; text: @tr("Settings"); primary: root.settings-visible; clicked => { root.navigation-selected(4); } }
+            }
+        }
+        if root.selected-section < 4 : Rectangle {
+            height: 40px;
+            background: AppSettings.panel-background;
+            HorizontalLayout {
+                padding-left: 10px; padding-right: 10px; padding-top: 4px; padding-bottom: 4px; spacing: 10px;
+                ThemedButton {
+                    width: 156px; horizontal-stretch: 0;
+                    text: root.focus-canvas ? @tr("Show inspector") : @tr("Hide inspector");
+                    clicked => { root.focus-canvas = !root.focus-canvas; }
+                }
+                if root.canvas-visible : CheckBox {
+                    horizontal-stretch: 0;
+                    text: @tr("Show grid");
+                    checked <=> AppSettings.show-grid;
+                    toggled => { root.canvas-grid-changed(self.checked, AppSettings.grid-size, root.canvas-snap); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.canvas-visible : Text {
+                    text: @tr("Zoom"); color: AppSettings.foreground; vertical-alignment: center;
+                }
+                if root.canvas-visible : SpinBox {
+                    horizontal-stretch: 0;
+                    minimum: 30; maximum: 300;
+                    value <=> root.zoom-percent;
+                    accessible-label: @tr("Zoom percent");
+                    edited(percent) => { root.canvas-zoom-selected(percent); }
+                }
+                if root.canvas-visible : Text {
+                    text: "%"; color: AppSettings.foreground; vertical-alignment: center;
+                }
+                if root.canvas-visible : ThemedButton {
+                    width: 84px; horizontal-stretch: 0; text: @tr("Fit"); clicked => { root.canvas-fit(); }
+                }
             }
         }
         if HistoryUi.failed && !HistoryUi.confirmation && !HistoryUi.warning-confirmation : Text { text: @tr("Could not change document history. Correct invalid edits or cancel."); color: AppSettings.foreground; wrap: word-wrap; }
@@ -293,7 +348,7 @@ export component MainWindow inherits Window {
                     HorizontalLayout { spacing: 4px;
                         ThemedButton { text: @tr("People"); primary: root.selected-section < 2; clicked => { root.navigation-selected(0); } }
                         ThemedButton { text: @tr("Groups"); primary: root.selected-section == 2; clicked => { root.navigation-selected(2); } }
-                        ThemedButton { text: @tr("Events"); primary: root.selected-section == 3; clicked => { root.navigation-selected(3); } }
+                        ThemedButton { text: @tr("Links"); primary: root.selected-section == 3; clicked => { root.navigation-selected(3); } }
                     }
                     if root.selected-section < 2 : VerticalLayout {
                         spacing: 8px; vertical-stretch: 1;
@@ -340,7 +395,7 @@ export component MainWindow inherits Window {
                         }
                     }
                     if root.selected-section == 5 : LogPanel { rows: root.operation-logs; }
-                    if root.selected-section < 4 && !(root.selected-section == 0 && root.timeline-view) : FamilyTreeCanvas {
+                    if root.canvas-visible : FamilyTreeCanvas {
                         enabled: !root.modal-active; vertical-stretch: 1;
                         people: root.canvas-people; events: root.canvas-events;
                         edges: root.canvas-edges; groups: root.canvas-groups; scene-error: root.canvas-scene-error;
@@ -350,7 +405,6 @@ export component MainWindow inherits Window {
                         clicked(x,y,control,count) => { root.canvas-clicked(x,y,control,count); }
                         wheel(x,y,dx,dy,control) => { root.canvas-wheel(x,y,dx,dy,control); }
                         cancelled => { root.canvas-cancelled(); }
-                        fit => { root.canvas-fit(); }
                     }
                 }
             }
@@ -360,7 +414,11 @@ export component MainWindow inherits Window {
                 border-color: AppSettings.border-color; border-width: 1px;
                 VerticalLayout {
                     spacing: 0px;
-                    WorkbenchSections { selected-index: root.selected-section; enabled: !root.modal-active; selected(index) => { root.navigation-selected(index); } }
+                    WorkbenchSections {
+                        labels: [@tr("People"), @tr("Kinship"), @tr("Groups"), @tr("Connections")];
+                        selected-index: root.selected-section; enabled: !root.modal-active;
+                        selected(index) => { root.navigation-selected(index); }
+                    }
                     if root.selected-section < 2 : HorizontalLayout {
                         padding: 8px; spacing: 8px;
                         Text { text: @tr("Editing"); color: AppSettings.foreground; vertical-alignment: center; }
@@ -397,16 +455,28 @@ export component MainWindow inherits Window {
                     }
                     if root.selected-section == 2 : VerticalLayout {
                         vertical-stretch: 1; spacing: 0px;
-                        Text { text: @tr("Choose group"); color: AppSettings.foreground; height: 24px; vertical-alignment: center; }
-                        ListView { height: 72px;
+                        HorizontalLayout {
+                            padding: 8px; spacing: 8px;
+                            Text { text: @tr("Groups"); color: AppSettings.foreground; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            ThemedButton { text: @tr("New"); width: 90px; enabled: root.inspector-actions-enabled; clicked => { ContentUi.group-new(); } }
+                        }
+                        if ContentUi.groups.length > 0 : ListView {
+                            height: min(72px, ContentUi.groups.length * 32px);
                             for group in ContentUi.groups : ThemedButton { text: group.name == "" ? @tr("Unnamed group") : group.name; primary: group.id == ContentUi.selected-group; clicked => { ContentUi.group-selected(group.id); } }
                         }
                         GroupEditor { vertical-stretch: 1; enabled: root.inspector-actions-enabled; }
                     }
                     if root.selected-section == 3 : VerticalLayout {
                         vertical-stretch: 1; spacing: 0px;
-                        Text { text: @tr("Choose event"); color: AppSettings.foreground; height: 24px; vertical-alignment: center; }
-                        ListView { height: 72px;
+                        HorizontalLayout {
+                            padding: 8px; spacing: 8px;
+                            Text { text: @tr("Connections"); color: AppSettings.foreground; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            ThemedButton { text: @tr("New"); width: 90px; enabled: root.inspector-actions-enabled; clicked => { ContentUi.event-new(); } }
+                        }
+                        if ContentUi.events.length > 0 : ListView {
+                            height: min(72px, ContentUi.events.length * 32px);
                             for event in ContentUi.events : ThemedButton { text: event.name == "" ? @tr("Unnamed event") : event.name; primary: event.id == ContentUi.selected-event; clicked => { ContentUi.event-selected(event.id); } }
                         }
                         EventEditor { vertical-stretch: 1; enabled: root.inspector-actions-enabled; }
@@ -417,7 +487,7 @@ export component MainWindow inherits Window {
         if root.log-visible : LogPanel { height: 100px; rows: root.operation-logs; }
         StatusBar {
             height: 28px; message: root.status-message;
-            details: @tr("Zoom") + " " + round(root.canvas-zoom * 100) + "%" + "  ·  " + @tr("People") + " " + root.people.length;
+            details: @tr("People") + " " + root.people.length;
         }
       }
     }
@@ -439,6 +509,11 @@ export component MainWindow inherits Window {
         name-writing-mode-selected(mode) => { root.name-writing-mode-selected(mode); }
     }
     history-dialog := HistoryDialog { width: parent.width; height: parent.height; }
+    PersonPicker {
+        width: parent.width; height: parent.height;
+        active: ContentUi.picker-kind != PersonPickerKind.none && root.dialog-kind == 0
+            && !HistoryUi.confirmation && !HistoryUi.warning-confirmation && !root.about-visible && !root.settings-visible;
+    }
     message-dialog := MessageDialog {
         width: parent.width; height: parent.height;
         active: root.dialog-kind != 0 && !HistoryUi.confirmation && !HistoryUi.warning-confirmation && !root.about-visible;

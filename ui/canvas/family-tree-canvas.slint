@@ -1,5 +1,4 @@
 import { AppSettings } from "../globals/app-settings.slint";
-import { ThemedButton } from "../components/themed-button.slint";
 import { PersonNode, CanvasPerson, CanvasCaption } from "person-node.slint";
 import { EventNode, CanvasEvent } from "event-node.slint";
 import { RelationEdge, CanvasEdge } from "relation-edge.slint";
@@ -19,7 +18,6 @@ export component FamilyTreeCanvas inherits Rectangle {
     callback clicked(float,float,bool,int);
     callback wheel(float,float,float,float,bool);
     callback cancelled();
-    callback fit();
     in property <float> pan-x;
     in property <float> pan-y;
     in property <float> zoom: 1;
@@ -92,9 +90,5 @@ export component FamilyTreeCanvas inherits Rectangle {
             double-clicked => { root.double-click = true; }
             scroll-event(event) => { root.wheel(self.mouse-x / 1px,self.mouse-y / 1px,event.delta-x / 1px,event.delta-y / 1px,event.modifiers.control); accept }
         }
-    }
-    HorizontalLayout {
-        x: 8px; y: max(8px,parent.height - 40px); width: 80px; height: 32px; spacing: 4px;
-        ThemedButton { enabled: root.enabled; text: @tr("Fit"); clicked => { root.fit(); } }
     }
 }

@@ -9,7 +9,7 @@ use family_tree_creator::{
     },
     presentation::{AppController, MainWindow},
 };
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::{cell::RefCell, path::Path, rc::Rc, time::Duration};
 struct Repository(TreeDocument);
 impl DocumentRepository for Repository {
@@ -180,6 +180,16 @@ fn capture_native_workbench() {
         window
             .global::<family_tree_creator::presentation::RelationshipUi>()
             .invoke_parentage_new(0);
+    }
+    if mode.contains("connection-picker") {
+        use family_tree_creator::presentation::{ContentUi, PersonPickerKind};
+
+        let ui = window.global::<ContentUi>();
+        window.invoke_navigation_selected(3);
+        ui.invoke_event_selected(event.to_string().into());
+        ui.invoke_picker_open(PersonPickerKind::Event);
+        assert!(window.get_modal_active());
+        assert_eq!(ui.get_picker_people().row_count(), people.len());
     }
     let screenshot = format!("target/canvas-workbench-{mode}.png");
     let size = if mode.contains("minimum") {

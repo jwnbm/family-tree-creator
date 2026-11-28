@@ -252,6 +252,7 @@ fn callbacks_targeted_notifications_localization_and_cross_section_guards() {
     use i_slint_core::model::{ModelChangeListener, ModelChangeListenerContainer};
     use slint::{ComponentHandle, Model};
     use std::{cell::RefCell, pin::Pin, rc::Rc};
+    register_group_and_connection_from_people_picker();
     struct Observer(Rc<RefCell<Vec<(char, usize, usize)>>>);
     impl ModelChangeListener for Observer {
         fn row_changed(self: Pin<&Self>, i: usize) {
@@ -508,6 +509,129 @@ fn callbacks_targeted_notifications_localization_and_cross_section_guards() {
     );
     assert!(window.get_editor_visible());
     failed_person_apply_during_navigation_exposes_issues_and_preserves_destination(&window);
+}
+
+fn register_group_and_connection_from_people_picker() {
+    use family_tree_creator::presentation::{
+        ContentUi, HistoryAction, MainWindow, PersonPickerKind,
+    };
+    use slint::{ComponentHandle, Model};
+
+    let (controller, ids) = fixture();
+    let window = MainWindow::new().unwrap();
+    controller.bind(&window);
+    let ui = window.global::<ContentUi>();
+    let row = |id: PersonId| {
+        ui.get_picker_people()
+            .iter()
+            .position(|person| person.id == id.to_string())
+            .unwrap() as i32
+    };
+
+    ui.invoke_group_new();
+    let mut group = ui.get_group_form();
+    group.name = "Family".into();
+    ui.set_group_form(group.clone());
+    ui.invoke_group_edited(group.clone());
+    ui.invoke_picker_open(PersonPickerKind::Group);
+    assert!(window.get_modal_active());
+    ui.invoke_picker_changed(row(ids[0]), true, 2);
+    ui.invoke_picker_resolved(false);
+    assert_eq!(ui.get_group_form(), group);
+    assert!(controller.relationship_document().visual_groups.is_empty());
+
+    let mut invalid = group.clone();
+    invalid.has_color = true;
+    invalid.red = "256".into();
+    ui.set_group_form(invalid.clone());
+    ui.invoke_group_edited(invalid);
+    ui.invoke_picker_open(PersonPickerKind::Group);
+    ui.invoke_picker_changed(row(ids[0]), true, 2);
+    ui.invoke_picker_resolved(true);
+    assert!(window.get_modal_active());
+    assert_eq!(ui.get_error(), ContentErrorCode::InvalidColor);
+    assert!(!controller.is_dirty());
+    ui.invoke_picker_resolved(false);
+    ui.set_group_form(group.clone());
+    ui.invoke_group_edited(group);
+
+    ui.invoke_picker_open(PersonPickerKind::Group);
+    assert!(ui.get_picker_people().iter().all(|person| !person.included));
+    ui.invoke_picker_changed(row(ids[0]), true, 2);
+    ui.invoke_picker_changed(row(ids[1]), true, 2);
+    ui.invoke_picker_resolved(true);
+    assert!(!window.get_modal_active());
+    let created = controller.selected_group().unwrap();
+    assert_eq!(
+        controller.relationship_document().visual_groups[&created].name,
+        "Family"
+    );
+    assert_eq!(ui.get_members().row_count(), 2);
+    controller.request_history(HistoryAction::Undo).unwrap();
+    assert!(controller.relationship_document().visual_groups.is_empty());
+    assert!(
+        controller
+            .relationship_document()
+            .visual_group_members
+            .is_empty()
+    );
+
+    ui.invoke_event_new();
+    let mut event = ui.get_event_form();
+    event.name = "Research collaboration".into();
+    ui.set_event_form(event.clone());
+    ui.invoke_event_edited(event);
+    ui.invoke_picker_open(PersonPickerKind::Event);
+    ui.invoke_picker_changed(row(ids[0]), true, 0);
+    ui.invoke_picker_changed(row(ids[1]), true, 1);
+    ui.invoke_picker_resolved(true);
+    let event = controller.selected_event().unwrap();
+    controller
+        .update_event_participation(
+            event,
+            ids[0],
+            EventLineDirection::ArrowToEvent,
+            "source".into(),
+        )
+        .unwrap();
+    ui.invoke_picker_open(PersonPickerKind::Event);
+    assert!(
+        ui.get_picker_people()
+            .row_data(row(ids[0]) as usize)
+            .unwrap()
+            .included
+    );
+    ui.invoke_picker_changed(row(ids[0]), true, 2);
+    ui.invoke_picker_changed(row(ids[1]), false, 1);
+    ui.invoke_picker_changed(row(ids[2]), true, 1);
+    ui.invoke_picker_resolved(true);
+    let document = controller.relationship_document();
+    let links = &document.event_participations;
+    assert_eq!(links.len(), 2);
+    assert_eq!(
+        links[&EventParticipationKey {
+            event,
+            person: ids[0]
+        }]
+            .direction,
+        EventLineDirection::Line
+    );
+    assert_eq!(
+        links[&EventParticipationKey {
+            event,
+            person: ids[0]
+        }]
+            .note,
+        "source"
+    );
+    assert_eq!(
+        links[&EventParticipationKey {
+            event,
+            person: ids[2]
+        }]
+            .direction,
+        EventLineDirection::ArrowToPerson
+    );
 }
 
 fn failed_person_apply_during_navigation_exposes_issues_and_preserves_destination(

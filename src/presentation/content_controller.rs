@@ -1,13 +1,16 @@
 use super::{
     AppController, ContentErrorCode as Code, ContentUi, EventEditorVm, GroupEditorVm,
-    ParticipationRow, PersonRowVm, Section, SelectionDecision,
+    ParticipationRow, PersonChoice, PersonPickerKind, PersonRowVm, Section, SelectionDecision,
 };
 use crate::{
     application::{DocumentRepository, SessionError},
     domain::*,
 };
 use slint::{ComponentHandle, Model, VecModel, Weak};
-use std::{collections::BTreeSet, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -35,6 +38,11 @@ impl From<SessionError> for ContentError {
             _ => Code::Command,
         };
         Self::new(code, e.to_string())
+    }
+}
+impl From<DomainError> for ContentError {
+    fn from(error: DomainError) -> Self {
+        Self::from(SessionError::from(error))
     }
 }
 #[derive(Clone, Copy)]
@@ -65,6 +73,24 @@ fn missing() -> ContentError {
 }
 fn key(s: &str) -> Result<Uuid, ContentError> {
     s.parse().map_err(|_| missing())
+}
+fn line_direction(choice: i32) -> Result<EventLineDirection, ContentError> {
+    match choice {
+        0 => Ok(EventLineDirection::ArrowToEvent),
+        1 => Ok(EventLineDirection::ArrowToPerson),
+        2 => Ok(EventLineDirection::Line),
+        _ => Err(ContentError::new(
+            Code::InvalidChoice,
+            "unknown line direction",
+        )),
+    }
+}
+fn direction_index(direction: EventLineDirection) -> i32 {
+    match direction {
+        EventLineDirection::ArrowToEvent => 0,
+        EventLineDirection::ArrowToPerson => 1,
+        EventLineDirection::Line => 2,
+    }
 }
 // Reconcile identity and emit only precise changes; never reset a bound model.
 fn reconcile<T: Clone + PartialEq + 'static>(
@@ -542,16 +568,40 @@ impl<R: DocumentRepository> AppController<R> {
         let _ = self.replace_content(Target::Event(id));
     }
     pub fn apply_group(&self) -> Result<Uuid, ContentError> {
+        self.apply_group_with_members(None)
+    }
+    fn apply_group_with_members(
+        &self,
+        desired: Option<BTreeSet<PersonId>>,
+    ) -> Result<Uuid, ContentError> {
         let r = (|| {
             let e = self.group_editor().ok_or_else(missing)?;
             let draft = e.to_draft()?;
-            let changes = self.session.borrow_mut().apply(match e.id {
-                Some(id) => DomainCommand::UpdateVisualGroup { id, draft },
-                None => DomainCommand::AddVisualGroup(draft),
+            let id = self.session.borrow_mut().transact(|tx| {
+                let changes = tx.apply(match e.id {
+                    Some(id) => DomainCommand::UpdateVisualGroup { id, draft },
+                    None => DomainCommand::AddVisualGroup(draft),
+                })?;
+                let group =
+                    e.id.or_else(|| changes.created.first().copied())
+                        .ok_or_else(missing)?;
+                if let Some(desired) = desired {
+                    let existing = tx
+                        .document()
+                        .visual_group_members
+                        .iter()
+                        .filter(|member| member.group == group)
+                        .map(|member| member.person)
+                        .collect::<BTreeSet<_>>();
+                    for &person in existing.difference(&desired) {
+                        tx.apply(DomainCommand::RemoveVisualGroupMember { group, person })?;
+                    }
+                    for &person in desired.difference(&existing) {
+                        tx.apply(DomainCommand::AddVisualGroupMember { group, person })?;
+                    }
+                }
+                Ok::<_, ContentError>(group)
             })?;
-            let id =
-                e.id.or_else(|| changes.created.first().copied())
-                    .ok_or_else(missing)?;
             let saved =
                 GroupEditorVm::from_group(&self.session.borrow().document().visual_groups[&id]);
             self.content_state.borrow_mut().group = Some(saved);
@@ -565,16 +615,61 @@ impl<R: DocumentRepository> AppController<R> {
         self.result(r)
     }
     pub fn apply_event(&self) -> Result<Uuid, ContentError> {
+        self.apply_event_with_participants(None)
+    }
+    fn apply_event_with_participants(
+        &self,
+        desired: Option<BTreeMap<PersonId, EventLineDirection>>,
+    ) -> Result<Uuid, ContentError> {
         let r = (|| {
             let e = self.event_editor().ok_or_else(missing)?;
             let draft = e.to_draft()?;
-            let changes = self.session.borrow_mut().apply(match e.id {
-                Some(id) => DomainCommand::UpdateEvent { id, draft },
-                None => DomainCommand::AddEvent(draft),
+            let id = self.session.borrow_mut().transact(|tx| {
+                let changes = tx.apply(match e.id {
+                    Some(id) => DomainCommand::UpdateEvent { id, draft },
+                    None => DomainCommand::AddEvent(draft),
+                })?;
+                let event =
+                    e.id.or_else(|| changes.created.first().copied())
+                        .ok_or_else(missing)?;
+                if let Some(desired) = desired {
+                    let existing = tx
+                        .document()
+                        .event_participations
+                        .iter()
+                        .filter(|(key, _)| key.event == event)
+                        .map(|(key, link)| (key.person, link.clone()))
+                        .collect::<BTreeMap<_, _>>();
+                    for &person in existing
+                        .keys()
+                        .filter(|person| !desired.contains_key(person))
+                    {
+                        tx.apply(DomainCommand::RemoveEventParticipation { event, person })?;
+                    }
+                    for (person, direction) in desired {
+                        match existing.get(&person) {
+                            Some(link) if link.direction != direction => {
+                                tx.apply(DomainCommand::UpdateEventParticipation {
+                                    event,
+                                    person,
+                                    direction,
+                                    note: link.note.clone(),
+                                })?;
+                            }
+                            Some(_) => {}
+                            None => {
+                                tx.apply(DomainCommand::AddEventParticipation {
+                                    event,
+                                    person,
+                                    direction,
+                                    note: String::new(),
+                                })?;
+                            }
+                        }
+                    }
+                }
+                Ok::<_, ContentError>(event)
             })?;
-            let id =
-                e.id.or_else(|| changes.created.first().copied())
-                    .ok_or_else(missing)?;
             let saved = EventEditorVm::from_event(&self.session.borrow().document().events[&id]);
             self.content_state.borrow_mut().event = Some(saved);
             self.remember_canvas_selection(Some(super::canvas::interaction::CanvasTarget::Event(
@@ -672,6 +767,80 @@ impl<R: DocumentRepository> AppController<R> {
     ) -> Result<(), ContentError> {
         self.content_command(DomainCommand::RemoveEventParticipation { event, person })
     }
+    fn picker_people(&self, kind: PersonPickerKind) -> Vec<PersonChoice> {
+        let group = self.selected_group();
+        let event = self.selected_event();
+        let language = self.settings.borrow().language;
+        let session = self.session.borrow();
+        let doc = session.document();
+        let mut people = doc.persons.values().collect::<Vec<_>>();
+        people.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let mut names = BTreeMap::new();
+        for person in &people {
+            *names.entry(person.name.as_str()).or_insert(0) += 1;
+        }
+        people
+            .into_iter()
+            .map(|person| {
+                let link = event.and_then(|event| {
+                    doc.event_participations.get(&EventParticipationKey {
+                        event,
+                        person: person.id,
+                    })
+                });
+                let included = match kind {
+                    PersonPickerKind::Group => group.is_some_and(|group| {
+                        doc.visual_group_members.contains(&VisualGroupMember {
+                            group,
+                            person: person.id,
+                        })
+                    }),
+                    PersonPickerKind::Event => link.is_some(),
+                    PersonPickerKind::None => false,
+                };
+                let id = person.id.to_string();
+                let detail = if names[person.name.as_str()] > 1 {
+                    match person.birth {
+                        Some(birth) => format!(
+                            "{} · {}",
+                            super::workbench::date_label(Some(birth), language),
+                            &id[..8]
+                        ),
+                        None => id[..8].to_owned(),
+                    }
+                } else {
+                    String::new()
+                };
+                PersonChoice {
+                    id: id.into(),
+                    name: person.name.clone().into(),
+                    detail: detail.into(),
+                    included,
+                    direction: link.map_or(2, |link| direction_index(link.direction)),
+                }
+            })
+            .collect()
+    }
+    fn apply_picker(&self, ui: &ContentUi) -> Result<(), ContentError> {
+        let people = ui.get_picker_people();
+        let included = people.iter().filter(|person| person.included);
+        match ui.get_picker_kind() {
+            PersonPickerKind::Group => {
+                let members = included
+                    .map(|person| key(&person.id))
+                    .collect::<Result<_, _>>()?;
+                self.apply_group_with_members(Some(members))?;
+            }
+            PersonPickerKind::Event => {
+                let links = included
+                    .map(|person| Ok((key(&person.id)?, line_direction(person.direction)?)))
+                    .collect::<Result<_, ContentError>>()?;
+                self.apply_event_with_participants(Some(links))?;
+            }
+            PersonPickerKind::None => {}
+        }
+        Ok(())
+    }
     pub(super) fn sync_content_models(&self) {
         self.sync_canvas();
         self.sync_workbench();
@@ -755,11 +924,7 @@ impl<R: DocumentRepository> AppController<R> {
                     Some(ParticipationRow {
                         id: p.id.to_string().into(),
                         name: p.name.clone().into(),
-                        direction: match participation.direction {
-                            EventLineDirection::ArrowToEvent => 0,
-                            EventLineDirection::ArrowToPerson => 1,
-                            EventLineDirection::Line => 2,
-                        },
+                        direction: direction_index(participation.direction),
                         note: participation.note.clone().into(),
                     })
                 })
@@ -903,21 +1068,10 @@ impl<R: DocumentRepository> AppController<R> {
         let c = self.clone();
         ui.on_participation_update(move |id, direction, note| {
             let r = (|| {
-                let direction = match direction {
-                    0 => EventLineDirection::ArrowToEvent,
-                    1 => EventLineDirection::ArrowToPerson,
-                    2 => EventLineDirection::Line,
-                    _ => {
-                        return Err(ContentError::new(
-                            Code::InvalidChoice,
-                            "unknown line direction",
-                        ));
-                    }
-                };
                 c.update_event_participation(
                     c.selected_event().ok_or_else(missing)?,
                     key(&id)?,
-                    direction,
+                    line_direction(direction)?,
                     note.into(),
                 )
             })();
@@ -929,6 +1083,63 @@ impl<R: DocumentRepository> AppController<R> {
                 c.remove_event_participation(c.selected_event().ok_or_else(missing)?, key(&id)?)
             })();
             let _ = c.result(r);
+        });
+        let c = self.clone();
+        let window_ref = window.as_weak();
+        ui.on_picker_open(move |kind| {
+            let Some(window) = window_ref.upgrade() else {
+                return;
+            };
+            let ui = window.global::<ContentUi>();
+            let available = match kind {
+                PersonPickerKind::Group => ui.get_group_visible(),
+                PersonPickerKind::Event => ui.get_event_visible(),
+                PersonPickerKind::None => false,
+            };
+            if !window.get_modal_active() && available {
+                let _ = c.result(Ok(()));
+                ui.set_picker_people(Rc::new(VecModel::from(c.picker_people(kind))).into());
+                ui.set_picker_kind(kind);
+            }
+        });
+        let window_ref = window.as_weak();
+        ui.on_picker_changed(move |index, included, direction| {
+            let Some(window) = window_ref.upgrade() else {
+                return;
+            };
+            let ui = window.global::<ContentUi>();
+            let people = ui.get_picker_people();
+            if let Ok(index) = usize::try_from(index)
+                && line_direction(direction).is_ok()
+                && let Some(mut person) = people.row_data(index)
+            {
+                let direction = if ui.get_picker_kind() == PersonPickerKind::Group {
+                    2
+                } else {
+                    direction
+                };
+                if person.included != included || person.direction != direction {
+                    person.included = included;
+                    person.direction = direction;
+                    people.set_row_data(index, person);
+                }
+            }
+        });
+        let c = self.clone();
+        let window_ref = window.as_weak();
+        ui.on_picker_resolved(move |accepted| {
+            let Some(window) = window_ref.upgrade() else {
+                return;
+            };
+            let ui = window.global::<ContentUi>();
+            if accepted {
+                let result = c.apply_picker(&ui);
+                if c.result(result).is_err() {
+                    return;
+                }
+            }
+            ui.set_picker_kind(PersonPickerKind::None);
+            ui.set_picker_people(Default::default());
         });
         let c = self.clone();
         ui.on_selection_resolved(move |choice| {

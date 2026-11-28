@@ -476,6 +476,19 @@ impl<R: DocumentRepository> AppController<R> {
         let controller = self.clone();
         window.on_canvas_fit(move || controller.fit_canvas());
         let controller = self.clone();
+        window.on_canvas_zoom_selected(move |percent| {
+            if !(30..=300).contains(&percent) {
+                return;
+            }
+            let mut viewport = controller.canvas_viewport();
+            let center = Point {
+                x: viewport.size.width * 0.5,
+                y: viewport.size.height * 0.5,
+            };
+            viewport.zoom_at(center, (percent as f32 / 100.0) / viewport.zoom);
+            controller.set_canvas_viewport(viewport);
+        });
+        let controller = self.clone();
         window.on_canvas_grid_changed(move |show, size, snap| {
             controller.set_canvas_grid(show, size, snap);
         });

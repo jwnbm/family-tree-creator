@@ -1,7 +1,7 @@
 import { ConfirmationUi, ConfirmAction } from "../globals/confirmation-ui.slint";
 import { HistoryTextEdit } from "history-text-input.slint";
-import { ScrollView, ListView, ComboBox, CheckBox } from "std-widgets.slint";
-import { ContentUi } from "../globals/content-ui.slint";
+import { ScrollView, ListView, CheckBox } from "std-widgets.slint";
+import { ContentUi, PersonPickerKind } from "../globals/content-ui.slint";
 import { RelationshipUi } from "../globals/relationship-ui.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 import { LabeledInput } from "labeled-input.slint";
@@ -18,43 +18,46 @@ export component EventEditor inherits Rectangle {
         ScrollView { vertical-stretch: 1;
             VerticalLayout {
                 padding: 10px; spacing: 8px;
-                Text { text: @tr("Event details"); color: AppSettings.foreground; font-size: 20px; }
                 if ContentUi.event-dirty : Text { text: @tr("Unsaved changes"); color: AppSettings.foreground; }
-                if !ContentUi.event-visible : Text { text: @tr("Select an event or add a new event."); color: AppSettings.foreground; wrap: word-wrap; }
+                if !ContentUi.event-visible : Text { text: @tr("Select a connection or add a new connection."); color: AppSettings.foreground; wrap: word-wrap; }
                 VerticalLayout {
                     spacing: 8px;
-                    CheckBox { text: @tr("Details"); checked <=> root.details-visible; }
-                    if root.details-visible : Text { text: ContentUi.selected-event; color: AppSettings.foreground; wrap: word-wrap; accessible-label: @tr("Event UUID"); }
                     LabeledInput { enabled: root.editing-enabled; label: @tr("Name"); value <=> ContentUi.event-form.name; edited => { ContentUi.event-edited(ContentUi.event-form); } }
-                    HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Event date"); data <=> ContentUi.event-form.occurred; legacy-raw: ContentUi.event-form.legacy-raw; legacy-conflict: ContentUi.event-form.legacy-conflict; edited => { ContentUi.event-edited(ContentUi.event-form); } }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: @tr("Linked people") + " (" + ContentUi.participations.length + ")"; color: AppSettings.foreground; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        ThemedButton { text: @tr("Choose people"); width: 130px; enabled: root.editing-enabled; clicked => { ContentUi.picker-open(PersonPickerKind.event); } }
+                    }
+                    if ContentUi.participations.length > 0 : ListView {
+                        height: min(96px, ContentUi.participations.length * 24px);
+                        for person in ContentUi.participations : Text {
+                            height: 24px;
+                            text: RelationshipUi.person-name(person.name);
+                            color: AppSettings.foreground; vertical-alignment: center; overflow: elide;
+                        }
+                    }
                     Text { text: @tr("Description"); color: AppSettings.foreground; }
                     HistoryTextEdit { enabled: root.editing-enabled; text <=> ContentUi.event-form.description; preferred-height: 100px; accessible-label: @tr("Description"); edited => { ContentUi.event-edited(ContentUi.event-form); } }
-                    HorizontalLayout {
+                    CheckBox { text: @tr("Details"); enabled: root.editing-enabled; checked <=> root.details-visible; }
+                    if root.details-visible : Text { text: ContentUi.selected-event; color: AppSettings.foreground; wrap: word-wrap; accessible-label: @tr("Event UUID"); }
+                    if root.details-visible : HistoricalDateEditor { enabled: root.editing-enabled; label: @tr("Event date"); data <=> ContentUi.event-form.occurred; legacy-raw: ContentUi.event-form.legacy-raw; legacy-conflict: ContentUi.event-form.legacy-conflict; edited => { ContentUi.event-edited(ContentUi.event-form); } }
+                    if root.details-visible : HorizontalLayout {
                         LabeledInput { enabled: root.editing-enabled; label: @tr("Position X"); value <=> ContentUi.event-form.position-x; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                         LabeledInput { enabled: root.editing-enabled; label: @tr("Position Y"); value <=> ContentUi.event-form.position-y; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                     }
-                    HorizontalLayout {
+                    if root.details-visible : HorizontalLayout {
                         LabeledInput { enabled: root.editing-enabled; label: @tr("Red (0–255)"); value <=> ContentUi.event-form.red; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                         LabeledInput { enabled: root.editing-enabled; label: @tr("Green (0–255)"); value <=> ContentUi.event-form.green; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                         LabeledInput { enabled: root.editing-enabled; label: @tr("Blue (0–255)"); value <=> ContentUi.event-form.blue; edited => { ContentUi.event-edited(ContentUi.event-form); } }
                     }
-                    VerticalLayout {
-                        spacing: 6px;
-                        Text { text: @tr("Event participants"); color: AppSettings.foreground; }
-                        ListView { height: 220px; for person in ContentUi.participations : VerticalLayout {
-                            spacing: 4px;
-                            Text { text: RelationshipUi.person-name(person.name); color: AppSettings.foreground; }
-                            Text { text: @tr("Line direction"); color: AppSettings.foreground; }
-                            ComboBox { enabled: root.membership-enabled; model: [@tr("Person to event"), @tr("Event to person"), @tr("Plain line")]; current-index: person.direction; accessible-label: @tr("Line direction") + ": " + RelationshipUi.person-name(person.name); selected => { ContentUi.participation-update(person.id, self.current-index, person.note); } }
-                            LabeledInput { enabled: root.membership-enabled; label: @tr("Memo"); accessible-name: @tr("Memo") + ": " + RelationshipUi.person-name(person.name); value: person.note; edited => { ContentUi.participation-update(person.id, person.direction, self.value); } }
-                            ThemedButton { enabled: root.membership-enabled; text: @tr("Remove"); accessible-label: @tr("Remove") + ": " + RelationshipUi.person-name(person.name); clicked => { ConfirmationUi.request(ConfirmAction.event-participation-remove, person.id, RelationshipUi.person-name(person.name)); } }
-                        } }
-                        Text { text: @tr("Add event participant"); color: AppSettings.foreground; }
-                        ListView { height: 150px; for person in ContentUi.event-targets : ThemedButton {
+                    if root.details-visible : VerticalLayout {
+                        for person in ContentUi.participations : LabeledInput {
                             enabled: root.membership-enabled;
-                            text: RelationshipUi.person-name(person.name); accessible-label: @tr("Add event participant") + ": " + self.text;
-                            clicked => { ContentUi.participation-add(person.id); }
-                        } }
+                            label: @tr("Memo") + " · " + RelationshipUi.person-name(person.name);
+                            value: person.note;
+                            edited => { ContentUi.participation-update(person.id, person.direction, self.value); }
+                        }
                     }
                 }
             }

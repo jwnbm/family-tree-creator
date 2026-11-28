@@ -4,6 +4,8 @@ export enum ContentErrorCode { none, missing, duplicate, invalid-color, invalid-
 export struct GroupForm { name: string, has-color: bool, red: string, green: string, blue: string }
 export struct EventForm { name: string, occurred: DateForm, description: string, position-x: string, position-y: string, red: string, green: string, blue: string, legacy-raw: string, legacy-conflict: bool }
 export struct ParticipationRow { id: string, name: string, direction: int, note: string }
+export enum PersonPickerKind { none, group, event }
+export struct PersonChoice { id: string, name: string, detail: string, included: bool, direction: int }
 export global ContentUi {
     in-out property <[PersonRowVm]> groups;
     in-out property <[PersonRowVm]> events;
@@ -11,6 +13,8 @@ export global ContentUi {
     in-out property <[ParticipationRow]> participations;
     in-out property <[PersonRowVm]> group-targets;
     in-out property <[PersonRowVm]> event-targets;
+    in-out property <PersonPickerKind> picker-kind;
+    in-out property <[PersonChoice]> picker-people;
     in-out property <GroupForm> group-form;
     in-out property <EventForm> event-form;
     in-out property <string> selected-group;
@@ -38,5 +42,8 @@ export global ContentUi {
     callback member-add(string); callback member-remove(string);
     callback event-new(); callback event-selected(string); callback event-edited(EventForm); callback event-apply(); callback event-discard(); callback event-delete(string);
     callback participation-add(string); callback participation-update(string, int, string); callback participation-remove(string);
+    callback picker-open(PersonPickerKind);
+    callback picker-changed(int, bool, int);
+    callback picker-resolved(bool);
     callback selection-resolved(int);
 }

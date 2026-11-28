@@ -859,3 +859,60 @@ msgstr "グリッドを表示"
 
 msgid "Applies to all people in every family tree."
 msgstr "開いている家系図にかかわらず、すべての人物に適用します。"
+
+msgid "General"
+msgstr "一般"
+
+msgid "Tools"
+msgstr "ツール"
+
+msgid "Zoom percent"
+msgstr "表示倍率（パーセント）"
+
+msgid "Kinship"
+msgstr "親子・婚姻"
+
+msgid "Connections"
+msgstr "関係・イベント"
+
+msgid "Connections selected"
+msgstr "関係・イベントを選択中"
+
+msgid "Connection objects"
+msgstr "関係・イベントの図形"
+
+msgid "Add connection"
+msgstr "関係を追加"
+
+msgid "Links"
+msgstr "関係"
+
+msgid "Choose people"
+msgstr "人物を選択"
+
+msgid "Choose group members"
+msgstr "グループの人物を選択"
+
+msgid "Choose people to connect"
+msgstr "関係を結ぶ人物を選択"
+
+msgid "For each person, choose a plain line or the direction of the arrow."
+msgstr "人物ごとに矢印なし、または矢印の向きを選べます。"
+
+msgid "Add a person to the family tree before selecting people."
+msgstr "家系図に人物を追加すると、ここで選択できます。"
+
+msgid "Person → connection"
+msgstr "人物 → 関係"
+
+msgid "Connection → person"
+msgstr "関係 → 人物"
+
+msgid "Linked people"
+msgstr "関係を結ぶ人物"
+
+msgid "Select a connection or add a new connection."
+msgstr "関係を選ぶか、新規作成してください。"
+
+msgid "OK applies the name and selected people to the family tree."
+msgstr "「OK」で名前と選んだ人物が家系図に反映されます。"

@@ -1,11 +1,13 @@
 import { ScrollView, ComboBox, CheckBox, SpinBox } from "std-widgets.slint";
 import { AppSettings } from "../globals/app-settings.slint";
 import { ThemedButton } from "themed-button.slint";
+import { WorkbenchSections } from "workbench-sections.slint";
 
 export component SettingsDialog inherits FocusScope {
     in property <bool> active;
     in property <bool> snap;
     in property <string> error;
+    private property <int> selected-tab: 0;
     callback closed();
     callback language-selected(string);
     callback theme-selected(bool);
@@ -34,7 +36,12 @@ export component SettingsDialog inherits FocusScope {
             VerticalLayout {
                 padding: 24px; spacing: 16px;
                 Text { text: @tr("Settings"); color: AppSettings.foreground; font-size: 22px; }
-                ScrollView {
+                WorkbenchSections {
+                    labels: [@tr("General"), @tr("Display")];
+                    selected-index: root.selected-tab;
+                    selected(index) => { root.selected-tab = index; }
+                }
+                if root.selected-tab == 0 : ScrollView {
                     vertical-stretch: 1;
                     VerticalLayout {
                         padding: 0px; spacing: 16px;
@@ -50,9 +57,15 @@ export component SettingsDialog inherits FocusScope {
                             ThemedButton { width: 144px; text: @tr("High contrast"); clicked => { root.theme-selected(true); } }
                         }
                         CheckBox { text: @tr("Compact"); checked <=> AppSettings.compact; }
+                    }
+                }
+                if root.selected-tab == 1 : ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 16px;
                         Text { text: @tr("Grid"); color: AppSettings.foreground; font-size: 15px; font-weight: 600; }
                         CheckBox {
-                            text: @tr("Show grid"); checked: AppSettings.show-grid;
+                            text: @tr("Show grid"); checked <=> AppSettings.show-grid;
                             toggled => { root.canvas-grid-changed(self.checked,AppSettings.grid-size,root.snap); }
                         }
                         HorizontalLayout { spacing: 8px; alignment: start;
